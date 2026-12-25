@@ -12,7 +12,7 @@ const CALLS = 'calls-ringing';
 const RING = 'ring.wav';
 const PLANNED = 'reminder-';
 /** What comes back when one is tapped. */
-export type Carried = { thread: string; body: string; call: boolean };
+export type Carried = { thread: string; body: string; call: boolean; /** The reminder it rings for. */ reminder?: string };
 
 if (!web) {
   Notifications.setNotificationHandler({
@@ -43,10 +43,10 @@ export async function askToNotify(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-const content = ({ title, body, thread, call }: Note) => ({
+const content = ({ title, body, thread, call }: Note, reminder?: string) => ({
   title: call ? 'Superbot is calling' : title,
   body,
-  data: { thread, body, call: !!call } satisfies Carried,
+  data: { thread, body, call: !!call, ...(reminder ? { reminder } : {}) } satisfies Carried,
   ...(call ? { priority: Notifications.AndroidNotificationPriority.MAX, sound: RING } : {}),
 });
 
@@ -69,7 +69,7 @@ export function plan(reminders: Reminder[], rings: boolean): Promise<void> {
       const call = r.call && rings ? 'asked' : undefined;
       await Notifications.scheduleNotificationAsync({
         identifier: PLANNED + r.id,
-        content: content({ title: 'Reminder', body: r.text, thread: r.thread, call }),
+        content: content({ title: 'Reminder', body: r.text, thread: r.thread, call }, r.id),
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at, channelId: call ? CALLS : MESSAGES },
       });
     }
@@ -84,5 +84,5 @@ export async function forgetNotes(): Promise<void> {
 }
 
 export function carried(data: Record<string, unknown> | undefined): Carried | null {
-  return typeof data?.thread === 'string' && typeof data.body === 'string' ? { thread: data.thread, body: data.body, call: data.call === true } : null;
+  return typeof data?.thread === 'string' && typeof data.body === 'string' ? { thread: data.thread, body: data.body, call: data.call === true, ...(typeof data.reminder === 'string' ? { reminder: data.reminder } : {}) } : null;
 }

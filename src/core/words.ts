@@ -42,6 +42,8 @@ export const changed = (why: string, before: string, after: string) =>
   `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${RING} ${QUIET}`;
 export const finished = (title: string, result: string) =>
   `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
+export const due = (what: string, call: boolean) =>
+  `(The time has come for what they asked you to ${call ? 'call them' : 'remind them'} about: ${what}\n${call ? 'You are calling them now, and they hear your reply when they pick up. ' : ''}If it is something to find out or do, do that now with your tools and tell them the result, such as the temperature itself. If it is only a reminder, remind them kindly in one sentence. Do not repeat their request, and do not set it again.)`;
 export const morning = (day: string) =>
   `A new day starts for them. ${day} From what you know and keep below, tell them what matters today and in the next days: birthdays, events, deadlines, promises, work that waits. Look in their apps if that helps. Connect things they may not have seen belong together. At most four short lines. ${QUIET}`;
 

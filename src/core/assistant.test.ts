@@ -442,3 +442,22 @@ test('asked to call when work is done, it rings, also when they look at the conv
   await settle();
   expect(notes.filter((n) => n.call)).toMatchObject([{ body: 'Login: it is finished.', call: 'asked' }]);
 });
+
+test('called about something to find out, it finds it out then and says that, once', async () => {
+  const run = jest.fn(async () => ({ ok: true, text: '31 degrees, light wind' }));
+  const { bot, clock, asked } = await start(
+    [{ calls: [['remind', { text: 'the weather in Nagpur', in_minutes: 0.5, call: true }]] }, 'I will.', { calls: [['use_app', { tool: 'WEATHERMAP_GET_WEATHER', args: { location: 'Nagpur' } }]] }, 'It is 31 degrees in Nagpur, with a light wind.'],
+    { apps: () => ({ run }) as never },
+  );
+  await bot.send({ text: 'Call me in 30 seconds about what the weather is in Nagpur' });
+  await settle();
+  const { id } = bot.world().reminders[0]!;
+  clock.now += 30_000;
+  // The call screen and the clock both come to it.
+  const [said] = await Promise.all([bot.arrive(id), bot.tick()]);
+  await settle();
+  expect(said).toBe('It is 31 degrees in Nagpur, with a light wind.');
+  expect([run.mock.calls.length, bot.world().reminders.length]).toEqual([1, 0]);
+  expect(JSON.stringify(asked.map((a) => a.talk))).toContain('they hear your reply when they pick up');
+  expect(bot.world().threads[0]!.messages.filter((m) => m.text === said)).toHaveLength(1);
+});

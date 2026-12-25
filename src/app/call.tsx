@@ -23,6 +23,10 @@ const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thin
 const LISTEN_MS = 100;
 const SILENT_MS = 20_000;
 const HELLO = 'Hi, I am here.';
+const MOMENT = 'Hi, one moment.';
+/** Longer than this nobody waits in silence after picking up. */
+const PATIENCE_MS = 700;
+type Opening = { thread: string; body: string; /** What to say, while it is being found out. */ words?: Promise<string | null> };
 
 /** A dark screen pauses the app, and with it the call. */
 function Awake() {
@@ -44,7 +48,7 @@ function Clock() {
   );
 }
 
-type Talk = { bot: Assistant; sarvam: Sarvam; first: { thread: string; body: string } | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
+type Talk = { bot: Assistant; sarvam: Sarvam; first: Opening | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
 
 /** Records until they stop talking, thinks, answers aloud, and listens again. It ends when it leaves the screen. */
 function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Talk) {
@@ -85,10 +89,22 @@ function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Tal
       if (threads.find((t) => t.id === current)?.desktop) on.newChat();
       if (over) return;
       start();
-      setHeard(opening?.body ?? '');
+      let words = opening?.body ?? HELLO;
+      if (opening?.words) {
+        const found = opening.words.catch(() => null);
+        const soon = await Promise.race([found.then(() => true), new Promise<false>((done) => setTimeout(() => done(false), PATIENCE_MS))]);
+        if (!soon && !over) {
+          setDoing('speaking');
+          await say(mind, MOMENT).catch(() => {});
+          if (!over) setDoing('thinking');
+        }
+        words = (await found) ?? words;
+        if (over) return;
+      }
+      setHeard(opening ? words : '');
       setDoing('speaking');
       // Without its voice for a moment, it can still listen.
-      await say(mind, opening?.body ?? HELLO).catch(() => {});
+      await say(mind, words).catch(() => {});
       while (!over) {
         const voice = await listen();
         if (!voice) return;
@@ -139,17 +155,18 @@ export default function CallScreen() {
   const [call, on] = useReducer(next, idle);
   const [doing, setDoing] = useState<Doing | null>(null);
   const [problem, setProblem] = useState('');
-  const [opening, setOpening] = useState<{ thread: string; body: string } | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
 
   // It is taken once: coming back to this screen later does not ring again.
   const taken = useRef<object | null>(null);
   useEffect(() => {
     if (!ringing || taken.current === ringing) return;
     taken.current = ringing;
-    setOpening(ringing);
+    // It gets ready while it rings.
+    setOpening({ ...ringing, ...(ringing.reminder ? { words: bot.arrive(ringing.reminder) } : {}) });
     on('ring');
     engine.ring(null);
-  }, [ringing, engine]);
+  }, [ringing, engine, bot]);
 
   useEffect(() => {
     if (call.at !== 'incoming' && call.at !== 'connecting') return;

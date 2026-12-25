@@ -54,7 +54,7 @@ export type Question = { id: string; thread: string; at: number; text: string } 
   | { kind: 'curious'; subject: string }
   | { kind: 'connect'; app: string; url: string }
 );
-export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean };
+export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
 export type Watch = Check & { id: string; why: string; thread: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };

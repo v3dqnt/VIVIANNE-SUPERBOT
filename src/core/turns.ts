@@ -37,7 +37,7 @@ const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === '
 export function keeping(desk: Desk): string {
   const { reminders, watches, questions } = desk.world();
   const all = [
-    ...reminders.map((r) => `- reminder ${r.id}, ${stamp(r.at)}: ${r.text}`),
+    ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}: ${r.text}`),
     ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
@@ -188,9 +188,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       return queue(() => take(id, mine.id, reply.id, said));
     },
     /** Goes on after something happened that the person agreed to. */
-    goOn(id: string, text: string, outside: Turn['outside']) {
+    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string) {
       const reply = desk.say(id, '', { streaming: true });
-      return queue(() => run(id, reply.id, undefined, [], { text, outside }));
+      return queue(() => run(id, reply.id, aloud, [], { text, outside }));
     },
     stop: (reply: string) => void stopped.add(reply),
   };

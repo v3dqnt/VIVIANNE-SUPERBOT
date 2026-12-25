@@ -10,8 +10,8 @@ import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News } from './world';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
-import { keeping } from './turns';
-import { AHEAD, callsFor, changed, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
+import { keeping, type Turns } from './turns';
+import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
@@ -25,7 +25,7 @@ const own = (name: string) => `mcp__superbot__${name}`;
 const RECALL = MEMORY.filter((t) => t.name === 'recall');
 
 /** What it does with nobody asking. Every model request and tool call goes through the bot's own rules (`src/bot`). */
-export function unasked(desk: Desk, hands: Hands) {
+export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   const { deps } = desk;
   const mark = (name: string) => name === 'paused' && desk.world().paused;
   const stopped = () => paused(mark, ID);
@@ -165,13 +165,32 @@ export function unasked(desk: Desk, hands: Hands) {
     }
   }
 
+  const arriving = new Map<string, Promise<string | null>>();
+  /** What they asked to be called about is done now, once, however often this is asked. `null`: there is nothing to say. */
+  function arrive(id: string): Promise<string | null> {
+    const had = arriving.get(id);
+    if (had) return had;
+    const r = desk.world().reminders.find((x) => x.id === id);
+    if (!r) return Promise.resolve(null);
+    const into = desk.thread(r.thread) ? r.thread : desk.here();
+    const going = turns.goOn(into, due(r.text, !!r.call), 0, r.call ? 'en-IN' : undefined).then(({ text, failed }) => {
+      desk.set({ reminders: desk.world().reminders.filter((x) => x.id !== id) });
+      desk.log(r.text, r.call ? 'Called you.' : 'Reminded you.', failed ? 'failed' : 'done', into);
+      return failed ? null : text;
+    });
+    arriving.set(id, going);
+    return going;
+  }
+
   function reminders() {
     const now = deps.now();
-    const due = desk.world().reminders.filter((r) => r.at <= now);
-    if (!due.length) return;
-    desk.set({ reminders: desk.world().reminders.filter((r) => r.at > now) });
+    const come = desk.world().reminders.filter((r) => r.at <= now);
+    const plain = come.filter((r) => !((r.call || r.first) && deps.sarvam()));
+    for (const r of come) if (!plain.includes(r)) void arrive(r.id).catch(() => {});
+    if (!plain.length) return;
+    desk.set({ reminders: desk.world().reminders.filter((r) => !plain.includes(r)) });
     // The phone rang it by itself; this puts it in the conversation. It was asked for, so it is not paced.
-    for (const r of due) {
+    for (const r of plain) {
       const into = desk.thread(r.thread) ? r.thread : desk.here();
       desk.say(into, `Reminder: ${r.text}`);
       desk.log(r.text, 'Reminded you.', 'done', into);
@@ -233,6 +252,7 @@ export function unasked(desk: Desk, hands: Hands) {
   }
 
   return {
+    arrive,
     async tick() {
       reminders();
       held();
