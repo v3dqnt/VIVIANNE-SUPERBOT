@@ -58,9 +58,10 @@ export const APPS: Tool[] = [
 export const PLANS: Tool[] = [
   tool('remind', 'Remind the user of something at a time.', {
     text: text('What to say then.'),
-    at: text('When, on their clock: YYYY-MM-DDTHH:MM.'),
+    in_minutes: { type: 'number', description: 'How long from now, when they said it that way: 0.5 is thirty seconds.' },
+    at: text('Or when, on their clock: YYYY-MM-DDTHH:MM.'),
     call: { type: 'boolean', description: 'true to ring them instead of a quiet notification.' },
-  }, ['text', 'at']),
+  }, ['text']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];

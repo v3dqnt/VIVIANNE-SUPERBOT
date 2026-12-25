@@ -221,9 +221,9 @@ test('a question that was passed over does not keep the next one from being aske
 });
 
 test('reminders come back into the conversation when it is time', async () => {
-  const { bot, clock } = await start([{ calls: [['remind', { text: 'Tea', at: '2026-12-25T12:30' }], ['remind', { text: 'Past', at: '2026-12-25T11:00' }]] }, 'Set.', 'NOTHING']);
+  const { bot, clock } = await start([{ calls: [['remind', { text: 'Tea', at: '2026-12-25T12:30' }], ['remind', { text: 'Past', at: '2026-12-25T11:00' }], ['remind', { text: 'Egg', in_minutes: 0.5 }]] }, 'Set.', 'NOTHING']);
   await bot.send({ text: 'Tea at 12:30' });
-  expect(bot.world().reminders).toHaveLength(1);
+  expect(bot.world().reminders.map((r) => [r.text, r.at - clock.now])).toEqual([['Egg', 30_000], ['Tea', 30 * 60_000]]);
   clock.now = NOON + 31 * 60_000;
   await bot.tick();
   expect(last(bot).text).toBe('Reminder: Tea');

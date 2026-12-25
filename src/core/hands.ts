@@ -85,9 +85,10 @@ export function hands(desk: Desk, works: Works) {
   }
 
   function remind(turn: Turn, args: Record<string, unknown>): Done {
-    const at = Date.parse(text(args.at));
+    const after = Number(args.in_minutes);
+    const at = after > 0 ? deps.now() + Math.round(after * 60_000) : Date.parse(text(args.at));
     const what = text(args.text);
-    if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
+    if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and in_minutes or at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
     if (at <= deps.now()) return { text: 'Error: that time is over.', step: 'A reminder', failed: true };
     const id = deps.uuid().slice(0, 8);
     desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}) }].sort((a, b) => a.at - b.at) });

@@ -20,6 +20,7 @@ type Doing = 'listening' | 'thinking' | 'speaking';
 const SHARDS: Record<Doing, ShardState> = { listening: 'resting', thinking: 'thinking', speaking: 'writing' };
 const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking. Tap to interrupt.' };
 const LISTEN_MS = 100;
+const SILENT_MS = 20_000;
 
 function Clock() {
   const [from] = useState(Date.now);
@@ -57,11 +58,15 @@ function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Tal
       setDoing('listening');
       const from = Date.now();
       const ear = ears();
-      while (!over) {
+      let silent = false;
+      while (!over && !silent) {
         await new Promise((done) => setTimeout(done, LISTEN_MS));
         if (over || ear.hear(recorder.getStatus().metering ?? -160, Date.now())) break;
+        silent = !ear.spoke() && Date.now() - from >= SILENT_MS;
       }
       await recorder.stop().catch(() => {});
+      // Nobody has spoken: what is sent later need not begin with all that silence.
+      if (silent) return listen();
       return !over && recorder.uri ? { uri: recorder.uri, ms: Date.now() - from } : null;
     }
 
