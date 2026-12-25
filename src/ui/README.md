@@ -1,0 +1,6 @@
+# src/ui
+
+The bot's shards (`Shards.tsx`, movement in `logic/shards.ts`), shared controls and the type scale (`kit.tsx`), icons
+(`Icon.tsx`, with their licences), the hold-to-allow button, touch feedback (`feel.ts`), the chat row and composer, the approval card, asking again while a screen is open (`live.ts`), picking, opening and saving files (`files.ts`), the desktop's
+provider and agent logos (`Mark.tsx`, `brands.ts`), app state (`state.tsx`), what is kept on the
+phone (`storage.ts`) and colours (`palette.ts`, from the desktop app's `DESIGN.md`).
