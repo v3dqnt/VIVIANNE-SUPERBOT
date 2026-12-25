@@ -5,7 +5,10 @@ import { AppState } from 'react-native';
 /** How often a screen that is being looked at asks again. */
 const EVERY_MS = 30_000;
 
-/** Runs `load` when the screen opens, when the app comes back to it, and now and then while it is being looked at. */
+/**
+ * Runs `load` when the screen opens, when the app comes back to it, and now and then while it is being looked at. And
+ * again whenever `load` is another function: keep it with `useCallback`, or it never stops.
+ */
 export function useWhileOpen(load: () => Promise<unknown>) {
   useFocusEffect(
     useCallback(() => {

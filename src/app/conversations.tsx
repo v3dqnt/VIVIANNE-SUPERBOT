@@ -1,6 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { clock, day } from '../logic/when';
@@ -22,14 +22,16 @@ export default function Conversations() {
   const [sure, setSure] = useState('');
   const [now, setNow] = useState(Date.now);
 
-  async function look() {
+  const signedIn = !!person;
+  // The same function until the account changes: a new one each time would look again each time.
+  const look = useCallback(async () => {
     setNow(Date.now());
-    if (!person) return;
+    if (!signedIn) return;
     await bot.sync().then(
       () => setProblem(''),
       () => setProblem('Your account could not be reached. These are the ones on this phone.'),
     );
-  }
+  }, [bot, signedIn]);
   useWhileOpen(look);
 
   const items = useMemo(() => {
@@ -89,7 +91,7 @@ export default function Conversations() {
             </View>
           ) : (
             <Row
-              title={item.title || 'Untitled'}
+              title={item.title || 'Something I asked you'}
               detail={opening === item.id ? 'Opening…' : `${day(item.at, now)}, ${clock(item.at)}`}
               onPress={() => void open(item.id)}
               action={<Round label={`Delete ${item.title || 'this conversation'}`} icon="close" fill="transparent" onPress={() => setSure(item.id)} />}

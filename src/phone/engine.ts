@@ -21,6 +21,9 @@ import { askToNotify, type Carried, forgetNotes, notify, plan } from './notes';
 import { hush, recorded } from './sound';
 import { store } from './storage';
 
+/** Test builds may talk to a stand-in on the developer's machine. */
+const SARVAM = __DEV__ ? process.env.EXPO_PUBLIC_SARVAM_URL : undefined;
+
 /** Model requests a day it may spend with nobody asking. */
 export const STEPS = 150;
 const TICK_MS = 60_000;
@@ -59,7 +62,7 @@ async function start() {
   let looking = false;
   let who: Person | null = null;
 
-  const minds = (key: string | null) => (key ? sarvam({ key }) : null);
+  const minds = (key: string | null) => (key ? sarvam({ key, base: SARVAM }) : null);
   const hands = (key: string | null) =>
     key ? composio({ key, user: COMPOSIO_USER, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : null;
 
@@ -216,7 +219,7 @@ async function start() {
 
     /** Tries the key before keeping it. Gives the models it can use. */
     async useSarvam(key: string): Promise<Brain[]> {
-      const mind = sarvam({ key });
+      const mind = sarvam({ key, base: SARVAM });
       await mind.think(BRAIN, [{ role: 'user', content: 'Say OK.' }]);
       const brains = await mind.brains().catch(() => []);
       await store.sarvam.save(key);
