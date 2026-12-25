@@ -1,18 +1,17 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router } from 'expo-router';
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
-import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { plain, toolTitle } from '../../logic/approvals';
 import type { ShardState } from '../../logic/shards';
+import { Asks, AsksElsewhere } from '../../ui/Asks';
 import { Composer } from '../../ui/Composer';
-import { Icon } from '../../ui/Icon';
-import { AboveKeyboard, Round, SampleNote, Screen, T, useAccessibilityFlag, useKeyboardOpen, usePalette } from '../../ui/kit';
+import { AboveKeyboard, Button, Round, Screen, T, useAccessibilityFlag, useKeyboardOpen } from '../../ui/kit';
 import { useWhileOpen } from '../../ui/live';
 import { MessageRow } from '../../ui/MessageRow';
 import { Shards } from '../../ui/Shards';
-import { useApp } from '../../ui/state';
+import { useApp, useAsks, useWorld } from '../../ui/state';
 
 const BIG = 148;
 const SMALL = 44;
@@ -20,25 +19,29 @@ const HEADER = 64;
 
 /** The bot: its shards, and in words what they show. They tuck into the header when there is no room for them. */
 function Presence() {
-  const { chat, activity, approvals, client, newChat } = useApp();
+  const { chat, bot } = useApp();
+  const { here, elsewhere } = useAsks();
+  const works = useWorld((w) => w.works);
+  const paused = useWorld((w) => w.paused);
   const mood = useSyncExternalStore(chat.subscribeMood, chat.mood, chat.mood);
   const { width, height } = useWindowDimensions();
   const keyboard = useKeyboardOpen();
   const reduced = useAccessibilityFlag('reduceMotion');
   const tucked = keyboard || height < 640;
-  const waiting = !!approvals.data?.length;
 
   // A job that has asked goes no further until it is answered, whatever its reply still says.
-  const held = approvals.data?.some((a) => a.kind === 'job');
-  const state: ShardState = held ? 'waiting' : mood !== 'resting' ? mood : waiting ? 'waiting' : 'resting';
-  const working = activity.data?.items.find((item) => item.state === 'running')?.title;
+  const held = here.some((a) => a.kind === 'job');
+  const asks = !!here.length || !!elsewhere.length;
+  const working = works.find((w) => w.state === 'running');
+  const state: ShardState = held ? 'waiting' : mood !== 'resting' ? mood : working ? 'running' : asks ? 'waiting' : 'resting';
   const doing =
     held ? 'Waiting for your answer'
     : mood === 'thinking' ? 'Thinking…'
     : mood === 'writing' ? 'Writing…'
-    : waiting ? 'Waiting for your answer'
-    : activity.data?.status.paused ? 'Paused'
-    : (working ?? 'Resting');
+    : working ? `Working: ${working.title}`
+    : asks ? 'Has a question for you'
+    : paused ? 'Paused'
+    : 'Here when you need me';
 
   const tuck = useSharedValue(tucked ? 1 : 0);
   useEffect(() => {
@@ -60,17 +63,16 @@ function Presence() {
       <View style={{ height: HEADER, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 16 }}>
         <Animated.View style={[{ flex: 1, marginRight: tucked ? SMALL + 12 : 0 }, words]}>
           <T type="heading" numberOfLines={1}>
-            {activity.data?.status.name ?? 'Your bot'}
+            Superbot
           </T>
           <T type="small" tone="muted" numberOfLines={1} accessibilityLiveRegion="polite">
             {doing}
           </T>
         </Animated.View>
-        {client.live.has('chat') && (
-          <View style={{ marginRight: 8 }}>
-            <Round label="New conversation" icon="plus" onPress={newChat} />
-          </View>
-        )}
+        <View style={{ flexDirection: 'row', gap: 8, marginRight: 8 }}>
+          <Round label="Conversations" icon="clock" onPress={() => router.push('/conversations')} />
+          <Round label="New conversation" icon="plus" onPress={bot.newChat} />
+        </View>
         <Round label="Call your bot" icon="phone" onPress={() => router.push('/call')} />
       </View>
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: BIG, height: BIG }, place]}>
@@ -83,50 +85,35 @@ function Presence() {
   );
 }
 
-/** What is waiting for an answer. It only leads there: nothing is allowed from here. */
-function Waiting() {
-  const palette = usePalette();
-  const open = useApp().approvals.data ?? [];
-  const first = open[0];
-  if (!first) return null;
-  const more = open.length - 1;
+/** Before anything was said: what it can do, or what it still needs. */
+function Welcome() {
+  const { sarvam, person, models } = useApp();
+  if (!sarvam && !models.direct) {
+    return (
+      <View style={{ padding: 24, gap: 16, maxWidth: 420, alignSelf: 'center' }}>
+        <T style={{ textAlign: 'center' }}>I think, hear and speak with Sarvam. Add your Sarvam key and we can start.</T>
+        <Button label="Add your key" kind="primary" onPress={() => router.navigate('/settings')} />
+      </View>
+    );
+  }
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={{ paddingHorizontal: 12, paddingTop: 8 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${open.length} waiting for your answer. Open.`}
-        onPress={() => router.navigate('/approvals')}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          minHeight: 52,
-          paddingHorizontal: 18,
-          paddingVertical: 8,
-          borderRadius: 18,
-          backgroundColor: pressed ? palette.surface3 : palette.surface2,
-        })}
-      >
-        <Icon name="inbox" size={20} color={palette.warning} />
-        <View style={{ flex: 1 }}>
-          <T type="strong" numberOfLines={1}>
-            {first.kind === 'job' ? plain(first.ask.title) : `${toolTitle(first.tool).what}?`}
-          </T>
-          {more > 0 && (
-            <T type="small" tone="muted">
-              and {more} more to answer
-            </T>
-          )}
-        </View>
-        <Icon name="next" size={20} color={palette.subtle} />
-      </Pressable>
-    </Animated.View>
+    <T tone="muted" style={{ paddingHorizontal: 32, paddingVertical: 20, textAlign: 'center' }}>
+      {person ? 'Tell me what is on your mind. I remember it, keep an eye on it, and hand the coding to your computer.' : 'Tell me what is on your mind. Sign in under Settings and I remember it on every device.'}
+    </T>
   );
 }
 
 export default function Chat() {
-  const { chat, refresh } = useApp();
+  const { chat, refresh, engine } = useApp();
+  // While it is looked at, nothing said here is also sent as a notification.
+  useFocusEffect(
+    useCallback(() => {
+      engine.setLooking(true);
+      return () => engine.setLooking(false);
+    }, [engine]),
+  );
   useWhileOpen(refresh);
+  const current = useWorld((w) => w.current);
   const ids = useSyncExternalStore(chat.subscribeIds, chat.ids, chat.ids);
   const list = useRef<FlashListRef<string>>(null);
   // A growing reply changes no ids, so the list does not follow it by itself. Only the person scrolling back stops it.
@@ -142,9 +129,6 @@ export default function Chat() {
     <Screen>
       <AboveKeyboard>
         <Presence />
-        <View style={{ alignItems: 'center', paddingHorizontal: 20, paddingVertical: 6 }}>
-          <SampleNote area="chat" />
-        </View>
         <FlashList
           ref={list}
           data={ids}
@@ -162,13 +146,10 @@ export default function Chat() {
           onLayout={toEnd}
           contentContainerStyle={{ paddingBottom: 12 }}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <T tone="muted" style={{ padding: 20, textAlign: 'center' }}>
-              Tell it what to do. Attach what it needs.
-            </T>
-          }
+          ListEmptyComponent={<Welcome />}
+          ListFooterComponent={<Asks key={current} />}
         />
-        <Waiting />
+        <AsksElsewhere />
         <Composer />
       </AboveKeyboard>
     </Screen>

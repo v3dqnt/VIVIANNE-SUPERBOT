@@ -1,12 +1,14 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { memo, useCallback, useState, useSyncExternalStore } from 'react';
-import { Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import type { ChatFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
 import { sizeOf } from '../logic/jobs';
+import { languageOf } from '../logic/language';
 import { clock, day, length } from '../logic/when';
+import { hush, say } from '../phone/sound';
 import { openFile, saveFile } from './files';
 import { Icon } from './Icon';
 import { Button, Round, T, usePalette } from './kit';
@@ -47,17 +49,18 @@ function Voice({ note }: { note: VoiceNote }) {
 /** A file in the chat. A finished one is fetched when it is opened or saved. */
 function FileCard({ file }: { file: ChatFile }) {
   const palette = usePalette();
-  const { client } = useApp();
+  const { service } = useApp();
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
   const { job } = file;
 
   async function get(then: typeof openFile, otherwise: string) {
     if (!job) return;
+    if (!service) return setSaid('Sign in to fetch this file.');
     setBusy(true);
     setSaid('');
     try {
-      if (!(await then(file.name, await client.fetchFile(job, file)))) setSaid(otherwise);
+      if (!(await then(file.name, await service.computers.fetchFile(job, file)))) setSaid(otherwise);
     } catch (error) {
       setSaid(error instanceof Error ? error.message : 'This file could not be fetched.');
     } finally {
@@ -131,25 +134,54 @@ function Steps({ steps, streaming }: { steps: NonNullable<Message['steps']>; str
 
 /** Where a running job is, and the way to stop it. */
 function Doing({ message }: { message: Message }) {
-  const { client } = useApp();
+  const { bot } = useApp();
   const [said, setSaid] = useState('');
-  const { job } = message;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 8 }}>
       <T type="small" tone="muted" accessibilityLiveRegion="polite" style={{ flex: 1 }}>
         {said || `${message.doing}…`}
       </T>
-      {job && (
+      {!said && (
         <Round
           label="Stop"
           icon="stop"
           onPress={() => {
             setSaid('Stopping…');
-            client.stop(job).catch(() => setSaid('Could not reach the service to stop it. Try again.'));
+            bot.stop(message.id).catch(() => {
+              setSaid('');
+              void AccessibilityInfo.announceForAccessibility('Could not reach the service to stop it. Try again.');
+            });
           }}
         />
       )}
     </View>
+  );
+}
+
+/** Bulbul says it. */
+function Listen({ message }: { message: Message }) {
+  const { sarvam } = useApp();
+  const palette = usePalette();
+  const [state, setState] = useState<'' | 'saying' | 'problem'>('');
+  if (!sarvam) return null;
+  async function press() {
+    if (state === 'saying') return hush();
+    setState('saying');
+    const said = await say(sarvam!, message.text, message.aloud && languageOf(message.text) === 'en-IN' ? message.aloud : undefined).catch(() => false);
+    setState(said ? '' : 'problem');
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      hitSlop={10}
+      onPress={() => void press()}
+      style={({ pressed }) => ({ flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, minHeight: 32, paddingTop: 4, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Icon name={state === 'saying' ? 'stop' : 'voice'} size={16} color={palette.subtle} />
+      <T type="label" tone={state === 'problem' ? 'warning' : 'subtle'}>
+        {state === 'saying' ? 'Stop' : state === 'problem' ? 'Could not say it. Try again.' : 'Listen'}
+      </T>
+    </Pressable>
   );
 }
 
@@ -189,9 +221,13 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
         }
       >
         {!!message.steps?.length && <Steps steps={message.steps} streaming={message.streaming} />}
-        {message.voice ? (
-          <Voice note={message.voice} />
-        ) : message.doing && !message.text ? null : (
+        {!!message.title && (
+          <T type="small" tone="muted" style={{ paddingBottom: 4 }}>
+            On {message.on ?? 'your computer'}: {message.title}
+          </T>
+        )}
+        {message.voice && <Voice note={message.voice} />}
+        {message.voice && !message.text ? null : message.doing && !message.text ? null : (
           // What a bot says is shown as plain text: never a link, never a button.
           <T
             selectable
@@ -209,6 +245,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
           </View>
         )}
         {message.streaming && message.doing && <Doing message={message} />}
+        {!mine && !message.streaming && !message.failed && !!message.text && <Listen message={message} />}
       </Animated.View>
     </View>
   );

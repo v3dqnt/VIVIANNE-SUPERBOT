@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Keyboard,
@@ -8,16 +8,16 @@ import {
   type PressableProps,
   Switch,
   Text,
+  TextInput,
+  type TextInputProps,
   type TextProps,
   useColorScheme,
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Area } from '../client/types';
 import { Icon, type IconName } from './Icon';
 import { dark, light, type Palette } from './palette';
-import { useApp } from './state';
 
 export const usePalette = (): Palette => (useColorScheme() === 'light' ? light : dark);
 
@@ -209,21 +209,6 @@ export function Toggle({
   );
 }
 
-/** The plain notice that what an area shows is made up. */
-export function SampleNote({ area }: { area: Area }) {
-  const palette = usePalette();
-  const { client } = useApp();
-  if (client.live.has(area)) return null;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Icon name="info" size={14} color={palette.warning} />
-      <T type="label" tone="warning" style={{ flexShrink: 1 }}>
-        Sample data. Nothing here reaches your bot.
-      </T>
-    </View>
-  );
-}
-
 export function Screen({ children }: { children: ReactNode }) {
   const palette = usePalette();
   return (
@@ -242,12 +227,64 @@ export function AboveKeyboard({ children }: { children: ReactNode }) {
   );
 }
 
-export function Title({ children, area }: { children: string; area?: Area }) {
+export function Title({ children }: { children: string }) {
   return (
     <View style={{ paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16, gap: 6 }}>
       <T type="title">{children}</T>
-      {area && <SampleNote area={area} />}
     </View>
+  );
+}
+
+/** One line of text the person types, on its own. */
+export function Field({ style, ...rest }: TextInputProps & { ref?: ComponentProps<typeof TextInput>['ref'] }) {
+  const palette = usePalette();
+  return (
+    <TextInput
+      placeholderTextColor={palette.subtle}
+      selectionColor={palette.muted}
+      {...rest}
+      style={[TYPE.body, { minHeight: 52, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: palette.recess, color: palette.ink }, style]}
+    />
+  );
+}
+
+/** A group of rows with a name. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  const palette = usePalette();
+  return (
+    <View style={{ gap: 10 }}>
+      <T type="heading" style={{ paddingHorizontal: 8 }}>
+        {title}
+      </T>
+      <View style={{ backgroundColor: palette.surface1, borderRadius: 24, overflow: 'hidden' }}>{children}</View>
+    </View>
+  );
+}
+
+/** A row that leads somewhere, or does one thing. */
+export function Row({ title, detail, tone = 'muted', icon, onPress, action }: { title: string; detail?: string; tone?: Tone; icon?: IconName; onPress?: () => void; action?: ReactNode }) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      accessible={!action}
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: pressed ? palette.surface2 : 'transparent' })}
+    >
+      {icon && <Icon name={icon} size={22} color={palette.muted} />}
+      <View style={{ flex: 1, gap: 2 }}>
+        <T type="strong" numberOfLines={3}>
+          {title}
+        </T>
+        {!!detail && (
+          <T type="small" tone={tone}>
+            {detail}
+          </T>
+        )}
+      </View>
+      {action ?? (onPress && <Icon name="next" size={20} color={palette.subtle} />)}
+    </Pressable>
   );
 }
 

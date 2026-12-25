@@ -102,7 +102,7 @@ function JobCard({ approval, onAnswered }: { approval: JobApproval; onAnswered: 
 
 function CallCard({ approval, onAnswered }: { approval: CallApproval; onAnswered: Answered }) {
   const palette = usePalette();
-  const { decide, settings } = useApp();
+  const { bot, settings } = useApp();
   const [step, setStep] = useState<Step>('asking');
   const [problem, setProblem] = useState('');
   const [shownAt] = useState(Date.now);
@@ -128,15 +128,15 @@ function CallCard({ approval, onAnswered }: { approval: CallApproval; onAnswered
     go(to);
     setProblem('');
     if (to !== 'allowed' && to !== 'refused') return;
-    const outcome = await decide(approval.id, to === 'allowed' ? 'allow' : 'refuse');
-    if (outcome === 'counted') {
+    const id = Number(approval.id);
+    try {
+      if (to === 'allowed') await bot.approve(id);
+      else bot.refuse(id);
       feel('done');
       onAnswered(`${to === 'allowed' ? 'Allowed' : 'Refused'}: ${what}`);
-    } else if (outcome === 'closed') {
-      onAnswered(`No longer open: ${what}`);
-    } else {
+    } catch (error) {
       go('asking');
-      setProblem(PROBLEM[outcome]);
+      setProblem(error instanceof Error ? error.message : 'Your answer did not count. Try again.');
     }
   }
 
@@ -154,7 +154,7 @@ function CallCard({ approval, onAnswered }: { approval: CallApproval; onAnswered
         </T>
       </View>
 
-      <T>{plain(approval.why)}</T>
+      {!!approval.why && <T>{plain(approval.why)}</T>}
 
       <View style={{ backgroundColor: palette.recess, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6 }}>
         <T type="code" selectable style={{ paddingVertical: 8 }}>

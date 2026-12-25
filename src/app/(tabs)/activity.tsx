@@ -1,119 +1,156 @@
-import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 
-import type { ActivityItem, BotStatus } from '../../client/types';
-import { day } from '../../logic/when';
-import { Icon, type IconName } from '../../ui/Icon';
-import { ago, Problem, Screen, T, Title, type Tone, usePalette } from '../../ui/kit';
-import { useApp } from '../../ui/state';
+import { type Day, week } from '../../logic/days';
+import { clock, day as nameOf } from '../../logic/when';
+import { STEPS } from '../../phone/engine';
+import { Button, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
+import { useWhileOpen } from '../../ui/live';
+import { useApp, useWorld } from '../../ui/state';
 
-const LOOK: Record<ActivityItem['state'], { word: string; tone: Tone; icon: IconName }> = {
-  running: { word: 'Running', tone: 'ink', icon: 'eye' },
-  done: { word: 'Done', tone: 'success', icon: 'done' },
-  waiting: { word: 'Waiting for you', tone: 'warning', icon: 'inbox' },
-  failed: { word: 'Failed', tone: 'danger', icon: 'failed' },
-};
+const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-function Today({ status }: { status: BotStatus }) {
+/** The last seven days. A bar says how much happened on each. */
+function Week({ days, chosen, now, onChoose }: { days: Day[]; chosen: number; now: number; onChoose: (start: number) => void }) {
   const palette = usePalette();
-  const { steps } = status;
-  const part = steps ? Math.min(1, steps.used / Math.max(1, steps.cap)) : 0;
+  const most = Math.max(1, ...days.map((d) => d.did.length));
   return (
-    <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 10 }}>
-      <T type="heading">
-        {status.name} is {status.paused ? 'paused' : 'on'}
-      </T>
-      {steps && (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 4 }}>
+      {days.map((d) => {
+        const on = d.start === chosen;
+        const date = new Date(d.start);
+        return (
+          <Pressable
+            key={d.start}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${nameOf(d.start, now)}, ${d.did.length} things`}
+            onPress={() => onChoose(d.start)}
+            style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: 18, backgroundColor: on ? palette.surface3 : pressed ? palette.surface2 : 'transparent' })}
+          >
+            <View style={{ height: 36, justifyContent: 'flex-end' }}>
+              <View style={{ width: 6, borderRadius: 3, height: d.did.length ? 6 + (30 * d.did.length) / most : 3, backgroundColor: d.did.length ? (on ? palette.ink : palette.muted) : palette.surface3 }} />
+            </View>
+            <T type="label" tone={on ? 'ink' : 'subtle'}>
+              {LETTERS[date.getDay()]}
+            </T>
+            <T type="small" tone={on ? 'ink' : 'muted'}>
+              {date.getDate()}
+            </T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** What it may still spend today by itself, and the switch that stops all of it. */
+function Alone() {
+  const palette = usePalette();
+  const { bot } = useApp();
+  const paused = useWorld((w) => w.paused);
+  const [spent, setSpent] = useState<{ used: number | null; of: number } | null>(null);
+  useWhileOpen(useCallback(async () => setSpent({ used: bot.used(), of: STEPS }), [bot]));
+  const part = spent?.used ? Math.min(1, spent.used / spent.of) : 0;
+  return (
+    <View style={{ paddingHorizontal: 8, gap: 12 }}>
+      <T type="heading">{paused ? 'Paused. I only answer.' : 'I am on, also when you are not'}</T>
+      {spent && spent.used !== null && (
         <>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface2, overflow: 'hidden' }}>
-        <View style={{ height: 6, borderRadius: 3, width: `${part * 100}%`, backgroundColor: part < 0.9 ? palette.ink : palette.warning }} />
-      </View>
-      <T type="small" tone="muted">
-        {steps.used} of {steps.cap} steps used today
-      </T>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface2, overflow: 'hidden' }}>
+            <View style={{ height: 6, borderRadius: 3, width: `${part * 100}%`, backgroundColor: part < 0.9 ? palette.ink : palette.warning }} />
+          </View>
+          <T type="small" tone="muted">
+            {spent.used} of {spent.of} steps used today without being asked
+          </T>
         </>
       )}
-    </View>
-  );
-}
-
-function Row({ item, heading }: { item: ActivityItem; heading: string | null }) {
-  const palette = usePalette();
-  const { word, tone, icon } = LOOK[item.state];
-  const leads = item.state === 'waiting';
-  return (
-    <View>
-      {heading && (
-        <T type="heading" style={{ paddingHorizontal: 20, paddingTop: 24, paddingBottom: 4 }}>
-          {heading}
-        </T>
+      {spent?.used === null && (
+        <>
+          <T tone="warning">Today’s limits could not be read, so I do nothing by myself. You can start the day over.</T>
+          <Button
+            label="Start the day over"
+            onPress={() => {
+              bot.startDayOver();
+              setSpent({ used: 0, of: STEPS });
+            }}
+          />
+        </>
       )}
-      <Pressable
-        accessible
-        accessibilityRole={leads ? 'button' : undefined}
-        disabled={!leads}
-        onPress={() => router.navigate('/approvals')}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          gap: 16,
-          paddingHorizontal: 20,
-          paddingVertical: 14,
-          backgroundColor: pressed ? palette.surface1 : 'transparent',
-        })}
-      >
-        <View style={{ paddingTop: 1 }}>
-          <Icon name={icon} size={22} color={palette[tone]} />
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <T type="strong" numberOfLines={2}>
-            {item.title}
-          </T>
-          <T type="small" tone="muted">
-            {item.detail}
-          </T>
-          <T type="small" tone={tone}>
-            {word}, {ago(item.at)}
-          </T>
-        </View>
-        {leads && (
-          <View style={{ alignSelf: 'center' }}>
-            <Icon name="next" size={20} color={palette.subtle} />
-          </View>
-        )}
-      </Pressable>
+      <Button label={paused ? 'Go on' : 'Pause'} icon={paused ? 'play' : 'pause'} onPress={() => bot.pause(!paused)} />
     </View>
   );
 }
 
+const every = (minutes: number) => (minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : `every ${minutes} minutes`);
+const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+
+/** Day by day: what was talked about and done, and for today what goes on and what is still to come. */
 export default function Activity() {
-  const { activity, refresh } = useApp();
-  const { data, failed } = activity;
-  const [now] = useState(Date.now);
-  const items = data?.items ?? [];
+  const { bot } = useApp();
+  const works = useWorld((w) => w.works);
+  const watches = useWorld((w) => w.watches);
+  const reminders = useWorld((w) => w.reminders);
+  const log = useWorld((w) => w.log);
+  const threads = useWorld((w) => w.threads);
+  const [now, setNow] = useState(Date.now);
+  useWhileOpen(useCallback(async () => setNow(Date.now()), []));
+  const today = dayOf(now);
+  const days = useMemo(() => week({ threads, log }, today), [threads, log, today]);
+  /** `null` is today, also when that becomes another day. */
+  const [picked, setPicked] = useState<number | null>(null);
+  const shown = days.find((d) => d.start === picked) ?? days.at(-1)!;
+  const isToday = shown.start === today;
+  const running = works.filter((w) => w.state === 'running');
+  const go = (thread?: string) => {
+    if (thread) void bot.open(thread).then(() => router.navigate('/'), () => {});
+  };
   return (
     <Screen>
-      <Title area="activity">Activity</Title>
-      {failed && <Problem what="Could not load what your bot has been doing." onRetry={() => void refresh()} />}
-      {data && (
-        <FlashList
-          data={items}
-          keyExtractor={(item) => item.id}
-          ListHeaderComponent={<Today status={data.status} />}
-          ListEmptyComponent={
-            <T tone="muted" style={{ paddingHorizontal: 20, paddingTop: 12 }}>
-              Nothing yet. What your bot does will be listed here.
+      <Title>Activity</Title>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
+        <Week days={days} chosen={shown.start} now={now} onChoose={(start) => setPicked(start === today ? null : start)} />
+        {isToday && !!running.length && (
+          <Section title="Working on">
+            {running.map((w) => (
+              <Row key={w.id} icon="eye" title={w.title} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => go(w.thread)} />
+            ))}
+          </Section>
+        )}
+        {isToday && !!reminders.length && (
+          <Section title="Coming up">
+            {[...reminders].sort((a, b) => a.at - b.at).map((r) => (
+              <Row
+                key={r.id}
+                icon={r.call ? 'phone' : 'bell'}
+                title={r.text}
+                detail={`${dayOf(r.at) === today ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}`}
+                action={<Round label={`Forget: ${r.text}`} icon="close" onPress={() => bot.stopKeeping(r.id)} />}
+              />
+            ))}
+          </Section>
+        )}
+        <Section title={nameOf(shown.start, now)}>
+          {shown.did.map((d) => {
+            const known = d.thread && threads.some((t) => t.id === d.thread);
+            return <Row key={d.id} icon={d.failed ? 'failed' : d.id.startsWith(`${d.thread}-`) ? 'chat' : 'done'} title={d.title} detail={`${clock(d.at)}. ${d.detail}`} onPress={known ? () => go(d.thread) : undefined} />;
+          })}
+          {!shown.did.length && (
+            <T tone="muted" style={{ padding: 20 }}>
+              {isToday ? 'Nothing yet today. What we talk about and what gets done is written here.' : 'Nothing happened on this day.'}
             </T>
-          }
-          contentContainerStyle={{ paddingBottom: 24 }}
-          renderItem={({ item, index }) => {
-            const label = day(item.at, now);
-            const before = items[index - 1];
-            return <Row item={item} heading={before && day(before.at, now) === label ? null : label} />;
-          }}
-        />
-      )}
+          )}
+        </Section>
+        {isToday && !!watches.length && (
+          <Section title="Keeping an eye on">
+            {watches.map((w) => (
+              <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
+            ))}
+          </Section>
+        )}
+        {isToday && <Alone />}
+      </ScrollView>
     </Screen>
   );
 }

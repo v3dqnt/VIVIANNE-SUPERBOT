@@ -15,8 +15,10 @@ export class HubError extends Error {
 }
 
 /** The service's address, or `null` when it is not a plain `https` one. A token is only ever sent to such an address. */
-export function hubAddress(raw: string | undefined): string | null {
+export function hubAddress(raw: string | undefined, testing = false): string | null {
   const text = raw?.trim().replace(/\/+$/, '') ?? '';
+  // A service on the developer's own machine, in a test build only.
+  if (testing && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(text)) return text;
   return /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w./-]*)?$/i.test(text) ? text : null;
 }
 
@@ -60,6 +62,13 @@ export function hubSignIn(base: string, get: Fetch = fetch) {
       return token;
     },
   };
+}
+
+/** Trades a Clerk session for a token of the service's own, good for an hour. */
+export async function sessionToken(base: string, clerk: string, get: Fetch = fetch): Promise<string> {
+  const { token } = await ask<{ token?: unknown }>(get, `${base}/v1/sign-in/session`, { method: 'POST', token: clerk, timeout: 30_000 });
+  if (typeof token !== 'string' || !token) throw new HubError('The service sent an unreadable reply.', 502);
+  return token;
 }
 
 type Options = {

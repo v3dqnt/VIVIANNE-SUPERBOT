@@ -1,0 +1,282 @@
+import * as Crypto from 'expo-crypto';
+import { AppState } from 'react-native';
+
+import { type Bot as Computers, botClient } from '../client/bot';
+import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
+import { type Assistant, assistant } from '../core/assistant';
+import { composio, type Composio } from '../core/composio';
+import type { Deps, Note } from '../core/desk';
+import { memoryClient, type MemoryClient } from '../core/memory';
+import { BRAIN, type Brain, type Sarvam, sarvam } from '../core/sarvam';
+import { accountThreads, type AccountThreads } from '../core/threads';
+import { mayRing } from '../logic/call';
+import { chatStore, type ChatStore } from '../logic/chatStore';
+import type { Choice } from '../logic/jobs';
+import { type Models, readModels, readPerson, type Person } from '../logic/kept';
+import { readSettings, type Settings } from '../logic/settings';
+import { keptFile } from '../ui/files';
+import { clerkSignOut, clerkToken } from './clerk';
+import { disk, forgetFiles } from './disk';
+import { askToNotify, type Carried, forgetNotes, notify, plan } from './notes';
+import { hush, recorded } from './sound';
+import { store } from './storage';
+
+/** Test builds may talk to a stand-in on the developer's machine. */
+const SARVAM = __DEV__ ? process.env.EXPO_PUBLIC_SARVAM_URL : undefined;
+
+/** Model requests a day it may spend with nobody asking. */
+export const STEPS = 150;
+const TICK_MS = 60_000;
+/** In the person's own Composio account, so the same apps are connected on every device. */
+const COMPOSIO_USER = 'vivianne-superbot';
+/** How long signing out waits for what was not sent. */
+const LAST_SYNC_MS = 8000;
+
+export type Service = { hub: Hub; memory: MemoryClient; computers: Computers; threads: AccountThreads };
+export type Now = {
+  bot: Assistant;
+  chat: ChatStore;
+  settings: Settings;
+  models: Models;
+  sarvam: Sarvam | null;
+  apps: Composio | null;
+  person: { user: string; name: string | null } | null;
+  /** The service wants them to sign in again. What is on the phone stays theirs. */
+  stale: boolean;
+  service: Service | null;
+  /** The bot is calling, with what it has to say. */
+  ringing: Carried | null;
+};
+
+export const base = hubAddress(process.env.EXPO_PUBLIC_HUB_URL, __DEV__);
+
+async function start() {
+  const [settings, models, person, sarvamKey, composioKey] = await Promise.all([
+    store.settings.load().then(readSettings, () => readSettings(null)),
+    store.models.load().then(readModels, () => readModels(null)),
+    store.person.load().then(readPerson, () => null),
+    store.sarvam.load().catch(() => null),
+    store.composio.load().catch(() => null),
+  ]);
+  const listeners = new Set<() => void>();
+  let looking = false;
+  let who: Person | null = null;
+
+  const minds = (key: string | null) => (key ? sarvam({ key, base: SARVAM }) : null);
+  const hands = (key: string | null) =>
+    key ? composio({ key, user: COMPOSIO_USER, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : null;
+
+  async function serve(of: Person): Promise<Service | null> {
+    if (!base) return null;
+    const hub = hubClient({
+      base,
+      token: of.token,
+      // Asking again for one that Clerk gave needs nobody. One from the browser ends when it ends.
+      renew:
+        of.by === 'clerk'
+          ? async () => {
+              const proof = await clerkToken();
+              if (!proof || who?.user !== of.user) return null;
+              const token = await sessionToken(base, proof);
+              who = { ...who, token };
+              await store.person.save(JSON.stringify(who)).catch(() => {});
+              return token;
+            }
+          : undefined,
+      onRefused: () => now.service?.hub === hub && set({ stale: true }),
+    });
+    return {
+      hub,
+      memory: await memoryClient({ owner: of.user, call: hub.call, disk, uuid: Crypto.randomUUID }),
+      computers: botClient(hub.call, { sha256: (bytes) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes), uuid: Crypto.randomUUID, code: store.pairing }),
+      threads: accountThreads(hub.call),
+    };
+  }
+
+  function tell(note: Note) {
+    if (!now.settings.notifications) return;
+    const call = !!note.call && mayRing(now.settings.botCalls, now.bot.world().paused, new Date());
+    void notify({ ...note, call }).catch(() => {});
+  }
+
+  who = base ? person : null;
+  const chat = chatStore([]);
+  const deps: Deps = {
+    user: () => who?.user ?? null,
+    disk,
+    uuid: Crypto.randomUUID,
+    now: Date.now,
+    chat,
+    sarvam: () => now.sarvam,
+    brain: () => now.models.brain,
+    apps: () => now.apps,
+    computers: () => now.service?.computers ?? null,
+    worker: () => now.models.worker,
+    memory: () => now.service?.memory ?? null,
+    account: () => now.service?.threads ?? null,
+    auto: () => now.settings.auto,
+    steps: () => STEPS,
+    sound: recorded,
+    file: keptFile,
+    notify: tell,
+    schedule(reminders) {
+      const list = now.settings.notifications ? reminders : [];
+      void plan(list, (at) => mayRing(now.settings.botCalls, false, at)).catch(() => {});
+    },
+    looking: () => (looking && AppState.currentState === 'active' ? now.bot.world().current : null),
+  };
+
+  let now: Now = {
+    // Nothing asks for it before it is here: the desk only reads `user` and `disk` while it opens.
+    bot: undefined as never,
+    chat,
+    settings,
+    models,
+    sarvam: minds(sarvamKey),
+    apps: hands(composioKey),
+    person: who && { user: who.user, name: who.name },
+    stale: false,
+    service: who && (await serve(who)),
+    ringing: null,
+  };
+  now.bot = await assistant(deps);
+  now.bot.resume();
+
+  function set(part: Partial<Now>) {
+    now = { ...now, ...part };
+    listeners.forEach((run) => run());
+  }
+
+  // Signing in and out each take a moment, and are done one after the other.
+  let changing: Promise<unknown> = Promise.resolve();
+  const oneByOne = <T,>(run: () => Promise<T>): Promise<T> => {
+    const mine = changing.catch(() => {}).then(run);
+    changing = mine;
+    return mine;
+  };
+
+  async function enter(token: string, by: Person['by']) {
+    if (!base) throw new Error('This copy of the app has no service address.');
+    const { user, name } = await hubClient({ base, token, onRefused: () => {} }).account();
+    const next: Person = { user, name, token, by };
+    await store.person.save(JSON.stringify(next));
+    if (who && who.user !== user) await now.service?.memory.close();
+    who = next;
+    const service = await serve(next);
+    set({ service, person: { user, name }, stale: false });
+    if (!(await now.bot.adopt(user))) {
+      // Another person had this phone: nothing of theirs is shown, or goes along.
+      await now.bot.close();
+      set({ bot: await assistant(deps, true) });
+      await now.bot.save();
+    }
+    void askToNotify().catch(() => {});
+    void now.bot.tick().catch(() => {});
+  }
+
+  async function leave() {
+    hush();
+    const { service, bot } = now;
+    await Promise.race([bot.sync().catch(() => {}), new Promise((done) => setTimeout(done, LAST_SYNC_MS))]);
+    who = null;
+    await bot.close();
+    await service?.memory.close();
+    await Promise.all(Object.values(store).filter((s) => s !== store.settings).map((s) => s.forget().catch(() => {})));
+    set({ service: null, person: null, stale: false, sarvam: null, apps: null, models: readModels(null), ringing: null });
+    set({ bot: await assistant(deps, true) });
+    await now.bot.save();
+    forgetFiles();
+    await Promise.all([forgetNotes(), service?.hub.signOut(), clerkSignOut()].map((p) => Promise.resolve(p).catch(() => {})));
+  }
+
+  function choose(part: Partial<Models>) {
+    set({ models: { ...now.models, ...part } });
+    void store.models.save(JSON.stringify(now.models)).catch(() => {});
+  }
+
+  return {
+    now: () => now,
+    subscribe(run: () => void) {
+      listeners.add(run);
+      return () => void listeners.delete(run);
+    },
+    setLooking(on: boolean) {
+      looking = on;
+      const { current } = now.bot.world();
+      if (on && current) now.bot.seen(current);
+    },
+
+    /** With a token from the page in the browser. */
+    signedIn: (token: string) => oneByOne(() => enter(token, 'browser')),
+    /** With the session Clerk opened in the app. */
+    signedInWithClerk: () =>
+      oneByOne(async () => {
+        const proof = await clerkToken();
+        if (!proof || !base) throw new Error('The sign-in did not finish. Try again.');
+        await enter(await sessionToken(base, proof), 'clerk');
+      }),
+    signOut: () => oneByOne(leave),
+
+    /** Tries the key before keeping it. Gives the models it can use. */
+    async useSarvam(key: string): Promise<Brain[]> {
+      const mind = sarvam({ key, base: SARVAM });
+      await mind.think(BRAIN, [{ role: 'user', content: 'Say OK.' }]);
+      const brains = await mind.brains().catch(() => []);
+      await store.sarvam.save(key);
+      set({ sarvam: mind });
+      void askToNotify().catch(() => {});
+      return brains;
+    },
+    async forgetSarvam() {
+      await store.sarvam.forget();
+      set({ sarvam: null });
+    },
+    async useComposio(key: string) {
+      const apps = hands(key)!;
+      await apps.apps('');
+      await store.composio.save(key);
+      set({ apps });
+    },
+    async forgetComposio() {
+      await store.composio.forget();
+      set({ apps: null });
+    },
+
+    setSetting(key: keyof Settings, on: boolean) {
+      set({ settings: { ...now.settings, [key]: on } });
+      void store.settings.save(JSON.stringify(now.settings)).catch(() => {});
+      if (key === 'notifications' || key === 'botCalls') {
+        deps.schedule(now.bot.world().reminders);
+        if (on) void askToNotify().catch(() => {});
+      }
+    },
+    /** One of Sarvam's as its mind; it then decides what goes to a computer. */
+    think: (brain: string) => choose({ brain, direct: false }),
+    /** A model or coding agent on a computer: messages go straight to it, and so does the work the bot gives away. */
+    workWith: (worker: Choice) => choose({ worker, direct: true }),
+
+    ring: (ringing: Carried | null) => set({ ringing }),
+
+    /** While the app is open. What comes back stops it. */
+    awake() {
+      const run = () => void now.bot.tick().catch(() => {});
+      run();
+      const timer = setInterval(run, TICK_MS);
+      return () => {
+        clearInterval(timer);
+        void now.bot.save().catch(() => {});
+      };
+    },
+  };
+}
+export type Engine = Awaited<ReturnType<typeof start>>;
+
+let made: Promise<Engine> | null = null;
+/** One for the whole app: two would write over each other's files. */
+export const engine = (): Promise<Engine> => {
+  made ??= start().catch((error: unknown) => {
+    made = null;
+    throw error;
+  });
+  return made;
+};

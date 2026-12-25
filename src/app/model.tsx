@@ -1,8 +1,9 @@
 import { FlashList } from '@shopify/flash-list';
-import { Redirect, router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
+import { BRAIN, type Brain } from '../core/sarvam';
 import { type Choice, type Rail, railOf } from '../logic/jobs';
 import { feel } from '../ui/feel';
 import { Icon } from '../ui/Icon';
@@ -12,6 +13,14 @@ import { Mark } from '../ui/Mark';
 import { useApp } from '../ui/state';
 
 type Row = Rail['models'][number] & { rail: Rail; label: string; twin: boolean };
+
+const SARVAM = 'sarvam';
+const DEFAULT: Brain[] = [{ id: BRAIN, name: 'Sarvam 105B', note: '' }];
+/** Sarvam's own model and those of its Token Factory: what the bot itself can think with. */
+const sarvamRail = (brains: Brain[]): Rail => ({
+  key: SARVAM, seat: SARVAM, name: 'Sarvam', mark: SARVAM, agent: false,
+  models: brains.map((b) => ({ id: b.id, choice: { seat: SARVAM, model: b.id, name: b.name }, place: { at: 'cloud', name: 'Sarvam' } })),
+});
 
 const same = (a: Choice | null, b: Choice) => a?.seat === b.seat && a.model === b.model && a.sub === b.sub;
 
@@ -44,7 +53,7 @@ function Seat({ rail, here, onPress }: { rail: Rail; here: boolean; onPress: () 
 function ModelRow({ row, chosen, all, onPress }: { row: Row; chosen: boolean; all: boolean; onPress: () => void }) {
   const palette = usePalette();
   const { place } = row;
-  const under = [all && row.rail.name, row.twin && row.id, place.at === 'cloud' && 'In the cloud', place.at === 'nobody' && place.why]
+  const under = [all && row.rail.name, row.twin && row.id, place.at === 'cloud' && row.rail.seat !== SARVAM && 'In the cloud', place.at === 'nobody' && place.why]
     .filter(Boolean)
     .join(' · ');
   return (
@@ -81,12 +90,18 @@ function ModelRow({ row, chosen, all, onPress }: { row: Row; chosen: boolean; al
 /** The desktop's model picker: a rail of providers and coding agents, the models of one, and a search over all of them. */
 export default function ModelPicker() {
   const palette = usePalette();
-  const { client, machines, choice, choose, paired, refresh } = useApp();
+  const { engine, sarvam, machines, models, paired, refresh } = useApp();
+  const [brains, setBrains] = useState(DEFAULT);
+  useEffect(() => {
+    if (sarvam) sarvam.brains().then((all) => all.length && setBrains(all), () => {});
+  }, [sarvam]);
+  const { brain, worker, direct } = models;
+  const choice = useMemo((): Choice => (direct && worker ? worker : { seat: SARVAM, model: brain, name: brain }), [direct, worker, brain]);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
-  const rails = useMemo(() => railOf(machines.data ?? []), [machines.data]);
+  const rails = useMemo(() => [sarvamRail(brains), ...(paired ? railOf(machines.data ?? []) : [])], [brains, machines.data, paired]);
   const mine = rails.find((r) => r.models.some((m) => same(choice, m.choice)));
   const rail = rails.find((r) => r.key === picked) ?? mine ?? rails[0];
   const looking = query.trim().toLowerCase();
@@ -98,29 +113,10 @@ export default function ModelPicker() {
     return kept.map((m): Row => ({ ...m, twin: count.get(m.choice.name)! > 1 }));
   }, [rails, rail, looking]);
 
-  if (!client.live.has('chat')) return <Redirect href="/sign-in" />;
-  if (paired === false) return <Redirect href="/computer" />;
   return (
     <Screen>
       <Back title="Choose a model" />
       {machines.failed && <Problem what="Could not look for your computers." onRetry={() => void refresh()} />}
-      {!machines.data && !machines.failed && (
-        <T tone="muted" style={{ paddingHorizontal: 20 }}>
-          Looking for your computers…
-        </T>
-      )}
-      {machines.data && !rails.length && (
-        <View style={{ paddingHorizontal: 20, gap: 16 }}>
-          <T type="heading">No models yet</T>
-          <T tone="muted">
-            {machines.data.length
-              ? 'Your computer is still listing its models, or no provider key or coding agent is set up on it.'
-              : 'Models come from the keys and coding agents on your computer. Connect it first.'}
-          </T>
-          <Button label="Your computer" onPress={() => router.push('/computer')} />
-        </View>
-      )}
-      {!!rails.length && (
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <View style={{ width: 72 }}>
             <ScrollView accessibilityRole="tablist" contentContainerStyle={{ alignItems: 'center', gap: 4, paddingBottom: 24 }}>
@@ -160,6 +156,9 @@ export default function ModelPicker() {
                 {rows.length}
               </T>
             </View>
+            <T type="small" tone="muted" style={{ paddingHorizontal: 14, paddingBottom: 8 }}>
+              {rail?.seat === SARVAM && !looking ? 'I think with this one, and hand work to your computer when it is needed.' : 'What you say goes straight to this one, on your computer.'}
+            </T>
             <FlashList
               data={rows}
               extraData={choice}
@@ -171,6 +170,16 @@ export default function ModelPicker() {
                   No models found.
                 </T>
               }
+              ListFooterComponent={
+                paired ? null : (
+                  <View style={{ paddingHorizontal: 14, paddingTop: 20, gap: 12 }}>
+                    <T type="small" tone="muted">
+                      The models of your keys and coding agents are listed here too, once your computer is connected.
+                    </T>
+                    <Button label="Connect my computer" onPress={() => router.push('/computer')} />
+                  </View>
+                )
+              }
               renderItem={({ item }) => (
                 <ModelRow
                   row={item}
@@ -178,7 +187,8 @@ export default function ModelPicker() {
                   all={!!looking}
                   onPress={() => {
                     feel('tap');
-                    choose(item.choice);
+                    if (item.rail.seat === SARVAM) engine.think(item.choice.model);
+                    else engine.workWith(item.choice);
                     if (router.canGoBack()) router.back();
                     else router.replace('/');
                   }}
@@ -187,7 +197,6 @@ export default function ModelPicker() {
             />
           </View>
         </View>
-      )}
     </Screen>
   );
 }

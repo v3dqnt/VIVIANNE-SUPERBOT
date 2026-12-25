@@ -35,6 +35,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
       await go((now) => {
         desk.patch(work.thread, work.message, now);
         if (now.failed !== undefined) failed = now.failed;
+        if (now.on && now.on !== desk.world().works.find((w) => w.id === id)?.on) change(id, { on: now.on });
         if (!now.job) return;
         change(id, { job: now.job });
         // Written at once: from here on it goes on without the phone, and must be found again.
@@ -82,6 +83,12 @@ export function works(desk: Desk, ended: (id: string) => void) {
       const machines = computers ? await computers.machines().catch(() => null) : [];
       const on = machines === null ? 'Which computers are on could not be found out.' : machines.map((m) => `- ${m.name}: ${m.live ? 'on' : 'off'}${m.cloud ? ', in the cloud' : ''}`).join('\n') || 'No computer is connected.';
       return `Work:\n${lately.join('\n') || 'none'}\nComputers:\n${on}`;
+    },
+    /** The person went on, or said that nothing more is needed. */
+    close(thread: string) {
+      if (desk.world().works.some((w) => w.thread === thread && !w.closed && w.state !== 'running')) {
+        desk.set({ works: desk.world().works.map((w) => (w.thread === thread && w.state !== 'running' ? { ...w, seen: true, closed: true } : w)) });
+      }
     },
     seen(thread: string) {
       if (desk.world().works.some((w) => w.thread === thread && !w.seen && w.state !== 'running')) {

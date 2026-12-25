@@ -45,7 +45,8 @@ export type Deps = {
   looking(): string | null;
 };
 
-const MOST_LOG = 100;
+/** Enough for the week Activity shows. */
+const MOST_LOG = 400;
 const SAVE_MS = 300;
 
 /** The day and minute where the person is, as the bot's rules count them. */
@@ -137,8 +138,8 @@ export async function openDesk(given: Deps, fresh = false) {
   }
 
   const say = (id: string, text: string, more: Partial<Message> = {}) => add(id, { id: deps.uuid(), from: 'bot', text, at: deps.now(), ...more });
-  const log = (title: string, detail: string, state: Entry['state'] = 'done') =>
-    set({ log: [{ id: deps.uuid(), at: deps.now(), title, detail, state }, ...world.log].slice(0, MOST_LOG) });
+  const log = (title: string, detail: string, state: Entry['state'] = 'done', id?: string) =>
+    set({ log: [{ id: deps.uuid(), at: deps.now(), title, detail, state, ...(id ? { thread: id } : {}) }, ...world.log].slice(0, MOST_LOG) });
 
   /** `null`: today's limits cannot be read, so nothing is done unasked. */
   function limits<T>(ask: (ledger: Ledger, day: number, minute: number) => T): T | null {

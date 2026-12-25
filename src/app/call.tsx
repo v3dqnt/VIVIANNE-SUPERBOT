@@ -1,25 +1,25 @@
+import { AudioModule, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { router } from 'expo-router';
-import { useEffect, useReducer, useState } from 'react';
-import { ScrollView, useWindowDimensions, View } from 'react-native';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, ZoomIn } from 'react-native-reanimated';
 
-import { type Call, idle, mayRing, next, WAIT_MS } from '../logic/call';
+import type { Assistant } from '../core/assistant';
+import type { Sarvam } from '../core/sarvam';
+import { idle, next, WAIT_MS } from '../logic/call';
+import { ears } from '../logic/ears';
 import type { ShardState } from '../logic/shards';
 import { length } from '../logic/when';
+import { hush, RECORDING, say } from '../phone/sound';
 import { feel } from '../ui/feel';
 import { Button, Round, Screen, T, usePalette } from '../ui/kit';
 import { Shards } from '../ui/Shards';
 import { useApp } from '../ui/state';
 
-/** `writing` is left out on purpose: it would look like the bot speaking, and no audio is connected. */
-const SHARDS: Record<Call['at'], ShardState> = {
-  idle: 'resting',
-  incoming: 'waiting',
-  outgoing: 'running',
-  connecting: 'running',
-  active: 'thinking',
-  ended: 'resting',
-};
+type Doing = 'listening' | 'thinking' | 'speaking';
+const SHARDS: Record<Doing, ShardState> = { listening: 'resting', thinking: 'thinking', speaking: 'writing' };
+const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking. Tap to interrupt.' };
+const LISTEN_MS = 100;
 
 function Clock() {
   const [from] = useState(Date.now);
@@ -35,82 +35,184 @@ function Clock() {
   );
 }
 
+type Talk = { bot: Assistant; sarvam: Sarvam; first: string | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
+
+/** Records until they stop talking, thinks, answers aloud, and listens again. It ends when it leaves the screen. */
+function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Talk) {
+  const palette = usePalette();
+  const recorder = useAudioRecorder(RECORDING);
+  const [heard, setHeard] = useState('');
+  // Only what the call began with counts.
+  const [begun] = useState({ bot, sarvam, first, onStart, onBroken });
+
+  useEffect(() => {
+    let over = false;
+    const { bot: on, sarvam: mind, first: opening, onStart: start, onBroken: broken } = begun;
+
+    async function listen(): Promise<{ uri: string; ms: number } | null> {
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await recorder.prepareToRecordAsync();
+      if (over) return null;
+      recorder.record();
+      setDoing('listening');
+      const from = Date.now();
+      const ear = ears();
+      while (!over) {
+        await new Promise((done) => setTimeout(done, LISTEN_MS));
+        if (over || ear.hear(recorder.getStatus().metering ?? -160, Date.now())) break;
+      }
+      await recorder.stop().catch(() => {});
+      return !over && recorder.uri ? { uri: recorder.uri, ms: Date.now() - from } : null;
+    }
+
+    async function run() {
+      if (!(await AudioModule.requestRecordingPermissionsAsync()).granted) return broken('The microphone is not allowed.');
+      if (over) return;
+      start();
+      if (opening) {
+        setHeard(opening);
+        setDoing('speaking');
+        await say(mind, opening);
+      }
+      while (!over) {
+        const voice = await listen();
+        if (!voice) return;
+        setDoing('thinking');
+        const reply = await on.send({ text: '', voice, aloud: true });
+        if (over || !reply || typeof reply !== 'object') return;
+        setHeard(reply.text);
+        setDoing('speaking');
+        await say(mind, reply.text, 'language' in reply ? reply.language : undefined).catch(() => {});
+      }
+    }
+    run().catch((error: unknown) => over || broken(error instanceof Error ? error.message : 'The call broke off.'));
+
+    return () => {
+      over = true;
+      hush();
+      setDoing(null);
+      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    };
+  }, [begun, recorder, setDoing]);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={doing === 'speaking' ? 'Interrupt' : (doing && SAID[doing]) || 'Connecting'}
+      onPress={() => doing === 'speaking' && hush()}
+      style={{ alignItems: 'center', gap: 12, minHeight: 48, justifyContent: 'center' }}
+    >
+      <T tone="muted" accessibilityLiveRegion="polite">
+        {doing ? SAID[doing] : 'Connecting…'}
+      </T>
+      {!!heard && (
+        <T numberOfLines={6} style={{ textAlign: 'center', color: palette.ink }}>
+          {heard}
+        </T>
+      )}
+    </Pressable>
+  );
+}
+
 export default function CallScreen() {
-  const { settings, activity } = useApp();
+  const { bot, sarvam, settings, engine, ringing } = useApp();
   const palette = usePalette();
   const { width, height } = useWindowDimensions();
   const [call, on] = useReducer(next, idle);
-  // Until the bot's state is known it may not ring.
-  const paused = activity.data?.status.paused ?? true;
+  const [doing, setDoing] = useState<Doing | null>(null);
+  const [problem, setProblem] = useState('');
+  const [opening, setOpening] = useState<{ thread: string; body: string } | null>(null);
+
+  // It is taken once: coming back to this screen later does not ring again.
+  const taken = useRef<object | null>(null);
+  useEffect(() => {
+    if (!ringing || taken.current === ringing) return;
+    taken.current = ringing;
+     
+    setOpening(ringing);
+    on('ring');
+    engine.ring(null);
+  }, [ringing, engine]);
 
   useEffect(() => {
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    if (call.at === 'incoming' || call.at === 'outgoing' || call.at === 'connecting') {
-      timers.push(setTimeout(() => on('timeout'), WAIT_MS));
-    }
-    // Stand-ins for the other side until there is one.
-    if (call.at === 'outgoing') timers.push(setTimeout(() => on('answer'), 2000));
-    if (call.at === 'connecting') timers.push(setTimeout(() => on('connected'), 1000));
-    return () => timers.forEach(clearTimeout);
+    if (call.at !== 'incoming' && call.at !== 'connecting') return;
+    if (call.at === 'incoming') feel('warn');
+    const buzz = call.at === 'incoming' ? setInterval(() => feel('warn'), 1500) : undefined;
+    const timer = setTimeout(() => on('timeout'), WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(buzz);
+    };
   }, [call.at]);
+  // Nobody listens in while the app is not in front.
+  useEffect(() => {
+    const watch = AppState.addEventListener('change', (to) => to === 'background' && on('hangup'));
+    return () => watch.remove();
+  }, []);
 
-  const canRing = mayRing(settings.botCalls, paused, new Date());
-  const said = {
-    idle: 'Not in a call',
-    incoming: 'Your bot is calling',
-    outgoing: 'Calling your bot…',
-    connecting: 'Connecting…',
-    active: 'In a call (preview)',
-    ended: call.at === 'ended' ? `Call ended: ${call.why}` : '',
-  }[call.at];
+  const cannot = !sarvam ? 'I hear and speak with Sarvam. Add your key in Settings first.' : !settings.microphone ? 'Turn on Microphone in Settings to talk.' : '';
+  const dial = () => {
+    feel('tap');
+    setProblem('');
+    setOpening(null);
+    on('dial');
+  };
+  const answer = () => {
+    if (cannot) {
+      setProblem(cannot);
+      return on('decline');
+    }
+    if (opening?.thread) void bot.open(opening.thread).catch(() => {});
+    on('answer');
+  };
 
+  const talking = call.at === 'connecting' || call.at === 'active';
   const free = call.at === 'idle' || call.at === 'ended';
+  const said = { idle: 'Talk to Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
   const size = Math.min(width * 0.82, height * 0.42, Math.max(96, height - 440), 420);
   return (
     <Screen>
       <View style={{ alignItems: 'flex-end', padding: 12 }}>
         <Round label="Close" icon="close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 24, paddingHorizontal: 24 }}
-      >
+      <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 24, paddingHorizontal: 24 }}>
         <Animated.View entering={ZoomIn.duration(420).easing(Easing.bezier(0.23, 1, 0.32, 1).factory())}>
-          <Shards state={SHARDS[call.at]} size={size} />
+          <Shards state={call.at === 'incoming' ? 'waiting' : talking && doing ? SHARDS[doing] : 'resting'} size={size} />
         </Animated.View>
-        <View style={{ alignItems: 'center', gap: 4 }}>
+        <View style={{ alignItems: 'center', gap: 8 }}>
           <T type="title" style={{ textAlign: 'center' }} accessibilityLiveRegion="assertive">
             {said}
           </T>
           {call.at === 'active' && <Clock />}
-          <T type="small" tone="warning" style={{ textAlign: 'center' }}>
-            Calls are a preview. No audio is connected, and the microphone stays closed.
-          </T>
+          {call.at === 'incoming' && opening && (
+            <T tone="muted" style={{ textAlign: 'center' }}>
+              {opening.body}
+            </T>
+          )}
+          {talking && sarvam && (
+            <Talking
+              bot={bot}
+              sarvam={sarvam}
+              first={opening?.body ?? null}
+              doing={doing}
+              setDoing={setDoing}
+              onStart={() => on('connected')}
+              onBroken={(why) => {
+                setProblem(why);
+                on('broken');
+                on('hangup');
+              }}
+            />
+          )}
+          {!!(problem || (free && cannot)) && (
+            <T type="small" tone="warning" accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>
+              {problem || cannot}
+            </T>
+          )}
         </View>
       </ScrollView>
       <Animated.View key={free ? 'free' : call.at === 'incoming' ? 'ringing' : 'busy'} entering={FadeIn.duration(180)} style={{ minHeight: 176, justifyContent: 'center', padding: 24, gap: 12 }}>
-        {free && (
-          <>
-            <Button
-              label="Call your bot"
-              icon="phone"
-              kind="primary"
-              onPress={() => {
-                feel('tap');
-                on('dial');
-              }}
-            />
-            <Button label="Try an incoming call" disabled={!canRing} onPress={() => on('ring')} />
-            {!canRing && (
-              <T type="small" tone="muted" style={{ textAlign: 'center' }}>
-                {!settings.botCalls
-                  ? 'To let it call you, turn on "Let the bot call me" in Settings.'
-                  : paused
-                    ? 'It cannot call you while it is paused.'
-                    : 'It never calls between 22:00 and 08:00.'}
-              </T>
-            )}
-          </>
-        )}
+        {free && <Button label="Call" icon="phone" kind="primary" disabled={!!cannot} onPress={dial} />}
         {!free && (
           <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 72 }}>
             <Round
@@ -122,9 +224,7 @@ export default function CallScreen() {
               color={palette.canvas}
               onPress={() => on(call.at === 'incoming' ? 'decline' : 'hangup')}
             />
-            {call.at === 'incoming' && (
-              <Round label="Answer" icon="phone" size={76} fill={palette.success} color={palette.canvas} onPress={() => on('answer')} />
-            )}
+            {call.at === 'incoming' && <Round label="Answer" icon="phone" size={76} fill={palette.success} color={palette.canvas} onPress={answer} />}
           </View>
         )}
       </Animated.View>

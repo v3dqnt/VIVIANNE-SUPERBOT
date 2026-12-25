@@ -3,6 +3,7 @@ import { gzipSync, strToU8 } from 'fflate';
 import type { Message } from '../client/types';
 import { type Said, transcript, unpack } from '../logic/conversation';
 import { toBase64 } from '../logic/jobs';
+import { desktopOf } from './waiting';
 import { type Listed, MOST_MESSAGES, type Thread } from './world';
 
 /**
@@ -77,7 +78,7 @@ export function accountThreads(call: Call) {
     async pull(listed: Listed, mine: Thread | undefined): Promise<Thread> {
       const { rev, doc } = await fetched(listed.id);
       const title = typeof doc.title === 'string' && doc.title ? doc.title : listed.title;
-      return { ...mine, id: listed.id, title, at: listed.at, rev, messages: merge(mine?.messages ?? [], transcript(JSON.stringify(doc)), listed.at) };
+      return { ...mine, id: listed.id, title, at: listed.at, rev, desktop: desktopOf(doc), messages: merge(mine?.messages ?? [], transcript(JSON.stringify(doc)), listed.at) };
     },
 
     /**

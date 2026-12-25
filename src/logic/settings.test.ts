@@ -1,9 +1,6 @@
-import { OFF, readSettings } from './settings';
+import { DEFAULTS, readSettings } from './settings';
 
-test('everything is off unless a true was stored', () => {
-  expect(Object.values(OFF).every((v) => v === false)).toBe(true);
-  for (const text of [null, '', 'x', '[]', '"a"', 'null', '{"approve":"true"}', '{"approve":1}']) {
-    expect(readSettings(text)).toEqual(OFF);
-  }
-  expect(readSettings('{"approve":true,"extra":true}')).toEqual({ ...OFF, approve: true });
+test('it starts able to act, and what was turned off stays off', () => {
+  for (const text of [null, '', 'not json', 'null', '7', '[]']) expect(readSettings(text)).toEqual(DEFAULTS);
+  expect(readSettings('{"auto":false,"approve":"yes","microphone":true}')).toEqual({ ...DEFAULTS, auto: false, approve: false });
 });

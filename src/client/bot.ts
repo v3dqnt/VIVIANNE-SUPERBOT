@@ -106,6 +106,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     const { job, events } = it;
     const over = isOver(job.status);
     const { text, steps, notes, files } = hear(events, over);
+    const on = nameOf(job.worker);
     const ended =
       job.status === 'failed' ? job.error || 'It did not work, and gave no reason.'
       : job.status === 'cancelled' ? 'Stopped.'
@@ -114,6 +115,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
       text: [text, ...notes, ended].filter(Boolean).join('\n\n') || (over ? 'Done.' : ''),
       steps,
       files: files.map((f) => ({ ...f, job: job.id })),
+      ...(on ? { on: on.cloud ? 'the cloud' : on.name } : {}),
       doing: over ? undefined : doing(it),
       failed: job.status === 'failed',
       streaming: !over,

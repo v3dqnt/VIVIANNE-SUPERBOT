@@ -26,6 +26,8 @@ export type Message = {
   /** The job behind a reply, and where it is while it runs. */
   job?: string;
   doing?: string;
+  /** The machine that does the job, by name. */
+  on?: string;
   /** What the computer was given, over its result. */
   title?: string;
   /** What was in the files, as the model got it. Stays on the phone. */

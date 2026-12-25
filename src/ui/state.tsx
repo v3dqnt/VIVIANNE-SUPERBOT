@@ -1,44 +1,33 @@
 import * as Crypto from 'expo-crypto';
 import * as WebBrowser from 'expo-web-browser';
-import { createContext, type ReactNode, use, useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { hubAddress, hubClient, hubSignIn } from '../client/hub';
-import { sampleClient } from '../client/sample';
-import type { Approval, Client, Tell, ToSend } from '../client/types';
+import { hubSignIn } from '../client/hub';
+import type { CallApproval, JobApproval } from '../client/types';
+import { turnsOver } from '../core/waiting';
+import type { Question, World } from '../core/world';
+import { OPEN_MS } from '../logic/approvals';
 import { answer, type Outcome } from '../logic/answer';
-import { chatStore, type ChatStore } from '../logic/chatStore';
-import { type Choice, type Machine, readChoice, type Say } from '../logic/jobs';
-import { OFF, readSettings, type Settings } from '../logic/settings';
+import type { Machine, Say } from '../logic/jobs';
 import { REDIRECT, type SignInFlow, signInFlow } from '../logic/signIn';
-import { forgetToken, loadChoice, loadSettings, loadToken, pairing, saveChoice, saveSettings, saveToken } from './storage';
+import { base, type Engine, engine, type Now } from '../phone/engine';
 
 /** `data` is `null` until it first arrives; `failed` says the last try did not work. */
 export type Loaded<T> = { data: T | null; failed: boolean };
-type Activity = Awaited<ReturnType<Client['activity']>>;
+const NOTHING = { data: null, failed: false };
 
-type State = {
-  client: Client;
-  /** Whether this phone holds a sign-in. What it is for may still fail to load. */
-  signedIn: boolean;
-  /** `null` when no service address is set. */
+type State = Now & {
+  engine: Engine;
+  /** Signing in through the browser. `null` when no service address is set. */
   signIn: SignInFlow | null;
-  chat: ChatStore;
-  /** `false`: it never left this phone, so what was written is worth keeping. */
-  send(what: ToSend): Promise<boolean>;
-  newChat(): void;
   /** The computers and cloud machines that do jobs. */
   machines: Loaded<Machine[]>;
-  /** Whether this phone has their code; `null` until that is known. */
+  /** What a job that runs now asks. */
+  asks: Loaded<JobApproval[]>;
+  /** Whether this phone has a computer's code; `null` until that is known. */
   paired: boolean | null;
   pair(code: string | null): Promise<void>;
-  /** The model the next message goes to. */
-  choice: Choice | null;
-  choose(choice: Choice): void;
-  settings: Settings;
-  setSetting(key: keyof Settings, value: boolean): void;
-  activity: Loaded<Activity>;
-  approvals: Loaded<Approval[]>;
+  /** Looks at the computers and what they ask. */
   refresh(): Promise<void>;
   decide(id: string, say: Say): Promise<Outcome>;
 };
@@ -51,177 +40,118 @@ export function useApp(): State {
   return state;
 }
 
-let made = 0;
-const newId = () => `m${++made}`;
-
-/** Everything the app starts with. `swap` replaces the client when the person signs in or out; the sample data stays. */
-async function start(swap: (client: Client) => void) {
-  const base = hubAddress(process.env.EXPO_PUBLIC_HUB_URL);
-  const sample = sampleClient();
-  let current: Client = sample;
-
-  function connect(at: string, token: string | null) {
-    const client: Client = hubClient({
-      base: at,
-      token,
-      phone: {
-        sha256: (bytes) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes),
-        uuid: Crypto.randomUUID,
-        code: pairing,
-      },
-      sample,
-      async onSignedOut() {
-        // A late refusal of an earlier sign-in must not end the one that replaced it.
-        if (current !== client) return;
-        swap((current = connect(at, null)));
-        await forgetToken();
-      },
-    });
-    return client;
-  }
-
-  let signIn: SignInFlow | null = null;
-  if (base) {
-    current = connect(base, await loadToken().catch(() => null));
-    signIn = signInFlow({
-      ...hubSignIn(base),
-      async open(url) {
-        const back = await WebBrowser.openAuthSessionAsync(url, REDIRECT);
-        return back.type === 'success' ? back.url : null;
-      },
-      random: Crypto.getRandomBytes,
-      sha256: (text) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text, { encoding: Crypto.CryptoEncoding.BASE64 }),
-      async signedIn(token) {
-        await saveToken(token);
-        swap((current = connect(base, token)));
-      },
-    });
-  }
-  const [settings, choice] = await Promise.all([
-    loadSettings().then(readSettings, () => ({ ...OFF })),
-    loadChoice().then(readChoice, () => null),
-  ]);
-  return { client: current, signIn, chat: chatStore([]), settings, choice };
+/** One part of the assistant's world. `pick` gives something that is the same object while it has not changed. */
+export function useWorld<T>(pick: (world: World) => T): T {
+  const { bot } = useApp();
+  const read = () => pick(bot.world());
+  return useSyncExternalStore(bot.subscribe, read, read);
 }
 
 const keep = <T,>(data: T | null) => (was: Loaded<T>): Loaded<T> => (data ? { data, failed: false } : { ...was, failed: true });
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState<Awaited<ReturnType<typeof start>> | null>(null);
-  const [activity, setActivity] = useState<Loaded<Activity>>({ data: null, failed: false });
-  const [approvals, setApprovals] = useState<Loaded<Approval[]>>({ data: null, failed: false });
-  const [machines, setMachines] = useState<Loaded<Machine[]>>({ data: null, failed: false });
-  const [paired, setPaired] = useState<boolean | null>(null);
-  const client = ready?.client;
-  const chat = ready?.chat;
+const browser = (on: Engine): SignInFlow | null =>
+  !base ? null : signInFlow({
+    ...hubSignIn(base),
+    async open(url) {
+      const back = await WebBrowser.openAuthSessionAsync(url, REDIRECT);
+      return back.type === 'success' ? back.url : null;
+    },
+    random: Crypto.getRandomBytes,
+    sha256: (text) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text, { encoding: Crypto.CryptoEncoding.BASE64 }),
+    signedIn: on.signedIn,
+  });
+
+function Running({ on, children }: { on: Engine; children: ReactNode }) {
+  const now = useSyncExternalStore(on.subscribe, on.now, on.now);
+  const [signIn] = useState(() => browser(on));
+  // What was loaded for one person is not shown to the next.
+  type Seen = { of: Now['service']; machines: Loaded<Machine[]>; asks: Loaded<JobApproval[]>; paired: boolean | null };
+  const { service } = now;
+  const [seen, setSeen] = useState<Seen>({ of: null, machines: NOTHING, asks: NOTHING, paired: null });
+  const mine = seen.of === service ? seen : null;
 
   const refresh = useCallback(async () => {
-    if (!client) return;
-    await Promise.all([
-      client.activity().catch(() => null).then((data) => setActivity(keep(data))),
-      client.approvals().catch(() => null).then((data) => setApprovals(keep(data))),
-      client.machines().catch(() => null).then((data) => setMachines(keep(data))),
-      client.paired().catch(() => null).then(setPaired),
-    ]);
-  }, [client]);
-
-  /** Shows a reply while it is made, and looks again at the rest whenever it gets somewhere else. */
-  const show = useCallback(
-    async (store: ChatStore, id: string, run: (tell: Tell) => Promise<void>) => {
-      let doing: string | undefined;
-      let went = true;
-      try {
-        await run((now) => {
-          store.patch(id, now);
-          if (!('doing' in now) || now.doing === doing) return;
-          doing = now.doing;
-          void refresh();
-        });
-        store.finish(id);
-        AccessibilityInfo.announceForAccessibility(`Bot: ${store.get(id)?.text ?? ''}`);
-      } catch (error) {
-        const why = error instanceof Error ? error.message : 'Something went wrong.';
-        went = !!store.get(id)?.job;
-        store.finish(id, went ? why : `Not sent: ${why}`);
-      }
-      void refresh();
-      return went;
-    },
-    [refresh],
-  );
-
-  // Another client is another person, or nobody: nothing of the one before stays on the screen.
-  useEffect(() => {
-    if (!client || !chat) return;
-    let gone = false;
-    chat.reset([]);
-    void client.history().then(
-      (said) => {
-        // A message sent before this arrived started a conversation of its own.
-        if (gone || chat.ids().length) return;
-        chat.reset(said);
-        for (const m of said) if (m.streaming && m.job) void show(chat, m.id, (tell) => client.follow(m.job!, tell));
-      },
-      () => {},
-    );
-    return () => {
-      gone = true;
-    };
-  }, [client, chat, show]);
-
-  useEffect(() => void start((client) => setReady((now) => now && { ...now, client })).then(setReady), []);
+    const computers = service?.computers;
+    if (!computers) return;
+    const [machines, asks, paired] = await Promise.all([computers.machines().catch(() => null), computers.approvals().catch(() => null), computers.paired().catch(() => null)]);
+    setSeen((was) => {
+      const old = was.of === service ? was : { machines: NOTHING, asks: NOTHING };
+      return { of: service, machines: keep(machines)(old.machines), asks: keep(asks)(old.asks), paired };
+    });
+  }, [service]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets what the service answered, later
   useEffect(() => void refresh(), [refresh]);
-  if (!ready || !client || !chat) return null;
 
   const value: State = {
-    client,
-    signedIn: client.live.has('account'),
-    signIn: ready.signIn,
-    chat,
-    settings: ready.settings,
-    activity,
-    approvals,
-    machines,
-    paired,
+    ...now,
+    engine: on,
+    signIn,
+    machines: mine?.machines ?? NOTHING,
+    asks: mine?.asks ?? NOTHING,
+    paired: service ? (mine?.paired ?? null) : false,
     async pair(code) {
-      await (code ? client.pair(code) : client.unpair());
-      setPaired(!!code);
-    },
-    choice: ready.choice,
-    choose(choice) {
-      setReady((now) => now && { ...now, choice });
-      void saveChoice(JSON.stringify(choice)).catch(() => {});
-    },
-    newChat() {
-      client.newChat();
-      chat.reset([]);
+      if (!service) return;
+      await (code ? service.computers.pair(code) : service.computers.unpair());
+      setSeen((was) => ({ ...was, paired: !!code }));
+      void refresh();
     },
     refresh,
-    setSetting(key, on) {
-      setReady((now) => {
-        if (!now) return now;
-        const settings = { ...now.settings, [key]: on };
-        void saveSettings(JSON.stringify(settings)).catch(() => {});
-        return { ...now, settings };
-      });
-    },
     async decide(id, say) {
-      const { outcome, open } = await answer(client, id, say);
-      if (open) setApprovals({ data: open, failed: false });
-      else if (outcome === 'counted') setApprovals((was) => ({ ...was, data: was.data?.filter((a) => a.id !== id) ?? null }));
-      void client.activity().then((data) => setActivity(keep(data)), () => {});
+      if (!service) return 'failed';
+      const { outcome, open } = await answer(service.computers, id, say);
+      setSeen((was) => {
+        const data = open ?? (outcome === 'counted' ? (was.asks.data?.filter((a) => a.id !== id) ?? null) : was.asks.data);
+        return { ...was, asks: { ...was.asks, data } };
+      });
       return outcome;
-    },
-    async send(what) {
-      const at = Date.now();
-      const said = 'voice' in what ? { text: '', voice: what.voice } : { text: what.text, files: what.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index })) };
-      chat.add({ id: newId(), from: 'you', at, ...said });
-      const id = newId();
-      chat.add({ id, from: 'bot', at, text: '', streaming: true });
-      const went = await show(chat, id, (tell) => client.send(what, tell));
-      if (went && 'files' in what) for (const file of what.files ?? []) file.forget?.();
-      return went;
     },
   };
   return <Context value={value}>{children}</Context>;
+}
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState<Engine | null>(null);
+  useEffect(() => void engine().then(setOn), []);
+  return on && <Running on={on}>{children}</Running>;
+}
+
+const HOUR = 60 * 60_000;
+
+type Ask = Question | CallApproval | JobApproval;
+
+/** What it asks the person, in the conversation it is about, or in this one when that is not on the phone. */
+export function useAsks(): { here: Ask[]; elsewhere: { ask: Ask; thread: string }[] } {
+  const { asks } = useApp();
+  const works = useWorld((w) => w.works);
+  const questions = useWorld((w) => w.questions);
+  const items = useWorld((w) => w.waiting.items);
+  const threads = useWorld((w) => w.threads);
+  const current = useWorld((w) => w.current);
+  // A question that ran out may stay here for up to an hour. Answering it then does nothing.
+  const [hour] = useState(() => Math.floor(Date.now() / HOUR) * HOUR);
+  return useMemo(() => {
+    const all: { ask: Ask; thread?: string }[] = [
+      ...(asks.data ?? []).map((ask) => ({ ask, thread: works.find((w) => w.job === ask.id.split('/')[0])?.thread })),
+      ...items
+        .filter((n) => n.asked_ms + OPEN_MS > hour)
+        .map((n) => ({ ask: { kind: 'call', id: String(n.id), tool: n.tool, args: (n.args ?? {}) as Record<string, unknown>, why: n.why ?? '', askedAt: n.asked_ms } satisfies CallApproval, thread: n.thread })),
+      ...questions.map((ask) => ({ ask, thread: ask.thread })),
+    ];
+    const here: Ask[] = [];
+    const elsewhere: { ask: Ask; thread: string }[] = [];
+    for (const { ask, thread } of all) {
+      if (thread && thread !== current && threads.some((t) => t.id === thread)) elsewhere.push({ ask, thread });
+      else here.push(ask);
+    }
+    return { here, elsewhere };
+  }, [works, questions, items, threads, current, asks.data, hour]);
+}
+
+/** The conversations whose turn is over, for the person to go on with. */
+export function useOver() {
+  const threads = useWorld((w) => w.threads);
+  const works = useWorld((w) => w.works);
+  const since = useWorld((w) => w.since);
+  const [now] = useState(Date.now);
+  return useMemo(() => turnsOver({ threads, works, since }, now), [threads, works, since, now]);
 }

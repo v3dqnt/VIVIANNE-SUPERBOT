@@ -62,6 +62,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     if (desk.closed()) return false;
     const { threads, current } = desk.world();
     const gone = threads.filter((t) => deleted.has(t.id) && !unsent(t).length);
+    if (!desk.world().since) desk.set({ since: deps.now() });
     desk.set({ listed: all.sort((a, b) => b.at - a.at), threads: threads.filter((t) => !gone.includes(t)) });
     if (gone.some((t) => t.id === current)) desk.open(null);
     for (const listed of all.slice(0, AHEAD)) {
@@ -74,17 +75,34 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   }
   const sync = () => (syncing ??= syncOnce().finally(() => (syncing = null)));
 
-  /** What the person said answers the question that was asked last, if one was. */
+  /**
+   * The person wrote in a conversation: what was asked in it is answered, or passed over. Either way it is not open any
+   * more, since an open question keeps the next one from being asked.
+   */
   function settle(id: string, text: string) {
     const last = desk.thread(id)?.messages.filter((m) => m.from === 'bot').at(-1);
     const { questions, curious } = desk.world();
-    const open = questions.find((q) => q.id === last?.id);
-    if (!open) return;
-    desk.set({ questions: questions.filter((q) => q !== open) });
-    if (open.kind !== 'curious') return;
+    const open = questions.filter((q) => q.thread === id && q.kind !== 'connect');
+    if (!open.length) return;
+    desk.set({ questions: questions.filter((q) => !open.includes(q)) });
+    const about = open.find((q) => q.kind === 'curious');
+    if (!about) return;
     const asking = new Curious(curious.open, { ...curious.known });
-    asking.answer('owner', 'owner', text);
-    desk.set({ curious: { open: asking.open, known: { ...asking.known } } });
+    // Only what comes right after the question is taken for its answer.
+    if (about.id === last?.id) asking.answer('owner', 'owner', text);
+    desk.set({ curious: { open: null, known: { ...asking.known } } });
+  }
+
+  function seen(id: string) {
+    works.seen(id);
+    const thread = desk.thread(id);
+    if (thread?.desktop && thread.opened !== thread.rev) desk.change(id, (t) => ({ ...t, opened: t.rev }));
+  }
+  /** Nothing more is wanted of how it ended. */
+  function close(id: string) {
+    works.close(id);
+    const thread = desk.thread(id);
+    if (thread?.desktop) desk.change(id, (t) => ({ ...t, closed: t.rev }));
   }
 
   return {
@@ -98,6 +116,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     send(said: Said, by?: Choice) {
       const id = desk.here();
       settle(id, said.text);
+      close(id);
       if (!by) return turns.send(id, said);
       const files = said.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index }));
       const mine = desk.add(id, { id: deps.uuid(), from: 'you', at: deps.now(), text: said.text, ...(said.voice ? { voice: said.voice } : {}), ...(files?.length ? { files } : {}) });
@@ -117,12 +136,13 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     async open(id: string) {
       if (desk.thread(id)) {
         desk.open(id);
-        works.seen(id);
+        seen(id);
       }
       const listed = desk.world().listed.find((l) => l.id === id);
       if (listed && (desk.thread(id)?.rev ?? 0) < listed.rev) await pull(listed);
       if (!desk.thread(id)) throw new Error('This conversation is not on the phone, and it is no longer in your account.');
       desk.open(id);
+      seen(id);
     },
     async remove(id: string) {
       if (desk.world().listed.some((l) => l.id === id)) await deps.account()?.remove(id);
@@ -130,7 +150,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       desk.set({ threads: threads.filter((t) => t.id !== id), listed: listed.filter((l) => l.id !== id) });
       if (current === id) desk.open(null);
     },
-    seen: works.seen,
+    seen,
+    done: close,
 
     /** The person says yes to one stored call, once. It runs exactly as it was shown. */
     async approve(id: number) {
@@ -148,26 +169,12 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (!apps) throw new Error('Your Composio key is not there any more. Add it in Settings.');
       const slug = slugOf(item.tool);
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
-      desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed');
+      desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
       void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2);
     },
     refuse(id: number) {
       const item = desk.approved(id);
-      if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.');
-    },
-    /** An answer given under Needs you is a message in the conversation the question came from. */
-    answer(question: string, text: string) {
-      const asked = desk.world().questions.find((q) => q.id === question);
-      if (!asked) return;
-      const thread = desk.thread(asked.thread) ? asked.thread : desk.here();
-      desk.set({ questions: desk.world().questions.filter((q) => q !== asked) });
-      if (asked.kind === 'curious') {
-        const { curious } = desk.world();
-        const asking = new Curious(curious.open, { ...curious.known });
-        asking.answer('owner', 'owner', text);
-        desk.set({ curious: { open: asking.open, known: { ...asking.known } } });
-      }
-      return turns.send(thread, { text: desk.thread(thread)?.messages.at(-1)?.id === asked.id ? text : `“${asked.text}” ${text}` });
+      if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
     /** Not now, and not again. */
     dismiss(question: string) {
@@ -195,7 +202,6 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     pause: (paused: boolean) => desk.set({ paused }),
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
-    looked: () => desk.set({ works: desk.world().works.map((w) => (w.state === 'running' ? w : { ...w, seen: true })) }),
 
     /** What it does by itself, when it is time. Runs one at a time, however often it is called. */
     tick(): Promise<void> {

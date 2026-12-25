@@ -1,7 +1,12 @@
 # src/app
 
-`_layout.tsx` is the root, `(tabs)/` the four tabs, `call.tsx` the call screen (a preview: no audio). `model.tsx` is the model
-picker, `computer.tsx` connects the phone to a computer. `sign-in.tsx` is optional and gates nothing;
-`callback.tsx` is where Android opens the app when the browser comes back; `conversations/` is the read-only list and one
-conversation. Only routes
-and this file go here; tests live beside the logic.
+`_layout.tsx` is the root: it keeps the assistant awake while the app is open and follows tapped notifications.
+`(tabs)/` holds the four tabs: chat, activity, Needs you and settings.
+
+- `call.tsx`: talking, turn by turn. It stops when the app leaves the front.
+- `model.tsx`: what the assistant thinks with, or a model on a computer to talk to directly.
+- `computer.tsx`: devices of the account, and connecting a computer.
+- `apps.tsx`: other apps, through Composio.
+- `memory.tsx`: what is known, and taking it back.
+- `conversations.tsx`: every conversation of the account. One opens in the chat.
+- `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.

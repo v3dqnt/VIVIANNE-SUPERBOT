@@ -121,9 +121,9 @@ export function unasked(desk: Desk, hands: Hands) {
     const halt = run.halted();
     if (halt?.verdict === 'NeedsYou') {
       desk.needs(halt.tool, halt.args, thread, isNothing(text) ? 'It thinks this is the next step.' : text);
-      desk.log('Wants to do something', text || slugOf(halt.tool));
+      desk.log('Wants to do something', text || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
-      desk.log(title, deliver(thread, text) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.');
+      desk.log(title, deliver(thread, text) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
     }
     await desk.save();
     return halt?.verdict !== 'Paused';
@@ -162,7 +162,11 @@ export function unasked(desk: Desk, hands: Hands) {
     if (!due.length) return;
     desk.set({ reminders: desk.world().reminders.filter((r) => r.at > now) });
     // The phone rang it by itself; this puts it in the conversation. It was asked for, so it is not paced.
-    for (const r of due) desk.say(desk.thread(r.thread) ? r.thread : desk.here(), `Reminder: ${r.text}`);
+    for (const r of due) {
+      const into = desk.thread(r.thread) ? r.thread : desk.here();
+      desk.say(into, `Reminder: ${r.text}`);
+      desk.log(r.text, 'Reminded you.', 'done', into);
+    }
   }
 
   function held() {
@@ -233,7 +237,7 @@ export function unasked(desk: Desk, hands: Hands) {
       const work = desk.world().works.find((w) => w.id === id);
       const result = desk.thread(work?.thread ?? '')?.messages.find((m) => m.id === work?.message);
       if (!work || !result) return;
-      desk.log(work.title, work.state === 'done' ? 'Finished on the computer.' : 'It did not work.', work.state === 'done' ? 'done' : 'failed');
+      desk.log(work.title, work.state === 'done' ? `Finished on ${work.on ?? 'your computer'}.` : 'It did not work.', work.state === 'done' ? 'done' : 'failed', work.thread);
       void deps.memory()?.write('life', [{ do: 'note', thread: work.thread, asked: work.title, result: result.text }]).catch(() => {});
       tell({ key: `work:${id}`, at: deps.now(), thread: work.thread, trigger: finished(work.title, outside('computer', result.text.slice(0, 6000))), about: work.title, title: work.title });
       await think();

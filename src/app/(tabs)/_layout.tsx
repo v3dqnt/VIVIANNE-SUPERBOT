@@ -4,12 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '../../ui/Icon';
 import { TYPE, usePalette } from '../../ui/kit';
-import { useApp } from '../../ui/state';
+import { useOver } from '../../ui/state';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chat', icon: 'chat' },
   { name: 'activity', title: 'Activity', icon: 'activity' },
-  { name: 'approvals', title: 'Needs you', icon: 'inbox' },
+  { name: 'needs-you', title: 'Needs you', icon: 'inbox' },
   { name: 'settings', title: 'Settings', icon: 'settings' },
 ];
 
@@ -19,7 +19,7 @@ export default function TabsLayout() {
   // Some phones (Samsung's, with gestures) draw their gesture bar over the app and still say it takes no room.
   const below = Platform.OS === 'android' ? Math.max(insets.bottom, 24) : insets.bottom;
   const wide = useWindowDimensions().width >= 700;
-  const waiting = useApp().approvals.data?.length ?? 0;
+  const waiting = useOver().filter((o) => o.fresh).length;
   return (
     <Tabs
       screenOptions={{
@@ -59,9 +59,9 @@ export default function TabsLayout() {
                 <Icon name={icon} size={22} color={color as string} />
               </View>
             ),
-            ...(name === 'approvals' && {
+            ...(name === 'needs-you' && {
               tabBarBadge: waiting || undefined,
-              tabBarAccessibilityLabel: `Needs you, ${waiting} waiting`,
+              tabBarAccessibilityLabel: waiting ? `Needs you, ${waiting} just finished` : 'Needs you',
             }),
           }}
         />

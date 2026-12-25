@@ -11,10 +11,18 @@ export type Thread = {
   rev: number;
   /** Why it is not sent any more: deleted on another device, or longer than the service takes. */
   apart?: 'deleted' | 'full';
+  /** Set when it lives on a computer: there it goes on, not here. */
+  desktop?: Desktop;
+  /** The versions the person last opened, and last said needs nothing more. */
+  opened?: number;
+  closed?: number;
   /** Ids of the questions memory asked here, for when they are answered. */
   asked?: string[];
   messages: Message[];
 };
+
+/** `folder` is only a name to show. `over`: the agent has finished its turn. */
+export type Desktop = { folder: string; seat: string; model: string; over: boolean };
 
 /** A conversation in the account. Its words are fetched when it is opened, or kept here when it is recent. */
 export type Listed = { id: string; title: string; at: number; rev: number };
@@ -28,8 +36,12 @@ export type Work = {
   at: number;
   state: 'running' | 'done' | 'failed';
   job?: string;
+  /** The machine that does it, by name. */
+  on?: string;
   /** Whether the person has looked at how it ended. */
   seen: boolean;
+  /** They answered, or said it needs nothing more. */
+  closed?: boolean;
 };
 
 /** A question for the person. What waits for a yes is a `Needs` of the bot instead. */
@@ -41,7 +53,7 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
 export type Watch = Check & { id: string; why: string; thread: string };
-export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed' };
+export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
 export type Held = { thread: string; text: string };
@@ -71,11 +83,13 @@ export type World = {
   ledger: string | null;
   /** The day of the last morning look. */
   morning: number;
+  /** When this phone first saw the account: what ended before is not news. */
+  since: number;
 };
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0,
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -127,6 +141,7 @@ export async function load(disk: Disk): Promise<World> {
   world.owner = typeof saved.owner === 'string' ? saved.owner : null;
   world.paused = saved.paused === true;
   world.morning = Number(saved.morning) || 0;
+  world.since = Number(saved.since) || 0;
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);
   const all = await Promise.all(texts(saved.threads).map(async (id) => thread(await disk.read(fileOf(id)).catch(() => null))));
