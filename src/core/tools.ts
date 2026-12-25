@@ -33,6 +33,7 @@ export const START_WORK = tool('start_work', "Give a job to Vivianne on the user
   title: text('What it is, in a few words.'),
   task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
   thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. It keeps its project, its model and what was said in it. Leave it out for something new.'),
+  call: { type: 'boolean', description: 'true when they ask to be called once it is done.' },
 }, ['title', 'task']);
 export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
   words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
@@ -64,7 +65,7 @@ export const PLANS: Tool[] = [
     text: text('What to say then.'),
     in_minutes: { type: 'number', description: 'How long from now, when they said it that way: 0.5 is thirty seconds.' },
     at: text('Or when, on their clock: YYYY-MM-DDTHH:MM.'),
-    call: { type: 'boolean', description: 'true to ring them instead of a quiet notification.' },
+    call: { type: 'boolean', description: 'true when they ask to be called: you call them then, at any hour, and say it. To call them right now, use in_minutes 0.1.' },
   }, ['text']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),

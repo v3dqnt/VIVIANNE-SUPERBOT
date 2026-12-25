@@ -12,7 +12,8 @@ import type { Bytes, Sarvam } from './sarvam';
 import { type AccountThreads, unsent } from './threads';
 import { empty, type Entry, load, MOST_MESSAGES, MOST_THREADS, type Reminder, saver, type Thread, type World } from './world';
 
-export type Note = { title: string; body: string; thread: string; call?: boolean };
+/** `call`: ring them. Asked for, it rings at any hour; for something urgent, only while they are up. */
+export type Note = { title: string; body: string; thread: string; call?: 'asked' | 'urgent' };
 /** What the phone has and the person set, asked each time since it can change. */
 export type Deps = {
   /** Who is signed in. Their account and memory are used only while this phone's world is theirs. */

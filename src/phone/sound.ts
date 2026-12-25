@@ -1,4 +1,4 @@
-import { type AudioPlayer, createAudioPlayer, type RecordingOptions, RecordingPresets, setAudioModeAsync } from 'expo-audio';
+import { AudioModule, type AudioPlayer, createAudioPlayer, type RecordingOptions, RecordingPresets, setAudioModeAsync } from 'expo-audio';
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
@@ -20,6 +20,20 @@ export const RECORDING: RecordingOptions = {
 
 export const recorded = async (note: VoiceNote): Promise<Bytes> =>
   Platform.OS === 'web' ? new Uint8Array(await (await fetch(note.uri)).arrayBuffer()) : new File(note.uri).bytes();
+
+/** Asking pauses the app on Android, also for what was allowed long ago, so it is asked only when it must be. */
+export async function mayListen(): Promise<boolean> {
+  return (await AudioModule.getRecordingPermissionsAsync()).granted || (await AudioModule.requestRecordingPermissionsAsync()).granted;
+}
+
+/** Rings until it is told to stop. */
+export function ring(): () => void {
+  const player = createAudioPlayer(require('../../assets/ring.wav'));
+  player.loop = true;
+  void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
+  player.play();
+  return () => player.remove();
+}
 
 /** One voice at a time. */
 let playing: { player: AudioPlayer; end(): void } | null = null;

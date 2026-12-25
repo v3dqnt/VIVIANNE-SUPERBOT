@@ -1,4 +1,4 @@
-import { AudioModule, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, ScrollView, TextInput, View } from 'react-native';
@@ -10,7 +10,7 @@ import type { Said } from '../core/turns';
 import { sizeOf, tooMuch } from '../logic/jobs';
 import { voiceRecording, type VoiceState } from '../logic/voiceNote';
 import { length } from '../logic/when';
-import { hush, RECORDING, say } from '../phone/sound';
+import { hush, mayListen, RECORDING, say } from '../phone/sound';
 import { feel } from './feel';
 import { pickFiles } from './files';
 import { Icon } from './Icon';
@@ -131,7 +131,7 @@ export function Composer() {
     voiceRecording(
       {
         async prepare() {
-          if (!(await AudioModule.requestRecordingPermissionsAsync()).granted) return false;
+          if (!(await mayListen())) return false;
           await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
           await recorder.prepareToRecordAsync();
           return true;

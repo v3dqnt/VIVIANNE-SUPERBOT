@@ -1,4 +1,5 @@
-import { AudioModule, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { useKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
@@ -10,7 +11,7 @@ import { idle, next, WAIT_MS } from '../logic/call';
 import { ears } from '../logic/ears';
 import type { ShardState } from '../logic/shards';
 import { length } from '../logic/when';
-import { hush, RECORDING, say } from '../phone/sound';
+import { hush, mayListen, RECORDING, ring, say } from '../phone/sound';
 import { feel } from '../ui/feel';
 import { Button, Round, Screen, T, usePalette } from '../ui/kit';
 import { Shards } from '../ui/Shards';
@@ -21,6 +22,13 @@ const SHARDS: Record<Doing, ShardState> = { listening: 'resting', thinking: 'thi
 const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Tap to interrupt' };
 const LISTEN_MS = 100;
 const SILENT_MS = 20_000;
+const HELLO = 'Hi, I am here.';
+
+/** A dark screen pauses the app, and with it the call. */
+function Awake() {
+  useKeepAwake();
+  return null;
+}
 
 function Clock() {
   const [from] = useState(Date.now);
@@ -36,7 +44,7 @@ function Clock() {
   );
 }
 
-type Talk = { bot: Assistant; sarvam: Sarvam; first: string | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
+type Talk = { bot: Assistant; sarvam: Sarvam; first: { thread: string; body: string } | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
 
 /** Records until they stop talking, thinks, answers aloud, and listens again. It ends when it leaves the screen. */
 function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Talk) {
@@ -71,21 +79,26 @@ function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Tal
     }
 
     async function run() {
-      if (!(await AudioModule.requestRecordingPermissionsAsync()).granted) return broken('The microphone is not allowed.');
+      if (opening?.thread) await on.open(opening.thread).catch(() => {});
+      const { threads, current } = on.world();
+      // A conversation of a computer's is answered there, in its own time. A call is with the phone.
+      if (threads.find((t) => t.id === current)?.desktop) on.newChat();
       if (over) return;
       start();
-      if (opening) {
-        setHeard(opening);
-        setDoing('speaking');
-        await say(mind, opening);
-      }
+      setHeard(opening?.body ?? '');
+      setDoing('speaking');
+      // Without its voice for a moment, it can still listen.
+      await say(mind, opening?.body ?? HELLO).catch(() => {});
       while (!over) {
         const voice = await listen();
         if (!voice) return;
         setDoing('thinking');
         const reply = await on.send({ text: '', voice, aloud: true });
-        if (over || !reply || typeof reply !== 'object') return;
+        if (over) return;
+        if (!reply || typeof reply !== 'object') return broken('The call broke off.');
         setHeard(reply.text);
+        // What went wrong is read, not said: often it was only a noise.
+        if (reply.failed) continue;
         setDoing('speaking');
         await say(mind, reply.text, 'language' in reply ? reply.language : undefined).catch(() => {});
       }
@@ -133,7 +146,6 @@ export default function CallScreen() {
   useEffect(() => {
     if (!ringing || taken.current === ringing) return;
     taken.current = ringing;
-     
     setOpening(ringing);
     on('ring');
     engine.ring(null);
@@ -143,40 +155,55 @@ export default function CallScreen() {
     if (call.at !== 'incoming' && call.at !== 'connecting') return;
     if (call.at === 'incoming') feel('warn');
     const buzz = call.at === 'incoming' ? setInterval(() => feel('warn'), 1500) : undefined;
+    const quiet = call.at === 'incoming' ? ring() : undefined;
     const timer = setTimeout(() => on('timeout'), WAIT_MS);
     return () => {
       clearTimeout(timer);
       clearInterval(buzz);
+      quiet?.();
     };
   }, [call.at]);
-  // Nobody listens in while the app is not in front.
+  // Nobody listens in while the app is not in front. Android's own question about the microphone is no leaving.
+  const asking = useRef(false);
   useEffect(() => {
-    const watch = AppState.addEventListener('change', (to) => to === 'background' && on('hangup'));
+    const watch = AppState.addEventListener('change', (to) => to === 'background' && !asking.current && on('hangup'));
     return () => watch.remove();
   }, []);
 
   const cannot = !sarvam ? 'Add your Sarvam key in Settings first.' : !settings.microphone ? 'Turn on Microphone in Settings to talk.' : '';
-  const dial = () => {
+  /** Why they cannot talk now, or nothing. */
+  const hindered = async () => {
+    if (cannot) return cannot;
+    asking.current = true;
+    const may = await mayListen().catch(() => false);
+    asking.current = false;
+    return may ? '' : 'The microphone is not allowed.';
+  };
+  const dial = async () => {
     feel('tap');
-    setProblem('');
+    const why = await hindered();
+    setProblem(why);
+    if (why) return;
     setOpening(null);
     on('dial');
   };
-  const answer = () => {
-    if (cannot) {
-      setProblem(cannot);
-      return on('decline');
-    }
-    if (opening?.thread) void bot.open(opening.thread).catch(() => {});
-    on('answer');
+  const answer = async () => {
+    const why = await hindered();
+    setProblem(why);
+    on(why ? 'decline' : 'answer');
   };
 
   const talking = call.at === 'connecting' || call.at === 'active';
+  useEffect(() => {
+    engine.setCalling(talking);
+    return () => engine.setCalling(false);
+  }, [engine, talking]);
   const free = call.at === 'idle' || call.at === 'ended';
   const said = { idle: 'Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
   const size = Math.min(width * 0.82, height * 0.42, Math.max(96, height - 440), 420);
   return (
     <Screen>
+      {!free && <Awake />}
       <View style={{ alignItems: 'flex-end', padding: 12 }}>
         <Round label="Close" icon="close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       </View>
@@ -198,7 +225,7 @@ export default function CallScreen() {
             <Talking
               bot={bot}
               sarvam={sarvam}
-              first={opening?.body ?? null}
+              first={opening}
               doing={doing}
               setDoing={setDoing}
               onStart={() => on('connected')}

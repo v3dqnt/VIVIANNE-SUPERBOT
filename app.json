@@ -56,7 +56,8 @@
         {
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#09090b",
-          "defaultChannel": "messages"
+          "defaultChannel": "messages",
+          "sounds": ["./assets/ring.wav"]
         }
       ]
     ],

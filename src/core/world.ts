@@ -40,6 +40,8 @@ export type Work = {
   into?: string;
   /** The machine that does it, by name. */
   on?: string;
+  /** They asked to be called when it is done. */
+  call?: boolean;
   /** Whether the person has looked at how it ended. */
   seen: boolean;
   /** They answered, or said it needs nothing more. */
@@ -59,6 +61,8 @@ export type Entry = { id: string; at: number; title: string; detail: string; sta
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
 export type Held = { thread: string; text: string };
+/** How often it has called them on a day without being asked to. */
+export type Rang = { day: number; times: number };
 
 export type World = {
   /** Whose this is. `null` while nobody has signed in. */
@@ -67,6 +71,7 @@ export type World = {
   listed: Listed[];
   current: string | null;
   works: Work[];
+  rang?: Rang;
   questions: Question[];
   waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[] })[] };
   curious: { open: string | null; known: Record<string, string | null> };
@@ -142,6 +147,8 @@ export async function load(disk: Disk): Promise<World> {
   if (curious && fields(curious.known)) world.curious = { open: typeof curious.open === 'string' ? curious.open : null, known: curious.known as Record<string, string | null> };
   world.owner = typeof saved.owner === 'string' ? saved.owner : null;
   world.paused = saved.paused === true;
+  const rang = fields(saved.rang);
+  if (rang) world.rang = { day: Number(rang.day) || 0, times: Number(rang.times) || 0 };
   world.morning = Number(saved.morning) || 0;
   world.since = Number(saved.since) || 0;
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
