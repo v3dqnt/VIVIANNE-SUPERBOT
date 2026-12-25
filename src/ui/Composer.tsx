@@ -7,7 +7,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import type { FileToSend, VoiceNote } from '../client/types';
 import { BRAIN } from '../core/sarvam';
 import type { Said } from '../core/turns';
-import { sizeOf, tooMuch, whoRuns } from '../logic/jobs';
+import { sizeOf, tooMuch } from '../logic/jobs';
 import { voiceRecording, type VoiceState } from '../logic/voiceNote';
 import { length } from '../logic/when';
 import { hush, RECORDING, say } from '../phone/sound';
@@ -42,34 +42,24 @@ function Recording({ how }: { how: string }) {
 /** The conversation of a computer's that is on the screen, if it is one. */
 const useHome = () => useWorld((w) => w.threads.find((t) => t.id === w.current)?.desktop);
 
-/** Where the next message goes. It opens the picker. */
+/** Who answers here: the bot, or in a conversation of a computer's the model it is on there. It opens the picker. */
 function ModelChip() {
   const palette = usePalette();
-  const { models, sarvam, machines, service } = useApp();
+  const { models, sarvam, machines } = useApp();
   const home = useHome();
-  const direct = !home && models.direct;
-  const worker = home ? { seat: home.seat, model: home.model, name: home.folder ? `${home.folder}, on ${home.name}` : `On ${home.name}` } : models.worker;
-  const place = direct && worker && machines.data ? whoRuns(machines.data, worker) : null;
   const on = !home || !machines.data || !!machines.data.find((m) => m.id === home.worker)?.live;
-  const name = (home || direct) && worker ? worker.name : (models.brain === BRAIN ? 'Sarvam 105B' : models.brain);
-  const where =
-    home ? (on ? 'Goes on there' : `${home.name} is off. Open Vivianne there.`)
-    : !direct ? (sarvam ? 'Hands coding work to your computer' : 'Needs your Sarvam key')
-    : !service ? 'Sign in first'
-    : !place ? 'Straight to your computer'
-    : place.at === 'computer' ? `Straight to ${place.name}`
-    : place.at === 'cloud' ? 'In the cloud'
-    : place.why;
-  const off = home ? !on : direct ? !service || place?.at === 'nobody' : !sarvam;
+  const name = home ? (home.folder ? `${home.folder}, on ${home.name}` : `On ${home.name}`) : models.brain === BRAIN ? 'Sarvam 105B' : models.brain;
+  const off = home ? !on : !sarvam;
+  const where = !off ? '' : home ? `${home.name} is off. Open Vivianne there.` : 'Needs your Sarvam key';
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Model: ${name}. ${where}`}
-      onPress={() => router.push(home ? '/computer' : direct && !service ? '/sign-in' : '/model')}
+      accessibilityLabel={where ? `Model: ${name}. ${where}` : `Model: ${name}`}
+      onPress={() => router.push(home ? '/computer' : '/model')}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 16, opacity: pressed ? 0.7 : 1 })}
     >
-      {(home || direct) && worker ? (
-        <Mark seat={worker.seat} id={worker.seat === 'harness' ? worker.model : worker.seat} name={worker.name} size={22} />
+      {home ? (
+        <Mark seat={home.seat} id={home.seat === 'harness' ? home.model : home.seat} name={name} size={22} />
       ) : (
         <Mark seat="sarvam" id="sarvam" name="Sarvam" size={22} />
       )}
@@ -77,8 +67,8 @@ function ModelChip() {
         <T type="small" tone="muted" numberOfLines={1}>
           {name}
         </T>
-        {(off || place?.at === 'cloud') && (
-          <T type="label" tone={off ? 'warning' : 'muted'} numberOfLines={2}>
+        {off && (
+          <T type="label" tone="warning" numberOfLines={2}>
             {where}
           </T>
         )}
@@ -112,7 +102,7 @@ function Attached({ files, onRemove }: { files: FileToSend[]; onRemove: (file: F
 
 export function Composer() {
   const palette = usePalette();
-  const { bot, settings, sarvam, models, service } = useApp();
+  const { bot, settings, sarvam } = useApp();
   const home = useHome();
   const tapToRecord = useAccessibilityFlag('screenReader');
   const recorder = useAudioRecorder(RECORDING);
@@ -121,12 +111,10 @@ export function Composer() {
   const [state, setState] = useState<VoiceState>('idle');
   const [problem, setProblem] = useState('');
 
-  const by = models.direct ? (models.worker ?? undefined) : undefined;
-
   /** Hands it over. The reply, and what goes wrong, show in the conversation. */
   async function send(said: Said) {
     hush();
-    const done = await bot.send(said, by);
+    const done = await bot.send(said);
     if (!done || typeof done !== 'object') return;
     AccessibilityInfo.announceForAccessibility(`Superbot: ${done.text}`);
     // Spoken to, it answers aloud, if they are still here.
@@ -193,8 +181,7 @@ export function Composer() {
 
   const missing = () => {
     if (home) return '';
-    if (models.direct && !service) return 'Sign in first, or choose a Sarvam model.';
-    if (!models.direct && !sarvam) return 'Add your Sarvam key in Settings first.';
+    if (!sarvam) return 'Add your Sarvam key in Settings first.';
     return '';
   };
 

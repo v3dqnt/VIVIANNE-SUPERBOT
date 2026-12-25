@@ -192,6 +192,8 @@ async function start() {
     if (who && who.user !== user) {
       await now.service?.memory.close();
       await store.device.forget();
+      // It was on a computer of theirs.
+      choose({ worker: null });
     }
     who = next;
     await keep(entered(keyNote, mindKey, user));
@@ -276,10 +278,10 @@ async function start() {
         if (on) void askToNotify().catch(() => {});
       }
     },
-    /** One of Sarvam's as its mind; it then decides what goes to a computer. */
-    think: (brain: string) => choose({ brain, direct: false }),
-    /** A model or coding agent on a computer: messages go straight to it, and so does the work the bot gives away. */
-    workWith: (worker: Choice) => choose({ worker, direct: true }),
+    /** One of Sarvam's as its mind. It answers, uses the apps, and decides what goes to a computer. */
+    think: (brain: string) => choose({ brain }),
+    /** The model or coding agent on a computer that does the coding work it hands over. `null`: whatever is on. */
+    workWith: (worker: Choice | null) => choose({ worker }),
 
     ring: (ringing: Carried | null) => set({ ringing }),
 

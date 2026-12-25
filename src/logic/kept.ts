@@ -1,7 +1,7 @@
 import { type Choice, readChoice, SARVAM } from './jobs';
 
-/** `brain` is the Sarvam model it thinks with. `worker` is one on a computer, and `direct`: messages go straight there. */
-export type Models = { brain: string; worker: Choice | null; direct: boolean };
+/** `brain` is the Sarvam model it answers with, always from the phone. `worker` does the coding work it hands to a computer; `null`: whatever is on. */
+export type Models = { brain: string; worker: Choice | null };
 /** Who is signed in, and how: only what Clerk gave can be renewed without them. */
 export type Person = { user: string; name: string | null; token: string; by: 'clerk' | 'browser' };
 
@@ -17,11 +17,10 @@ function fields(text: string | null): Record<string, unknown> {
 }
 
 export function readModels(text: string | null): Models {
-  const { brain, worker, direct } = fields(text);
+  const { brain, worker } = fields(text);
   const choice = worker ? readChoice(JSON.stringify(worker)) : null;
-  // One of Sarvam's, picked from a computer's list: the phone thinks with it itself.
-  if (choice?.seat === SARVAM) return { brain: direct === true ? choice.model : typeof brain === 'string' && brain ? brain : BRAIN, worker: null, direct: false };
-  return { brain: typeof brain === 'string' && brain ? brain : BRAIN, worker: choice, direct: direct === true && !!choice };
+  // One of Sarvam's needs no computer: the phone thinks with it itself.
+  return { brain: typeof brain === 'string' && brain ? brain : BRAIN, worker: choice?.seat === SARVAM ? null : choice };
 }
 
 export function readPerson(text: string | null): Person | null {

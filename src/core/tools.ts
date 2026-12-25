@@ -29,7 +29,7 @@ export const MEMORY: Tool[] = [
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
 ];
 
-export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer or cloud machine: writing code, working in their projects, making or changing files, anything long. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer, or on a cloud machine when that is off. Only for writing code, working in their projects, and making or changing files. Not for their apps, mail or questions. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
   title: text('What it is, in a few words.'),
   task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
   thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. It keeps its project, its model and what was said in it. Leave it out for something new.'),

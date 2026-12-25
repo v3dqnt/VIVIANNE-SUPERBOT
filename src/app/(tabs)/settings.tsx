@@ -61,7 +61,7 @@ export default function SettingsScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
           <Section title="Model">
             <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
-            {(sarvam || service) && <Row label="Choose a model" title={models.direct && models.worker ? models.worker.name : models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
+            {(sarvam || service) && <Row label="Choose a model" detail={models.worker ? `Coding work: ${models.worker.name}` : undefined} title={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
           </Section>
 
           <Section title="Connected">
