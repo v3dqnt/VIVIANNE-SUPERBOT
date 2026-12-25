@@ -80,7 +80,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const steps: NonNullable<Message['steps']> = [];
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
-      const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : []);
+      const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       if (!thought.calls.length || left === 0) return { text: thought.text || 'I have nothing to add.', outside: turn.outside };
       if (thought.text) desk.patch(id, reply, { text: thought.text });

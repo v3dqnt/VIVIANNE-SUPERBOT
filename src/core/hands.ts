@@ -158,7 +158,7 @@ export function hands(desk: Desk, works: Works) {
             desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
             return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
           }
-          await works.start(turn.thread, title, task, turn.files, into);
+          await works.start(turn.thread, title, task, turn.files, into, args.call === true);
           return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to ${where}: ${title}` };
         }
         case 'find_work': {

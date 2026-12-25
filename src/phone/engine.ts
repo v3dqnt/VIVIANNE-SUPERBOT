@@ -65,6 +65,7 @@ async function start() {
   void forgetOldKeys().catch(() => {});
   const listeners = new Set<() => void>();
   let looking = false;
+  let calling = false;
   let who: Person | null = null;
   let mindKey = sarvamKey;
   let keyNote = readNote(note, !!sarvamKey);
@@ -101,8 +102,8 @@ async function start() {
 
   function tell(note: Note) {
     if (!now.settings.notifications) return;
-    const call = !!note.call && mayRing(now.settings.botCalls, now.bot.world().paused, new Date());
-    void notify({ ...note, call }).catch(() => {});
+    const rings = note.call === 'asked' ? now.settings.botCalls : !!note.call && mayRing(now.settings.botCalls, now.bot.world().paused, new Date());
+    void notify({ ...note, call: rings ? note.call : undefined }).catch(() => {});
   }
 
   who = base ? person : null;
@@ -130,9 +131,9 @@ async function start() {
     notify: tell,
     schedule(reminders) {
       const list = now.settings.notifications ? reminders : [];
-      void plan(list, (at) => mayRing(now.settings.botCalls, false, at)).catch(() => {});
+      void plan(list, now.settings.botCalls).catch(() => {});
     },
-    looking: () => (looking && AppState.currentState === 'active' ? now.bot.world().current : null),
+    looking: () => ((looking || calling) && AppState.currentState === 'active' ? now.bot.world().current : null),
   };
 
   let now: Now = {
@@ -239,6 +240,8 @@ async function start() {
       listeners.add(run);
       return () => void listeners.delete(run);
     },
+    /** What is said on a call is not also sent as a notification. */
+    setCalling: (on: boolean) => void (calling = on),
     setLooking(on: boolean) {
       looking = on;
       const { current } = now.bot.world();

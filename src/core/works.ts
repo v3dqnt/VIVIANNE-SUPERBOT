@@ -59,7 +59,8 @@ export function works(desk: Desk, ended: (id: string) => void) {
     if (!desk.world().works.some((w) => w.id === id)) return;
     const looking = deps.looking() === work.thread;
     change(id, { state: failed ? 'failed' : 'done', at: deps.now(), seen: looking });
-    if (!looking) deps.notify({ title: failed ? 'It did not work' : 'Finished', body: work.title, thread: work.thread });
+    if (work.call) deps.notify({ title: 'Finished', body: `${work.title}: ${failed ? 'it did not work.' : 'it is finished.'}`, thread: work.thread, call: 'asked' });
+    else if (!looking) deps.notify({ title: failed ? 'It did not work' : 'Finished', body: work.title, thread: work.thread });
     await desk.save().catch(() => {});
     ended(id);
   }
@@ -84,13 +85,13 @@ export function works(desk: Desk, ended: (id: string) => void) {
       void run(id, (tell) => onward(id, home, task, files, tell));
     },
     /** Starts it and comes back at once; the rest happens in the conversation. `into`: it goes on in that one of a computer's. */
-    async start(thread: string, title: string, task: string, files: FileToSend[], into?: Thread): Promise<string> {
+    async start(thread: string, title: string, task: string, files: FileToSend[], into?: Thread, call = false): Promise<string> {
       const choice = into ? null : await worker();
       const said = desk.thread(thread)?.messages ?? [];
       const before = desk.world().works.filter((w) => w.thread === thread && w.job && !w.into).at(-1);
       const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title });
       const id = deps.uuid();
-      desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false, ...(into ? { into: into.id } : {}) }].slice(-MOST_WORKS) });
+      desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false, ...(into ? { into: into.id } : {}), ...(call ? { call } : {}) }].slice(-MOST_WORKS) });
       void run(id, (tell) => (into ? onward(id, into, task, files, tell) : deps.computers()!.give({ id, chat: thread, text: task, files, choice: choice!, after: before?.job, earlier: earlierOf(said.at(-1)?.text === task ? said.slice(0, -1) : said) }, tell)));
       return id;
     },

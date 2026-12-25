@@ -14,7 +14,7 @@ import { useApp } from '../../ui/state';
 const MAY: { key: keyof Settings; label: string; hint: string; explain?: true; icon: IconName }[] = [
   { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying.', icon: 'check' },
   { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell' },
-  { key: 'botCalls', label: 'Calls from Superbot', hint: 'For reminders you want rung. Never between 22:00 and 08:00.', icon: 'phone' },
+  { key: 'botCalls', label: 'Calls from Superbot', hint: 'When it is urgent, or you asked for it. At night only if you asked.', icon: 'phone' },
   { key: 'microphone', label: 'Microphone', hint: 'For voice notes and calls. Android asks too.', icon: 'mic' },
   { key: 'approve', label: 'Approve from this phone', hint: 'When off, you can refuse here but not allow.', icon: 'inbox' },
 ];

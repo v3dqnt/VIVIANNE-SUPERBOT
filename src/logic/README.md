@@ -2,7 +2,7 @@
 
 - `approvals.ts`: open for 24 hours, answered once; anything not clearly additive needs a second step. The server
   sends no such flag, so it is judged here and unknown tools count as destructive.
-- `call.ts`: call states, and when the bot may ring (never 22:00 to 08:00).
+- `call.ts`: call states, and when the bot may ring unasked (never 22:00 to 08:00).
 - `voiceNote.ts`: hold to record, including letting go before the microphone is ready.
 - `ears.ts`: when somebody has stopped talking, from the loudness of the room.
 - `language.ts`: which language a text is in, for the voice. `markdown.ts`: a reply as headings, lists, tables, code and links (`marked` reads it). Pictures are never loaded, and HTML stays text. `kept.ts`: reading back saved choices.

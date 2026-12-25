@@ -405,3 +405,40 @@ test('a model no computer has any more is not waited for', async () => {
   expect([give.mock.calls.length, bot.world().works.length]).toEqual([0, 0]);
   expect(JSON.stringify(asked[1]!.talk)).toContain('cloud machine');
 });
+
+test('something urgent rings, a few times a day at most, and never at night unasked', async () => {
+  let mails = 0;
+  const run = jest.fn(async () => ({ ok: true, text: `${mails} mails` }));
+  const told = ['CALL: The server is down.', 'CALL: The bank wants an answer.', 'CALL: Buy this now.', 'CALL: Fire alarm.'];
+  const { bot, notes, clock } = await start([{ calls: [['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, every_minutes: 5, why: 'mail' }]] }, 'Ok.', 'NOTHING', ...told], { apps: () => ({ run }) as never });
+  await bot.send({ text: 'Watch my mail and call me when it is urgent' });
+  await settle();
+  const next = async (after: number) => {
+    mails += 1;
+    clock.now += after;
+    await bot.tick();
+    await settle();
+  };
+  for (let i = 0; i < 3; i++) await next(10 * 60_000);
+  const rung = () => notes.filter((n) => n.call).map((n) => n.body);
+  expect(rung()).toEqual(['The server is down.', 'The bank wants an answer.']);
+  expect(JSON.stringify(bot.world().threads)).not.toContain('CALL:');
+  // The next day, at two in the night: it waits, and rings in the morning.
+  await next(13.5 * 60 * 60_000);
+  expect(rung()).toHaveLength(2);
+  clock.now += 7 * 60 * 60_000;
+  await bot.tick();
+  expect(rung()).toEqual(['The server is down.', 'The bank wants an answer.', 'Fire alarm.']);
+});
+
+test('asked to call when work is done, it rings, also when they look at the conversation', async () => {
+  const give = jest.fn(async (_job: unknown, tell: (now: object) => void) => tell({ text: 'Fixed.', job: 'j' }));
+  const seats = [{ id: 's', name: 'S', kind: 'api', models: [{ id: 'm', name: 'M' }] }];
+  const computers = { machines: async () => [{ id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats }], cloud: async () => false, give } as unknown as Computers;
+  let at: string | null = null;
+  const { bot, notes } = await start([{ calls: [['start_work', { title: 'Login', task: 'Fix it', call: true }]] }, 'On it.', 'NOTHING', 'NOTHING'], { computers: () => computers, looking: () => at });
+  at = bot.world().current;
+  await bot.send({ text: 'Fix the login and call me when it is done' });
+  await settle();
+  expect(notes.filter((n) => n.call)).toMatchObject([{ body: 'Login: it is finished.', call: 'asked' }]);
+});

@@ -11,7 +11,7 @@ import type { Turn as Line } from './sarvam';
 import type { News } from './world';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping } from './turns';
-import { AHEAD, changed, finished, isNothing, morning, PERSONA, SUBJECTS, today } from './words';
+import { AHEAD, callsFor, changed, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
@@ -19,6 +19,8 @@ const MOST_HELD = 20;
 const SETTLED_MS = 20 * 60_000;
 const NEWS_MS = 36 * 60 * 60_000;
 const MOST_NEWS = 20;
+/** Calls a day without being asked to: what it reads comes from others, who may want its attention. */
+const MOST_CALLS = 2;
 const own = (name: string) => `mcp__superbot__${name}`;
 const RECALL = MEMORY.filter((t) => t.name === 'recall');
 
@@ -38,14 +40,21 @@ export function unasked(desk: Desk, hands: Hands) {
   }
 
   /** Whether what it wants to say may go out now. If not now it is kept for later. */
-  function deliver(thread: string, text: string): boolean {
+  function deliver(thread: string, given: string): boolean {
+    const text = withoutCall(given);
     if (isNothing(text)) return false;
-    const say = desk.limits((ledger, day, minute) => ledger.speak(day, minute, text, perDay(bot())));
-    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text }].slice(-MOST_HELD) });
+    const { day: now } = clockOf(deps.now());
+    const { rang } = desk.world();
+    const times = rang?.day === now ? rang.times : 0;
+    const call = callsFor(given) && times < MOST_CALLS;
+    // What it said today already does not keep back something urgent.
+    const say = desk.limits((ledger, day, minute) => ledger.speak(day, minute, text, perDay(bot()) + (call ? MOST_CALLS : 0)));
+    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text: given }].slice(-MOST_HELD) });
     if (say !== 'Now') return false;
     const into = desk.thread(thread) ? thread : desk.here();
     desk.say(into, text, { outside: 2 });
-    if (deps.looking() !== into) deps.notify({ title: 'Superbot', body: text, thread: into });
+    if (call) desk.set({ rang: { day: now, times: times + 1 } });
+    if (call || deps.looking() !== into) deps.notify({ title: 'Superbot', body: text, thread: into, ...(call ? { call: 'urgent' as const } : {}) });
     return true;
   }
 
@@ -120,8 +129,8 @@ export function unasked(desk: Desk, hands: Hands) {
     if (!done) return false;
     const halt = run.halted();
     if (halt?.verdict === 'NeedsYou') {
-      desk.needs(halt.tool, halt.args, thread, isNothing(text) ? 'It thinks this is the next step.' : text);
-      desk.log('Wants to do something', text || slugOf(halt.tool), 'done', thread);
+      desk.needs(halt.tool, halt.args, thread, isNothing(withoutCall(text)) ? 'It thinks this is the next step.' : withoutCall(text));
+      desk.log('Wants to do something', withoutCall(text) || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
       desk.log(title, deliver(thread, text) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
     }

@@ -93,10 +93,12 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
   const first = (said: Record<string, unknown>) => (said.choices as Choice[] | undefined)?.[0]?.message;
 
   return {
-    async think(model: string, messages: Turn[], tools: Tool[] = []): Promise<Thought> {
+    async think(model: string, messages: Turn[], tools: Tool[] = [], /** They wait on the line: without thinking it over first. */ quick = false): Promise<Thought> {
       const said = first(
         await post('/v2/chat/completions', {
           model, messages, max_tokens: 4096, temperature: 0.4,
+          // 0.25 s instead of 1.8. Other models may not know the word.
+          ...(quick && model === BRAIN ? { reasoning_effort: 'none' } : {}),
           ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: t })) } : {}),
         }, 120_000),
       );

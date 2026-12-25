@@ -181,7 +181,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (item.tool === WORK) {
         const into = typeof args.thread === 'string' ? await workThread(desk, args.thread) : undefined;
         if (args.thread && !into) throw new Error('That conversation is not in your account any more.');
-        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), into);
+        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), into, args.call === true);
         return;
       }
       const apps = deps.apps();

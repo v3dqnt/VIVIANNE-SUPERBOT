@@ -31,12 +31,17 @@ export function asked(name: string, at: number, parts: string[]): string {
 /** The one reply that means there is nothing to tell. */
 export const NOTHING = 'NOTHING';
 export const isNothing = (text: string) => !text.trim() || /^\W*nothing\W*$/i.test(text.trim());
+/** What it says begins with this when the phone should ring for it. */
+const CALL = /^\W*CALL:\s*/;
+export const callsFor = (text: string) => CALL.test(text);
+export const withoutCall = (text: string) => text.replace(CALL, '').trim();
+const RING = 'If they would lose something by hearing it an hour later, or they asked to be called about it, begin with CALL: and say it in one or two sentences, to be read aloud to them.';
 const QUIET = `If none of it is worth hearing now, reply with only ${NOTHING}.`;
 
 export const changed = (why: string, before: string, after: string) =>
-  `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${QUIET}`;
+  `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${RING} ${QUIET}`;
 export const finished = (title: string, result: string) =>
-  `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${QUIET}\n${result}`;
+  `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
 export const morning = (day: string) =>
   `A new day starts for them. ${day} From what you know and keep below, tell them what matters today and in the next days: birthdays, events, deadlines, promises, work that waits. Look in their apps if that helps. Connect things they may not have seen belong together. At most four short lines. ${QUIET}`;
 

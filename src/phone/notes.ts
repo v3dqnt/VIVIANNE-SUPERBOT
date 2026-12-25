@@ -1,20 +1,26 @@
 import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
-import { Platform } from 'react-native';
+import { AndroidAudioContentType, AndroidAudioUsage, AndroidImportance } from 'expo-notifications';
+import { AppState, Platform } from 'react-native';
 
 import type { Note } from '../core/desk';
 import type { Reminder } from '../core/world';
 
 const web = Platform.OS === 'web';
 const MESSAGES = 'messages';
-const CALLS = 'calls';
+/** Android never changes the sound of a channel it has: another sound needs another name. */
+const CALLS = 'calls-ringing';
+const RING = 'ring.wav';
 const PLANNED = 'reminder-';
 /** What comes back when one is tapped. */
 export type Carried = { thread: string; body: string; call: boolean };
 
 if (!web) {
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    handleNotification: async ({ request }) => {
+      // In the open app the call screen rings.
+      const show = !(carried(request.content.data)?.call && AppState.currentState === 'active');
+      return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+    },
   });
 }
 
@@ -22,7 +28,12 @@ let channels: Promise<unknown> | null = null;
 const ready = () =>
   (channels ??= Promise.all([
     Notifications.setNotificationChannelAsync(MESSAGES, { name: 'Messages', importance: AndroidImportance.DEFAULT }),
-    Notifications.setNotificationChannelAsync(CALLS, { name: 'Calls from your bot', importance: AndroidImportance.MAX, vibrationPattern: [0, 900, 500, 900, 500, 900] }),
+    Notifications.setNotificationChannelAsync(CALLS, {
+      name: 'Calls from your bot', importance: AndroidImportance.MAX, sound: RING,
+      audioAttributes: { usage: AndroidAudioUsage.NOTIFICATION_RINGTONE, contentType: AndroidAudioContentType.SONIFICATION },
+      vibrationPattern: Array.from({ length: 16 }, (_, i) => (i ? (i % 2 ? 900 : 1100) : 0)),
+    }),
+    Notifications.deleteNotificationChannelAsync('calls'),
   ]));
 
 /** Asks Android once; after that it only says what was answered. */
@@ -32,11 +43,11 @@ export async function askToNotify(): Promise<boolean> {
   return (await Notifications.requestPermissionsAsync()).granted;
 }
 
-const content = ({ title, body, thread, call = false }: Note) => ({
+const content = ({ title, body, thread, call }: Note) => ({
   title: call ? 'Superbot is calling' : title,
   body,
-  data: { thread, body, call } satisfies Carried,
-  ...(call ? { priority: Notifications.AndroidNotificationPriority.MAX } : {}),
+  data: { thread, body, call: !!call } satisfies Carried,
+  ...(call ? { priority: Notifications.AndroidNotificationPriority.MAX, sound: RING } : {}),
 });
 
 export async function notify(note: Note): Promise<void> {
@@ -47,7 +58,7 @@ export async function notify(note: Note): Promise<void> {
 
 let planning: Promise<void> = Promise.resolve();
 /** The phone rings these at their time by itself, also when the app is closed. */
-export function plan(reminders: Reminder[], rings: (at: Date) => boolean): Promise<void> {
+export function plan(reminders: Reminder[], rings: boolean): Promise<void> {
   if (web) return Promise.resolve();
   planning = planning.catch(() => {}).then(async () => {
     await ready();
@@ -55,7 +66,7 @@ export function plan(reminders: Reminder[], rings: (at: Date) => boolean): Promi
     await Promise.all(planned.filter((n) => n.identifier.startsWith(PLANNED)).map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)));
     for (const r of reminders) {
       if (r.at <= Date.now()) continue;
-      const call = !!r.call && rings(new Date(r.at));
+      const call = r.call && rings ? 'asked' : undefined;
       await Notifications.scheduleNotificationAsync({
         identifier: PLANNED + r.id,
         content: content({ title: 'Reminder', body: r.text, thread: r.thread, call }),
@@ -68,7 +79,7 @@ export function plan(reminders: Reminder[], rings: (at: Date) => boolean): Promi
 
 export async function forgetNotes(): Promise<void> {
   if (web) return;
-  await plan([], () => false);
+  await plan([], false);
   await Notifications.dismissAllNotificationsAsync();
 }
 
