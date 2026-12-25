@@ -2,9 +2,14 @@
 
 The assistant itself. No React and no Expo here (a lint rule holds that), so another client can host it later.
 
-- `assistant.ts`: threads, turns, tools, work given to Vivianne, questions, and what it does unasked.
-- `world.ts`: everything it keeps, and reading that back safely.
-- `rules.ts`: when it may speak, what it may ask, noticing changes, marking outside text. Ported from Vivianne's `crates/bots`.
-- `memory.ts`: what it knows about the person, and finding the part that matters now.
-- `sarvam.ts`: Sarvam's chat, Token Factory models, Saaras (hearing), Bulbul v4 (speaking) and Vision (reading documents).
-- `composio.ts`: other apps, in three sessions with different rights.
+- `assistant.ts`: what the app calls. `turns.ts` is one turn, `hands.ts` runs the tools listed in `tools.ts`, and
+  `unasked.ts` is what it does by itself, by the rules in `../bot`.
+- `desk.ts`: what those share. It gives the account, memory and computers only to the person the world belongs to.
+- `world.ts`: everything it keeps, and reading that back safely. `disk.ts` writes it.
+- `memory.ts`: the memory in the person's account, with a queue for when there is no connection.
+- `threads.ts`: conversations, in the desktop's own format, merged when two devices wrote.
+- `works.ts`: work handed to a computer. `files.ts`: what is attached. `words.ts`: what it is told about itself.
+- `sarvam.ts`: Sarvam's chat, Token Factory models, Saaras (hearing), Bulbul (speaking) and Document AI (reading).
+  `adts.ts` cuts long recordings into pieces Saaras takes.
+- `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes.
+- `live.test.ts` runs against a real service when `HUB_URL` and `HUB_TOKEN` are set, and is skipped otherwise.
