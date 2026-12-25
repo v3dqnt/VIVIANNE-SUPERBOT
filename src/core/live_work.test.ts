@@ -2,6 +2,7 @@
  * Against a real service and a real `viv work`, signed in to the same account. Runs when HUB_URL, HUB_TOKEN and
  * DESK_THREAD, the id of a conversation that computer has synced, are set.
  */
+import type { Choice } from '../logic/jobs';
 import { ed25519 } from '@noble/curves/ed25519';
 
 import { botClient } from '../client/bot';
@@ -35,17 +36,20 @@ function phone() {
 live('a phone nobody paired gives work, and goes on with a conversation of the computer', async () => {
   const { hub, computers, me } = phone();
   const account = accountThreads(hub.call);
-  const { deps } = fakeDeps([], { disk: fakeDisk(), uuid, now: Date.now, computers: () => computers as never, account: () => account });
+  let worker: Choice | null = null;
+  const { deps } = fakeDeps([{ calls: [['start_work', { title: 'Hello', task: 'Say hello' }]] }, 'On it.', 'NOTHING'], { worker: () => worker, disk: fakeDisk(), uuid, now: Date.now, computers: () => computers as never, account: () => account });
   const bot = await assistant(deps);
   // Its OpenAI address is a scripted model's, whichever of the listed ones is chosen.
   const pc = (await computers.machines()).find((m) => m.live && !m.cloud)!;
   const listed = pc.seats.find((s) => s.id === 'openai')!.models[0]!;
 
-  await bot.send({ text: 'Say hello' }, { seat: 'openai', model: listed.id, name: listed.name });
+  worker = { seat: 'openai', model: listed.id, name: listed.name };
+  await bot.send({ text: 'Say hello' });
   const mine = bot.world().current!;
   const last = (id: string) => bot.world().threads.find((t) => t.id === id)?.messages.at(-1);
-  await until(() => last(mine)?.streaming === false);
-  expect(last(mine)).toMatchObject({ failed: false, text: expect.stringContaining('Say hello') });
+  const made = () => bot.world().threads.find((t) => t.id === mine)?.messages.find((m) => m.title === 'Hello');
+  await until(() => made()?.streaming === false);
+  expect(made()).toMatchObject({ failed: false, text: expect.stringContaining('Say hello') });
 
   await bot.sync();
   await bot.open(desk);

@@ -89,15 +89,14 @@ export default function ModelPicker() {
   useEffect(() => {
     if (sarvam) sarvam.brains().then((all) => all.length && setBrains(all), () => {});
   }, [sarvam]);
-  const { brain, worker, direct } = models;
-  const choice = useMemo((): Choice => (direct && worker ? worker : { seat: SARVAM, model: brain, name: brain }), [direct, worker, brain]);
+  const { brain, worker } = models;
+  const isChosen = (c: Choice) => (c.seat === SARVAM ? c.model === brain : same(worker, c));
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
   const rails = useMemo(() => pickerRails(brains, machines.data ?? []), [brains, machines.data]);
-  const mine = rails.find((r) => r.models.some((m) => same(choice, m.choice)));
-  const rail = rails.find((r) => r.key === picked) ?? mine ?? rails[0];
+  const rail = rails.find((r) => r.key === picked) ?? rails[0];
   const looking = query.trim().toLowerCase();
   const rows = useMemo(() => {
     const found = (looking ? rails : rail ? [rail] : []).flatMap((r) => r.models.map((m) => ({ ...m, rail: r, label: labelOf(r, m.choice), twin: false })));
@@ -150,9 +149,14 @@ export default function ModelPicker() {
                 {rows.length}
               </T>
             </View>
+            {!looking && (
+              <T type="small" tone="muted" style={{ paddingHorizontal: 14, paddingBottom: 6 }}>
+                {rail?.seat === SARVAM ? 'Answers you and uses your apps' : 'For coding work on your computer'}
+              </T>
+            )}
             <FlashList
               data={rows}
-              extraData={choice}
+              extraData={models}
               keyExtractor={(row) => `${row.rail.key}/${row.choice.model}/${row.choice.sub ?? ''}`}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: 32 }}
@@ -174,12 +178,12 @@ export default function ModelPicker() {
               renderItem={({ item }) => (
                 <ModelRow
                   row={item}
-                  chosen={same(choice, item.choice)}
+                  chosen={isChosen(item.choice)}
                   all={!!looking}
                   onPress={() => {
                     feel('tap');
                     if (item.rail.seat === SARVAM) engine.think(item.choice.model);
-                    else engine.workWith(item.choice);
+                    else engine.workWith(same(worker, item.choice) ? null : item.choice);
                     if (router.canGoBack()) router.back();
                     else router.replace('/');
                   }}

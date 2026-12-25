@@ -89,8 +89,8 @@ function Presence() {
 
 /** Before anything was said: what it can do, or what it still needs. */
 function Welcome() {
-  const { sarvam, models } = useApp();
-  if (!sarvam && !models.direct) {
+  const { sarvam } = useApp();
+  if (!sarvam) {
     return (
       <View style={{ padding: 24, gap: 16, maxWidth: 420, alignSelf: 'center' }}>
         <T style={{ textAlign: 'center' }}>Add your Sarvam key to start.</T>

@@ -307,7 +307,8 @@ test('what was under way when somebody signed out changes nothing afterwards', a
 
 test('files the person attached go to the computer with the work, at once or after a yes', async () => {
   const give = jest.fn(async (_order: { files: { name: string }[] }) => {});
-  const computers = { machines: async () => [], cloud: async () => false, give } as unknown as Computers;
+  const seats = [{ id: 's', name: 'S', kind: 'api', models: [{ id: 'm', name: 'M' }] }];
+  const computers = { machines: async () => [{ id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats }], cloud: async () => false, give } as unknown as Computers;
   let auto = true;
   const step: Step = { calls: [['start_work', { title: 'Fix', task: 'Fix it' }]] };
   const { bot } = await start([step, 'On it.', 'NOTHING', step, 'Waiting.', 'NOTHING'], { computers: () => computers, auto: () => auto, worker: () => ({ seat: 's', model: 'm', name: 'M' }) });
@@ -378,4 +379,29 @@ test('with every computer off the cloud does it, unless the account has none', a
     await settle();
     expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ choice: { model: want } });
   }
+});
+
+test('the phone uses the apps itself, whatever model was picked for the work on a computer', async () => {
+  const give = jest.fn(async () => {});
+  const run = jest.fn(async () => ({ ok: true, text: 'Two unread mails' }));
+  const computers = { machines: async () => [], cloud: async () => false, give } as unknown as Computers;
+  const { bot } = await start([{ calls: [['use_app', { tool: 'GMAIL_FETCH_EMAILS', args: {} }]] }, 'You have two unread mails.', 'NOTHING'], {
+    computers: () => computers,
+    worker: () => ({ seat: 's', model: 'm', name: 'M' }),
+    apps: () => ({ run }) as never,
+  });
+  await bot.send({ text: 'Check my Gmail' });
+  await settle();
+  expect([run.mock.calls.length, give.mock.calls.length, bot.world().works.length]).toEqual([1, 0, 0]);
+});
+
+test('a model no computer has any more is not waited for', async () => {
+  const give = jest.fn(async () => {});
+  const computers = { machines: async () => [], cloud: async () => false, give } as unknown as Computers;
+  const step: Step = { calls: [['start_work', { title: 'x', task: 'Fix it' }]] };
+  const { bot, asked } = await start([step, 'No computer is there.', 'NOTHING'], { computers: () => computers, worker: () => ({ seat: 's', model: 'gone', name: 'Gone' }) });
+  await bot.send({ text: 'Fix this' });
+  await settle();
+  expect([give.mock.calls.length, bot.world().works.length]).toEqual([0, 0]);
+  expect(JSON.stringify(asked[1]!.talk)).toContain('cloud machine');
 });

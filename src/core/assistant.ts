@@ -1,6 +1,5 @@
 import { Curious } from '../bot/curious';
 import type { Json } from '../bot/rust';
-import type { Choice } from '../logic/jobs';
 import { slugOf, spoken, WORK } from './apps';
 import { type Deps, openDesk } from './desk';
 import { workThread } from './finds';
@@ -122,21 +121,20 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     sync,
     used: () => alone.used(),
 
-    /** Sends to the assistant, or straight to a model on the computer when `by` names one. */
-    send(said: Said, by?: Choice) {
+    /** Sends to the assistant, which answers from the phone and gives a computer only what needs one. A conversation of a computer's goes on there. */
+    send(said: Said) {
       const id = desk.here();
       settle(id, said.text);
       close(id);
       const home = desk.thread(id)?.desktop;
-      if (!by && !home) return turns.send(id, said);
+      if (!home) return turns.send(id, said);
       const files = said.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index }));
-      if (home) desk.change(id, dropFailed);
+      desk.change(id, dropFailed);
       // What was spoken is counted once it is heard. Until then it only must not go to the account from here.
-      const there = home ? { there: said.voice ? Number.MAX_SAFE_INTEGER : timesSaid(desk.thread(id)!.messages, said.text) } : {};
+      const there = { there: said.voice ? Number.MAX_SAFE_INTEGER : timesSaid(desk.thread(id)!.messages, said.text) };
       const mine = desk.add(id, { id: deps.uuid(), from: 'you', at: deps.now(), text: said.text, ...(said.voice ? { voice: said.voice } : {}), ...(files?.length ? { files } : {}), ...there });
       const { voice } = said;
       const start = (text: string) => {
-        if (!home) return works.start(id, text.slice(0, 80), text, said.files ?? [], by);
         const times = timesSaid(desk.thread(id)!.messages.filter((m) => m.id !== mine.id), text);
         desk.patch(id, mine.id, { there: times });
         return works.goOn(id, text, said.files ?? [], times);
@@ -183,7 +181,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (item.tool === WORK) {
         const into = typeof args.thread === 'string' ? await workThread(desk, args.thread) : undefined;
         if (args.thread && !into) throw new Error('That conversation is not in your account any more.');
-        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), undefined, into);
+        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), into);
         return;
       }
       const apps = deps.apps();

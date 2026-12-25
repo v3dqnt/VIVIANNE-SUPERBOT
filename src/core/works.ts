@@ -13,8 +13,9 @@ export function works(desk: Desk, ended: (id: string) => void) {
   const going = new Set<string>();
   const change = (id: string, part: object) => desk.set({ works: desk.world().works.map((w) => (w.id === id ? { ...w, ...part } : w)) });
 
-  /** What the person chose, or a coding agent that is on, or any model that is. With no computer on, the cloud. */
-  async function worker(chosen = deps.worker()): Promise<Choice> {
+  /** Their computer when it is on: what the person chose, or a coding agent, or any model. Otherwise the cloud. */
+  async function worker(): Promise<Choice> {
+    const chosen = deps.worker();
     const computers = deps.computers();
     if (!computers) throw new Error('Nobody is signed in, so there is no computer to give this to. They can sign in under Settings.');
     const machines = await computers.machines().catch((error: unknown) => {
@@ -23,11 +24,12 @@ export function works(desk: Desk, ended: (id: string) => void) {
     });
     if (chosen && (!machines || whoRuns(machines, chosen).at !== 'nobody')) return chosen;
     if (!machines!.some((m) => m.live && !m.cloud) && (await computers.cloud())) return { seat: 'sarvam', model: deps.brain(), name: 'Sarvam, in the cloud' };
-    if (chosen) return chosen;
     const all = railOf(machines!).flatMap((r) => r.models.map((m) => ({ ...m, agent: r.agent })));
+    // Only a choice some computer still has is worth waiting for.
+    if (chosen && all.some((m) => m.choice.seat === chosen.seat && m.choice.model === chosen.model)) return chosen;
     const on = all.filter((m) => m.place.at !== 'nobody');
     const found = on.find((m) => m.agent) ?? on[0] ?? all[0];
-    if (!found) throw new Error('No computer has listed a model or a coding agent yet. Vivianne must be open there and signed in to the same account.');
+    if (!found) throw new Error('No computer of theirs is on, and there is no cloud machine. This needs one: Vivianne open on a computer, signed in to the same account.');
     return found.choice;
   }
 
@@ -82,11 +84,11 @@ export function works(desk: Desk, ended: (id: string) => void) {
       void run(id, (tell) => onward(id, home, task, files, tell));
     },
     /** Starts it and comes back at once; the rest happens in the conversation. `into`: it goes on in that one of a computer's. */
-    async start(thread: string, title: string, task: string, files: FileToSend[], by?: Choice, into?: Thread): Promise<string> {
-      const choice = into ? null : await worker(by);
+    async start(thread: string, title: string, task: string, files: FileToSend[], into?: Thread): Promise<string> {
+      const choice = into ? null : await worker();
       const said = desk.thread(thread)?.messages ?? [];
       const before = desk.world().works.filter((w) => w.thread === thread && w.job && !w.into).at(-1);
-      const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title: by ? undefined : title });
+      const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title });
       const id = deps.uuid();
       desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false, ...(into ? { into: into.id } : {}) }].slice(-MOST_WORKS) });
       void run(id, (tell) => (into ? onward(id, into, task, files, tell) : deps.computers()!.give({ id, chat: thread, text: task, files, choice: choice!, after: before?.job, earlier: earlierOf(said.at(-1)?.text === task ? said.slice(0, -1) : said) }, tell)));
