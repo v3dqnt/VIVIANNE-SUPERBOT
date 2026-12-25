@@ -13,6 +13,7 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
 - `sarvam.ts`: Sarvam's chat, Token Factory models, Saaras (hearing), Bulbul (speaking) and Document AI (reading).
   `adts.ts` cuts long recordings into pieces Saaras takes.
 - `accountKey.ts`: the Sarvam key, the same on every device of one person.
+- `web.ts`: searching the web.
 - `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes.
 - `live.test.ts` runs against a real service when `HUB_URL` and `HUB_TOKEN` are set, and is skipped otherwise.
   `live_work.test.ts` also needs a `viv work` running, and `DESK_THREAD`, a conversation it has synced.

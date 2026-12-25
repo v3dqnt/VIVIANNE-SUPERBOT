@@ -26,6 +26,7 @@ export type Done = { text: string; /** What the person sees it did. */ step: str
 export const FORGOT = 'Forgot something';
 const MOST_WATCHES = 20;
 const NO_APPS = 'No apps are connected: the person has to sign in under Settings first.';
+const NO_WEB = 'Searching the web goes through the account, and nobody is signed in. They can sign in under Settings.';
 const NO_MEMORY = 'Memory is in the account, and nobody is signed in. They can sign in under Settings.';
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const fields = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -168,6 +169,14 @@ export function hands(desk: Desk, works: Works) {
         }
         case 'work_status':
           return { text: await works.status(), step: 'Looked at the work' };
+        case 'web_search': {
+          const [web, query] = [deps.web(), text(args.query)];
+          if (!web) return { text: NO_WEB, step: 'The web needs an account', failed: true };
+          if (!query) return { text: 'Error: it needs something to look for.', step: 'A search', failed: true };
+          const found = await web(query, args.news === true);
+          turn.outside = 2;
+          return { text: outside('the web', found), step: `Searched the web: ${query}` };
+        }
         case 'find_app_tools': {
           const apps = deps.apps();
           if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };

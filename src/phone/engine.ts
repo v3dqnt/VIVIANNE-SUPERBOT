@@ -5,6 +5,7 @@ import { type Bot as Computers, botClient } from '../client/bot';
 import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
 import { entered, type KeyNote, NO_NOTE, readNote, syncKey } from '../core/accountKey';
 import { type Assistant, assistant } from '../core/assistant';
+import { web } from '../core/web';
 import { composio, type Composio } from '../core/composio';
 import type { Deps, Note } from '../core/desk';
 import { memoryClient, type MemoryClient } from '../core/memory';
@@ -120,6 +121,7 @@ async function start() {
     sarvam: () => now.sarvam,
     brain: () => now.models.brain,
     apps: () => now.apps,
+    web: () => (now.service ? web(now.service.hub.call) : null),
     computers: () => now.service?.computers ?? null,
     worker: () => now.models.worker,
     memory: () => now.service?.memory ?? null,

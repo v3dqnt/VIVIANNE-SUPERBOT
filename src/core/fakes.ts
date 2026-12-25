@@ -58,7 +58,7 @@ export function fakeDeps(script: Step[], more: Partial<Deps> = {}) {
   let n = 0;
   const deps: Deps = {
     user: () => 'u1', disk: fakeDisk(), uuid: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, now: () => clock.now, chat: chatStore([], (run) => run()),
-    sarvam: () => sarvam, brain: () => 'sarvam-105b', apps: () => null, computers: () => null, worker: () => null, memory: () => null, account: () => null,
+    sarvam: () => sarvam, brain: () => 'sarvam-105b', apps: () => null, web: () => null, computers: () => null, worker: () => null, memory: () => null, account: () => null,
     auto: () => true, steps: () => 40, sound: async () => new Uint8Array(0), file: (kept) => ({ ...kept, bytes: async () => new Uint8Array([1]) }), notify: (note) => void notes.push(note), schedule: () => {}, looking: () => null, ...more,
   };
   return { deps, asked, notes, clock };

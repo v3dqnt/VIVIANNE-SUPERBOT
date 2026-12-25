@@ -60,6 +60,11 @@ export const APPS: Tool[] = [
   }),
 ];
 
+export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {
+  query: text('What to look for, with the place and day it is about: weather in Nagpur today.'),
+  news: { type: 'boolean', description: 'true for what happened lately, from the press.' },
+}, ['query']);
+
 export const PLANS: Tool[] = [
   tool('remind', 'Remind the user of something at a time.', {
     text: text('What it is about, in full: at that time you only have this. For something to find out then, write what: the weather in Pune.'),
