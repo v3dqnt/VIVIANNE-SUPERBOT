@@ -1,0 +1,93 @@
+import type { FileToSend, Tell } from '../client/types';
+import { type Choice, earlierOf, railOf } from '../logic/jobs';
+import type { Desk } from './desk';
+
+const why = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+const MOST_WORKS = 100;
+
+/** Work given to the person's computer or cloud machine, from the order to its result in the conversation. */
+export function works(desk: Desk, ended: (id: string) => void) {
+  const { deps } = desk;
+
+  const going = new Set<string>();
+  const change = (id: string, part: object) => desk.set({ works: desk.world().works.map((w) => (w.id === id ? { ...w, ...part } : w)) });
+
+  /** What the person chose, or a coding agent that is on, or any model that is. */
+  async function worker(): Promise<Choice> {
+    const computers = deps.computers();
+    if (!computers) throw new Error('Nobody is signed in, so there is no computer to give this to. They can sign in under Settings.');
+    if (!(await computers.paired())) throw new Error('This phone is not connected to a computer yet. They can do that in Settings, under Devices.');
+    const chosen = deps.worker();
+    if (chosen) return chosen;
+    const all = railOf(await computers.machines()).flatMap((r) => r.models.map((m) => ({ ...m, agent: r.agent })));
+    const on = all.filter((m) => m.place.at !== 'nobody');
+    const found = on.find((m) => m.agent) ?? on[0] ?? all[0];
+    if (!found) throw new Error('No computer has listed a model or a coding agent yet. Vivianne must be open there, with `viv work on`.');
+    return found.choice;
+  }
+
+  async function run(id: string, go: (tell: Tell) => Promise<void>) {
+    const work = desk.world().works.find((w) => w.id === id);
+    if (!work || going.has(id)) return;
+    going.add(id);
+    let failed = false;
+    try {
+      await go((now) => {
+        desk.patch(work.thread, work.message, now);
+        if (now.failed !== undefined) failed = now.failed;
+        if (!now.job) return;
+        change(id, { job: now.job });
+        // Written at once: from here on it goes on without the phone, and must be found again.
+        void desk.save();
+      });
+    } catch (error) {
+      failed = true;
+      const text = desk.thread(work.thread)?.messages.find((m) => m.id === work.message)?.text;
+      desk.patch(work.thread, work.message, { text: [text, why(error)].filter(Boolean).join('\n\n'), failed: true });
+    }
+    going.delete(id);
+    desk.patch(work.thread, work.message, { streaming: false, doing: undefined });
+    // Somebody signed out, or threw the conversation away.
+    if (!desk.world().works.some((w) => w.id === id)) return;
+    const looking = deps.looking() === work.thread;
+    change(id, { state: failed ? 'failed' : 'done', at: deps.now(), seen: looking });
+    if (!looking) deps.notify({ title: failed ? 'It did not work' : 'Finished', body: work.title, thread: work.thread });
+    await desk.save().catch(() => {});
+    ended(id);
+  }
+
+  return {
+    worker,
+    /** Starts it and comes back at once; the rest happens in the conversation. */
+    async start(thread: string, title: string, task: string, files: FileToSend[], by?: Choice): Promise<string> {
+      const choice = by ?? (await worker());
+      const computers = deps.computers()!;
+      const said = desk.thread(thread)?.messages ?? [];
+      const before = desk.world().works.filter((w) => w.thread === thread && w.job).at(-1);
+      const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title: by ? undefined : title });
+      const id = deps.uuid();
+      desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false }].slice(-MOST_WORKS) });
+      void run(id, (tell) => computers.give({ id, chat: thread, text: task, files, choice, after: before?.job, earlier: earlierOf(said) }, tell));
+      return id;
+    },
+    /** After a restart: what was going on is followed again. */
+    resume() {
+      const computers = deps.computers();
+      if (!computers) return;
+      for (const work of desk.world().works) if (work.state === 'running' && work.job) void run(work.id, (tell) => computers.follow(work.job!, tell));
+    },
+    async status(): Promise<string> {
+      const lately = desk.world().works.slice(-8).map((w) => `- ${w.title}: ${w.state}`);
+      const computers = deps.computers();
+      const machines = computers ? await computers.machines().catch(() => null) : [];
+      const on = machines === null ? 'Which computers are on could not be found out.' : machines.map((m) => `- ${m.name}: ${m.live ? 'on' : 'off'}${m.cloud ? ', in the cloud' : ''}`).join('\n') || 'No computer is connected.';
+      return `Work:\n${lately.join('\n') || 'none'}\nComputers:\n${on}`;
+    },
+    seen(thread: string) {
+      if (desk.world().works.some((w) => w.thread === thread && !w.seen && w.state !== 'running')) {
+        desk.set({ works: desk.world().works.map((w) => (w.thread === thread && w.state !== 'running' ? { ...w, seen: true } : w)) });
+      }
+    },
+  };
+}
+export type Works = ReturnType<typeof works>;

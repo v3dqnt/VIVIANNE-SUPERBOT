@@ -1,0 +1,156 @@
+import type { Needs } from '../bot/needs_you';
+import type { Check } from '../bot/watch';
+import type { KeptFile, Message } from '../client/types';
+import type { Disk } from './disk';
+
+export type Thread = {
+  id: string;
+  title: string;
+  at: number;
+  /** The account's version this phone last saw; 0 until it was sent once. */
+  rev: number;
+  /** Why it is not sent any more: deleted on another device, or longer than the service takes. */
+  apart?: 'deleted' | 'full';
+  /** Ids of the questions memory asked here, for when they are answered. */
+  asked?: string[];
+  messages: Message[];
+};
+
+/** A conversation in the account. Its words are fetched when it is opened, or kept here when it is recent. */
+export type Listed = { id: string; title: string; at: number; rev: number };
+
+/** Something a computer or cloud machine does. `message` is where it shows in its thread. */
+export type Work = {
+  id: string;
+  thread: string;
+  message: string;
+  title: string;
+  at: number;
+  state: 'running' | 'done' | 'failed';
+  job?: string;
+  /** Whether the person has looked at how it ended. */
+  seen: boolean;
+};
+
+/** A question for the person. What waits for a yes is a `Needs` of the bot instead. */
+export type Question = { id: string; thread: string; at: number; text: string } & (
+  | { kind: 'asked' }
+  | { kind: 'curious'; subject: string }
+  | { kind: 'connect'; app: string; url: string }
+);
+export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean };
+/** A check, with why it is there and the thread its news goes to. */
+export type Watch = Check & { id: string; why: string; thread: string };
+export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed' };
+/** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
+export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
+export type Held = { thread: string; text: string };
+
+export type World = {
+  /** Whose this is. `null` while nobody has signed in. */
+  owner: string | null;
+  threads: Thread[];
+  listed: Listed[];
+  current: string | null;
+  works: Work[];
+  questions: Question[];
+  waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[] })[] };
+  curious: { open: string | null; known: Record<string, string | null> };
+  reminders: Reminder[];
+  watches: Watch[];
+  log: Entry[];
+  held: Held[];
+  /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
+  news: News[];
+  /** Lines of the person's that no facts were drawn from yet. */
+  unread: string[];
+  /** App tools met so far, sorted by whether they only read. */
+  tools: { read: string[]; act: string[] };
+  paused: boolean;
+  /** As `Ledger.save` wrote it. What cannot be read stops everything unasked until the person starts it over. */
+  ledger: string | null;
+  /** The day of the last morning look. */
+  morning: number;
+};
+
+export const empty = (): World => ({
+  owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0,
+});
+
+/** This many conversations are kept on the phone, readable without a connection. */
+export const MOST_THREADS = 30;
+export const MOST_MESSAGES = 300;
+const FILE = 'world.json';
+const fileOf = (id: string) => `thread-${id}.json`;
+
+type Fields = Record<string, unknown>;
+const fields = (value: unknown): Fields | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Fields) : null);
+const parse = (text: string | null): unknown => {
+  try {
+    return JSON.parse(text ?? 'null');
+  } catch {
+    return null;
+  }
+};
+const texts = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : []);
+
+function thread(text: string | null): Thread | null {
+  const saved = fields(parse(text));
+  if (!saved || typeof saved.id !== 'string' || !Array.isArray(saved.messages)) return null;
+  const messages = (saved.messages as Message[]).filter((m) => m && typeof m.id === 'string' && typeof m.text === 'string');
+  return {
+    ...(saved as Thread),
+    title: typeof saved.title === 'string' ? saved.title : '',
+    at: Number(saved.at) || 0,
+    rev: Number(saved.rev) || 0,
+    // A turn that was under way when the app closed did not finish. A job goes on without the phone.
+    messages: messages.map((m) => (m.streaming && !m.job ? { ...m, streaming: false, doing: undefined, failed: true, text: m.text || 'The app closed before I finished.' } : m)),
+  };
+}
+
+/** What was saved. A part that is missing or damaged starts empty and the rest is kept, except the ledger. */
+export async function load(disk: Disk): Promise<World> {
+  const world = empty();
+  const saved = fields(parse(await disk.read(FILE)));
+  if (!saved) return world;
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
+    if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
+  }
+  world.unread = texts(saved.unread);
+  const tools = fields(saved.tools);
+  world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
+  const waiting = fields(saved.waiting);
+  if (waiting && typeof waiting.next === 'number' && Array.isArray(waiting.items)) world.waiting = waiting as World['waiting'];
+  const curious = fields(saved.curious);
+  if (curious && fields(curious.known)) world.curious = { open: typeof curious.open === 'string' ? curious.open : null, known: curious.known as Record<string, string | null> };
+  world.owner = typeof saved.owner === 'string' ? saved.owner : null;
+  world.paused = saved.paused === true;
+  world.morning = Number(saved.morning) || 0;
+  // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
+  world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);
+  const all = await Promise.all(texts(saved.threads).map(async (id) => thread(await disk.read(fileOf(id)).catch(() => null))));
+  world.threads = all.filter((t) => t !== null);
+  if (typeof saved.current === 'string' && world.threads.some((t) => t.id === saved.current)) world.current = saved.current;
+  // Work that never got to a computer is not going on anywhere.
+  world.works = world.works.map((w) => (w.state === 'running' && !w.job ? { ...w, state: 'failed' } : w));
+  return world;
+}
+
+/** Writes what changed since the last time: a long conversation is not written again for a word said in another. */
+export function saver(disk: Disk, first: World) {
+  let was = first;
+  let busy: Promise<void> = Promise.resolve();
+  return (world: World): Promise<void> => {
+    busy = busy.catch(() => {}).then(async () => {
+      if (world === was) return;
+      const before = new Map(was.threads.map((t) => [t.id, t]));
+      await Promise.all(world.threads.filter((t) => before.get(t.id) !== t).map((t) => disk.write(fileOf(t.id), JSON.stringify(t))));
+      await disk.write(FILE, JSON.stringify({ ...world, threads: world.threads.map((t) => t.id) }));
+      const now = new Set(world.threads.map((t) => t.id));
+      await Promise.all([...before.keys()].filter((id) => !now.has(id)).map((id) => disk.remove(fileOf(id))));
+      was = world;
+    });
+    return busy;
+  };
+}

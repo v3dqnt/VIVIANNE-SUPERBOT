@@ -1,0 +1,198 @@
+import type { FileToSend, Message, VoiceNote } from '../client/types';
+import { hearAll } from './adts';
+import type { Desk } from './desk';
+import { readFile } from './files';
+import { FORGOT, type Hands, type Turn } from './hands';
+import type { Turn as Line } from './sarvam';
+import { APPS, MEMORY, PLANS, WORK } from './tools';
+import { array, asked, EXTRACT, reads, stamp } from './words';
+
+const MOST_THINKING = 10;
+const HISTORY = 30;
+const LONGEST = 8000;
+const MOST_UNREAD = 40;
+/** Fewer characters than this hold no fact worth a request of their own. */
+const WORTH = 24;
+
+export type Said = { text: string; files?: FileToSend[]; voice?: VoiceNote; /** They are on a call, or sent their voice. */ aloud?: boolean };
+
+/** The conversation as a model takes it: taking turns, and starting with the person. */
+export function lines(messages: Message[]): Line[] {
+  const out: { role: 'user' | 'assistant'; content: string }[] = [];
+  for (const m of messages.filter((x) => !x.streaming && (x.text || x.read)).slice(-HISTORY)) {
+    const role = m.from === 'you' ? 'user' : 'assistant';
+    const content = [m.title && `[Work on the computer: ${m.title}]`, m.text, m.read].filter(Boolean).join('\n\n').slice(0, LONGEST);
+    const last = out.at(-1);
+    if (last?.role === role) last.content += `\n\n${content}`;
+    else out.push({ role, content });
+  }
+  return out[0]?.role === 'assistant' ? [{ role: 'user', content: '(You wrote first.)' }, ...out] : out;
+}
+
+type Hidden = { text: string; outside: Turn['outside'] };
+/** Whose words a message in the conversation may carry. */
+const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === 'bot' && m.job) ? 1 : 0);
+
+/** What it keeps, with the ids that stop it. */
+export function keeping(desk: Desk): string {
+  const { reminders, watches, questions } = desk.world();
+  const all = [
+    ...reminders.map((r) => `- reminder ${r.id}, ${stamp(r.at)}: ${r.text}`),
+    ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
+    ...questions.map((q) => `- waits for their answer: ${q.text}`),
+  ];
+  return all.length ? `What you keep for them:\n${all.join('\n')}` : '';
+}
+
+/** Turns the person starts. They run one after another. */
+export function turns(desk: Desk, hands: Hands, after: (thread: string) => void) {
+  const { deps } = desk;
+  const stopped = new Set<string>();
+  let line: Promise<unknown> = Promise.resolve();
+
+  function tools() {
+    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...PLANS];
+  }
+
+  /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */
+  async function answer(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden): Promise<{ text: string; outside: Turn['outside'] }> {
+    const sarvam = deps.sarvam();
+    if (!sarvam) throw new Error('Add your Sarvam key in Settings first. It is what I think with.');
+    const thread = desk.thread(id);
+    if (!thread) throw new Error('This conversation is gone.');
+    const said = thread.messages.filter((m) => m.id !== reply);
+    const mine = said.filter((m) => m.from === 'you');
+    const request = hidden?.text ?? mine.at(-1)?.text ?? '';
+    const history = lines(said);
+    const beside = await deps.memory()?.beside({ request: request.slice(0, 2000), history: history.slice(-8).map((l) => l.content).join('\n').slice(-6000), thread: id, begins: mine.length <= 1 });
+    if (beside?.asks) {
+      const asks = beside.asks;
+      desk.change(id, (t) => ({ ...t, asked: [...new Set([...(t.asked ?? []), asks])].slice(-20) }));
+    }
+    const turn: Turn = {
+      thread: id,
+      heard: { lines: mine.slice(-5).map((m) => m.text).filter(Boolean), answered: thread.asked ?? [] },
+      files,
+      outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
+    };
+    const system = asked('Superbot', deps.now(), [reads(!!aloud), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
+    const steps: NonNullable<Message['steps']> = [];
+    for (let left = MOST_THINKING; ; left--) {
+      if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
+      const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : []);
+      if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
+      if (!thought.calls.length || left === 0) return { text: thought.text || 'I have nothing to add.', outside: turn.outside };
+      if (thought.text) desk.patch(id, reply, { text: thought.text });
+      talk.push(thought.turn);
+      // One after another: what a call may do depends on what the one before it read.
+      for (const call of thought.calls) {
+        const done = stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
+        steps.push({ text: done.step, failed: !!done.failed });
+        desk.patch(id, reply, { steps: [...steps] });
+        talk.push({ role: 'tool', tool_call_id: call.id, content: done.text });
+      }
+    }
+  }
+
+  /** What memory gets from a finished turn: a note of it, and facts drawn from what the person said. */
+  async function learn(id: string, request: string, result: string, at: number) {
+    const mind = deps.memory();
+    if (!mind) return;
+    void mind.write('life', [{ do: 'note', thread: id, asked: request, result }]).catch(() => {});
+    const unread = [...desk.world().unread, request].filter(Boolean).slice(-MOST_UNREAD);
+    desk.set({ unread });
+    const sarvam = deps.sarvam();
+    if (!sarvam || unread.join('').length < WORTH) return;
+    const { text } = await sarvam.think(deps.brain(), [{ role: 'system', content: EXTRACT }, { role: 'user', content: unread.join('\n\n') }]);
+    const facts = array(text);
+    if (facts.length) await mind.write('life', [{ do: 'learn', facts, lines: unread }], at);
+    desk.set({ unread: desk.world().unread.filter((l) => !unread.includes(l)) });
+  }
+
+  async function run(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden) {
+    let text: string;
+    let outside: Turn['outside'] = 0;
+    let failed = false;
+    try {
+      ({ text, outside } = await answer(id, reply, aloud, files, hidden));
+    } catch (error) {
+      failed = true;
+      text = error instanceof Error ? error.message : 'Something went wrong.';
+    }
+    stopped.delete(reply);
+    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(aloud && !failed ? { aloud } : {}) });
+    if (!failed && deps.looking() !== id) deps.notify({ title: 'Superbot', body: text, thread: id });
+    await desk.save().catch(() => {});
+    after(id);
+    return { text, failed };
+  }
+
+  /** The words of a voice note, written into its message. */
+  async function hear(id: string, mine: string, note: VoiceNote) {
+    const sarvam = deps.sarvam();
+    if (!sarvam) throw new Error('Add your Sarvam key in Settings first. It is what I hear with.');
+    const heard = await hearAll(sarvam, await deps.sound(note));
+    if (!heard.text) throw new Error('I could not hear any words in that.');
+    desk.patch(id, mine, { text: heard.text });
+    desk.change(id, (t) => ({ ...t, title: t.title || heard.text.slice(0, 80) }));
+    return heard;
+  }
+
+  /** Hears and reads what came with a message, then answers it. */
+  async function take(id: string, mine: string, reply: string, said: Said) {
+    // Facts count as told now, so that a wish to forget them that comes next stands.
+    const at = deps.now();
+    let { text } = said;
+    let aloud: string | undefined;
+    try {
+      const sarvam = deps.sarvam();
+      if (!sarvam) throw new Error('Add your Sarvam key in Settings first. It is what I think with.');
+      if (said.voice) {
+        desk.patch(id, reply, { doing: 'Listening' });
+        ({ text, language: aloud } = await hear(id, mine, said.voice));
+      } else if (said.aloud) aloud = 'en-IN';
+      if (said.files?.length) {
+        desk.patch(id, reply, { doing: 'Reading your files' });
+        const read = await Promise.all(said.files.map((f) => readFile(sarvam, f, text).catch((e: unknown) => `[${f.name} could not be read: ${e instanceof Error ? e.message : 'unknown'}]`)));
+        desk.patch(id, mine, { read: read.join('\n\n') });
+      }
+    } catch (error) {
+      const why = error instanceof Error ? error.message : 'Something went wrong.';
+      desk.patch(id, reply, { text: why, failed: true, streaming: false, doing: undefined });
+      return { text: why, failed: true };
+    }
+    desk.patch(id, reply, { doing: undefined });
+    const result = await run(id, reply, aloud, said.files ?? []);
+    // What was said up to a wish to forget is not read for facts any more, or it would come back.
+    const forgot = desk.thread(id)?.messages.find((m) => m.id === reply)?.steps?.some((s) => s.text === FORGOT);
+    if (forgot) desk.set({ unread: [] });
+    else if (!result.failed) void learn(id, text, result.text, at).catch(() => {});
+    return { ...result, language: aloud };
+  }
+
+  const queue = <T>(job: () => Promise<T>): Promise<T> => {
+    const next = line.catch(() => {}).then(job);
+    line = next;
+    return next;
+  };
+
+  return {
+    hear,
+    /** Adds the message at once; the reply comes when the turns before it are done. */
+    send(id: string, said: Said) {
+      const at = deps.now();
+      const files = said.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index }));
+      const mine = desk.add(id, { id: deps.uuid(), from: 'you', at, text: said.text, ...(said.voice ? { voice: said.voice } : {}), ...(files?.length ? { files } : {}) });
+      const reply = desk.say(id, '', { streaming: true });
+      return queue(() => take(id, mine.id, reply.id, said));
+    },
+    /** Goes on after something happened that the person agreed to. */
+    goOn(id: string, text: string, outside: Turn['outside']) {
+      const reply = desk.say(id, '', { streaming: true });
+      return queue(() => run(id, reply.id, undefined, [], { text, outside }));
+    },
+    stop: (reply: string) => void stopped.add(reply),
+  };
+}
+export type Turns = ReturnType<typeof turns>;
