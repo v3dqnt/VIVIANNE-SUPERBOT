@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   Keyboard,
@@ -236,7 +236,7 @@ export function Title({ children }: { children: string }) {
 }
 
 /** One line of text the person types, on its own. */
-export function Field({ style, ...rest }: TextInputProps) {
+export function Field({ style, ...rest }: TextInputProps & { ref?: ComponentProps<typeof TextInput>['ref'] }) {
   const palette = usePalette();
   return (
     <TextInput

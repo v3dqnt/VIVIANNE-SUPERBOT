@@ -9,4 +9,4 @@
 - `apps.tsx`: other apps, through Composio.
 - `memory.tsx`: what is known, and taking it back.
 - `conversations.tsx`: every conversation of the account. One opens in the chat.
-- `sign-in.tsx`, `sso-callback.tsx` (Clerk) and `callback.tsx` (through the browser).
+- `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.

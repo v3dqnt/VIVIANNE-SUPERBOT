@@ -90,7 +90,6 @@ export default function Root() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.canvas } }}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="sign-in" options={{ animation: still ? 'none' : 'fade' }} />
-          <Stack.Screen name="sso-callback" options={{ animation: 'none' }} />
           <Stack.Screen name="callback" options={{ animation: 'none' }} />
           <Stack.Screen name="model" options={{ animation: still ? 'none' : 'slide_from_bottom' }} />
           <Stack.Screen name="computer" />

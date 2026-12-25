@@ -10,6 +10,7 @@
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `jobs.ts`: the job shapes shared with the computer, signing, the pairing code, who does a message (a computer that is on,
   then the cloud), the model picker's rail.
-- `signIn.ts`: one sign-in at a time, by PKCE. The browser's answer can arrive twice; the first one counts, and one that
+- `account.ts`: the steps of the account form (sign in, create, new password, codes), without its screen.
+- `signIn.ts`: signing in through the browser, for a build without Clerk's key. One at a time, by PKCE. The browser's answer can arrive twice; the first one counts, and one that
   does not carry this try's `state` is ignored.
 - `conversation.ts`: unpacks a conversation as the desktop packed it (with a limit) and keeps only what was said.
