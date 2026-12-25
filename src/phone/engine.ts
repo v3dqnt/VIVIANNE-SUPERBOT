@@ -107,6 +107,8 @@ async function start() {
   }
 
   who = base ? person : null;
+  // Signed in, and with a key, from before keys went to the account.
+  if (who && !keyNote.owner) keyNote = entered(keyNote, mindKey, who.user).note;
   const chat = chatStore([]);
   const deps: Deps = {
     user: () => who?.user ?? null,

@@ -14,15 +14,17 @@ export type Signer = { id: string; name: string; key: string; sign(words: string
 const NAME = (Platform.OS === 'android' && [Platform.constants.Brand, Platform.constants.Model].filter(Boolean).join(' ')) || 'Phone';
 const unhex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (b) => parseInt(b, 16));
 
+/** A copy first: the bytes may be a window on a larger buffer. */
+const raw = (bytes: Uint8Array) => hex(Uint8Array.from(bytes).buffer);
+
 export async function signer(): Promise<Signer> {
   let [id, seed] = ((await store.device.load()) ?? '').split(' ');
   if (!id || seed?.length !== 64) {
     id = Crypto.randomUUID();
-    seed = hex(Crypto.getRandomBytes(32).buffer as ArrayBuffer);
+    seed = raw(Crypto.getRandomBytes(32));
     await store.device.save(`${id} ${seed}`);
   }
   const secret = unhex(seed);
-  const raw = (bytes: Uint8Array) => hex(Uint8Array.from(bytes).buffer);
   return {
     id,
     name: NAME,
