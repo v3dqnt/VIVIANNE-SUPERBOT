@@ -1,6 +1,6 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 
 import type { SignInState } from '../logic/signIn';
@@ -15,14 +15,14 @@ const READY: SignInState = { at: 'ready' };
 
 const LOOK: Record<SignInState['at'], { title: string; words: string; shards: ShardState }> = {
   ready: {
-    title: 'One memory, every device',
-    words: 'Use your Vivianne account. What you tell me, our conversations and your computers are then shared between your devices.',
+    title: 'Sign in',
+    words: 'With your Vivianne account.',
     shards: 'resting',
   },
-  opening: { title: 'Opening your browser', words: 'One moment.', shards: 'thinking' },
-  browser: { title: 'Finish in your browser', words: 'You come back here by yourself when it is done.', shards: 'waiting' },
-  finishing: { title: 'Signing you in', words: 'Checking with the service.', shards: 'thinking' },
-  done: { title: 'You are signed in', words: 'Your conversations and memory are coming in now.', shards: 'resting' },
+  opening: { title: 'Opening your browser', words: '', shards: 'thinking' },
+  browser: { title: 'Finish in your browser', words: '', shards: 'waiting' },
+  finishing: { title: 'Signing you in', words: '', shards: 'thinking' },
+  done: { title: 'You are signed in', words: '', shards: 'resting' },
   problem: { title: 'Not signed in', words: '', shards: 'resting' },
 };
 
@@ -39,7 +39,6 @@ function blocked(hasService: boolean): string | null {
 export default function SignIn() {
   const { signIn, person, stale } = useApp();
   const signedIn = !!person && !stale;
-  const [checking, setChecking] = useState(false);
   const { width, height } = useWindowDimensions();
   const subscribe = useCallback((run: () => void) => signIn?.subscribe(run) ?? (() => {}), [signIn]);
   const read = () => signIn?.state() ?? READY;
@@ -53,16 +52,20 @@ export default function SignIn() {
   const busy = at === 'opening' || at === 'browser' || at === 'finishing';
   // Held sideways the shards stand beside the words, so nothing is cut off.
   const sideways = width > height && height < 560;
-  const size = sideways ? Math.min(height * 0.55, 220) : Math.min(width * 0.62, Math.max(80, height - (CLERK_KEY && !signedIn ? 640 : 500)), 300);
+  const size = sideways ? Math.min(height * 0.55, 220) : Math.min(width * 0.42, Math.max(80, height - 500), 200);
   // To the tabs, not merely back: when a sign-in ends while reading, what is behind this page would only send here again.
   const leave = () => router.dismissTo('/settings');
 
+  const form = !!CLERK_KEY && !signedIn && !cannot;
   return (
     <Screen>
-      <View style={{ alignItems: 'flex-end', padding: 12 }}>
-        <Round label="Close" icon="close" onPress={leave} />
-      </View>
+      {!form && (
+        <View style={{ alignItems: 'flex-end', padding: 12 }}>
+          <Round label="Close" icon="close" fill="transparent" onPress={leave} />
+        </View>
+      )}
       <AboveKeyboard>
+        {form ? <AccountForm onClose={leave} /> : (
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
@@ -76,16 +79,18 @@ export default function SignIn() {
         }}
       >
         <View style={sideways ? undefined : { flexGrow: 1, justifyContent: 'center' }}>
-          <Shards state={checking ? 'thinking' : look.shards} size={size} />
+          <Shards state={look.shards} size={size} />
         </View>
         <View style={{ gap: 28, width: '100%', maxWidth: 420, flexShrink: 1 }}>
           <View style={{ gap: 10 }} accessibilityLiveRegion="polite">
             <T type="title" style={{ textAlign: 'center' }}>
               {look.title}
             </T>
-            <T tone={state.at === 'problem' && !signedIn ? 'warning' : 'muted'} style={{ textAlign: 'center' }}>
-              {state.at === 'problem' && !signedIn ? state.text : look.words}
-            </T>
+            {!!(state.at === 'problem' && !signedIn ? state.text : look.words) && (
+              <T tone={state.at === 'problem' && !signedIn ? 'warning' : 'muted'} style={{ textAlign: 'center' }}>
+                {state.at === 'problem' && !signedIn ? state.text : look.words}
+              </T>
+            )}
           </View>
           <View style={{ gap: 12 }}>
             {cannot && (
@@ -95,8 +100,6 @@ export default function SignIn() {
             )}
             {signedIn ? (
               <Button label="See your conversations" kind="primary" icon="chat" onPress={() => router.replace('/conversations')} />
-            ) : CLERK_KEY && !cannot ? (
-              <AccountForm onBusy={setChecking} />
             ) : (
               <Button label={busy ? 'Waiting…' : at === 'problem' ? 'Try again' : 'Continue in browser'} kind="primary" icon="user" disabled={busy || !!cannot} onPress={() => void signIn?.start()} />
             )}
@@ -105,6 +108,7 @@ export default function SignIn() {
           </View>
         </View>
       </ScrollView>
+        )}
       </AboveKeyboard>
     </Screen>
   );

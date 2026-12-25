@@ -20,7 +20,7 @@ export function Mark({ seat, id, name, size = 32 }: { seat: string; id: string; 
         borderRadius: size * 0.24,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: brand?.ground ?? (agent ? palette.surface3 : toneOf(name)),
+        backgroundColor: brand?.ground ?? (agent || id === 'sarvam' ? palette.surface3 : toneOf(name)),
       }}
     >
       {path ? (
@@ -28,7 +28,7 @@ export function Mark({ seat, id, name, size = 32 }: { seat: string; id: string; 
           <Path d={path} fill={brand?.ink ?? palette.ink} fillRule="evenodd" />
         </Svg>
       ) : (
-        <T type="strong" allowFontScaling={false} style={{ color: '#ffffff', fontSize: size * 0.46, lineHeight: size * 0.62 }}>
+        <T type="strong" allowFontScaling={false} style={{ color: id === 'sarvam' ? palette.ink : '#ffffff', fontSize: size * 0.46, lineHeight: size * 0.62 }}>
           {(name[0] ?? '?').toUpperCase()}
         </T>
       )}

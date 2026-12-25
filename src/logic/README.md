@@ -5,7 +5,7 @@
 - `call.ts`: call states, and when the bot may ring (never 22:00 to 08:00).
 - `voiceNote.ts`: hold to record, including letting go before the microphone is ready.
 - `ears.ts`: when somebody has stopped talking, from the loudness of the room.
-- `language.ts`: which language a text is in, for the voice. `parts.ts`: a reply as words and blocks of code. `kept.ts`: reading back saved choices.
+- `language.ts`: which language a text is in, for the voice. `markdown.ts`: a reply as headings, lists, tables, code and links (`marked` reads it). Pictures are never loaded, and HTML stays text. `kept.ts`: reading back saved choices.
 - `days.ts`: the last seven days, for Activity.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.

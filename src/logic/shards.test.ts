@@ -1,33 +1,43 @@
-import { type Motion, shardFrame, type ShardState, step, still } from './shards';
+import { COUNT, shardFrame, type ShardState, step, still } from './shards';
 
-const corners = (motion: Motion) => (shardFrame(motion).body.match(/-?[\d.]+/g) ?? []).map(Number);
+const STATES: ShardState[] = ['resting', 'thinking', 'running', 'writing', 'waiting'];
+const points = (shape: string) => shape.slice(1, -1).split('L').map((p) => p.split(' ').map(Number) as [number, number]);
+const sides = (shape: string) => {
+  const p = points(shape);
+  return p.map(([x, y], i) => Math.hypot(x - p[(i + 1) % 3]![0], y - p[(i + 1) % 3]![1]));
+};
 
-test('no change of state makes a corner jump, even when one interrupts another', () => {
-  const plan: [ShardState, number][] = [
-    ['resting', 60], ['thinking', 2], ['writing', 50], ['resting', 3], ['waiting', 40], ['running', 5], ['thinking', 90], ['resting', 60],
-  ];
+function* frames(state: ShardState) {
   let motion = still('resting');
-  let before = corners(motion);
-  let furthest = 0;
-  for (const [state, frames] of plan) {
-    for (let i = 0; i < frames; i++) {
-      motion = step(motion, state, 1 / 30);
-      const now = corners(motion);
-      now.forEach((x, k) => (furthest = Math.max(furthest, Math.abs(x - (before[k] ?? 0)))));
-      before = now;
-    }
+  for (let i = 0; i < 200; i++) {
+    motion = step(motion, state, 0.05);
+    yield shardFrame(motion);
   }
-  // The sheet is 100 across.
-  expect(furthest).toBeLessThan(9);
+}
+
+test.each(STATES)('%s is made of equilateral triangles, inside the picture, and the six sides match', (state) => {
+  for (const { shapes, light } of frames(state)) {
+    expect(shapes).toHaveLength(COUNT);
+    for (const shape of shapes) {
+      const [a = 0, b = 0, c = 0] = sides(shape);
+      expect(Math.max(a, b, c) - Math.min(a, b, c)).toBeLessThan(0.04);
+      for (const [x, y] of points(shape)) expect(Math.min(x, y, 100 - x, 100 - y)).toBeGreaterThan(3);
+    }
+    for (const l of light) expect(l >= 0 && l <= 1).toBe(true);
+    // Four shards to a side. A sixth of a turn on, everything is the same, and for running half a turn on.
+    const on = state === 'running' ? 12 : 4;
+    light.forEach((l, i) => expect(l).toBeCloseTo(light[(i + on) % COUNT]!, 1));
+    shapes.forEach((s, i) => expect(sides(s)[0]).toBeCloseTo(sides(shapes[(i + 4) % COUNT]!)[0]!, 1));
+  }
 });
 
-test('every state draws twelve lit faces inside its sheet, however long it runs', () => {
-  for (const state of ['resting', 'thinking', 'running', 'writing', 'waiting'] as const) {
-    let motion = still(state);
-    for (let i = 0; i < 300; i++) motion = step(motion, state, 0.37);
-    const { faces, light } = shardFrame(motion);
-    expect(faces).toHaveLength(12);
-    for (const x of corners(motion)) expect(x > -2 && x < 102).toBe(true);
-    for (const l of light) expect(l > 0 && l <= 1).toBe(true);
+test('changing what it does never jumps', () => {
+  let motion = still('resting');
+  let before = shardFrame(motion).light;
+  for (let i = 0; i < 300; i++) {
+    motion = step(motion, STATES[Math.floor(i / 60)]!, 0.033);
+    const { light } = shardFrame(motion);
+    light.forEach((l, k) => expect(Math.abs(l - before[k]!)).toBeLessThan(0.2));
+    before = light;
   }
 });

@@ -2,32 +2,32 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import { health } from '../../client/hub';
 import type { Account } from '../../client/types';
+import { BRAIN } from '../../core/sarvam';
 import type { Settings } from '../../logic/settings';
-import { base, type Service } from '../../phone/engine';
+import type { Service } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
 import { KeyBox } from '../../ui/KeyBox';
 import { AboveKeyboard, Button, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
 import { useApp } from '../../ui/state';
 
-const MAY: { key: keyof Settings; label: string; hint: string; icon: IconName }[] = [
-  { key: 'auto', label: 'Act by myself', hint: 'I still ask before I delete, pay, or act on what someone else wrote.', icon: 'check' },
+const MAY: { key: keyof Settings; label: string; hint: string; explain?: true; icon: IconName }[] = [
+  { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying.', icon: 'check' },
   { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell' },
-  { key: 'botCalls', label: 'Let me call you', hint: 'For reminders you want rung. Never between 22:00 and 08:00.', icon: 'phone' },
+  { key: 'botCalls', label: 'Calls from Superbot', hint: 'For reminders you want rung. Never between 22:00 and 08:00.', icon: 'phone' },
   { key: 'microphone', label: 'Microphone', hint: 'For voice notes and calls. Android asks too.', icon: 'mic' },
-  { key: 'approve', label: 'Allow actions from this phone', hint: 'When off, you can refuse here but not allow.', icon: 'inbox' },
+  { key: 'approve', label: 'Approve from this phone', hint: 'When off, you can refuse here but not allow.', icon: 'inbox' },
 ];
 
 function Leave() {
   const { engine } = useApp();
   const [step, setStep] = useState<'' | 'sure' | 'busy'>('');
-  if (step === 'busy') return <T tone="muted">Sending what is left, then signing out…</T>;
+  if (step === 'busy') return <T tone="muted">Signing out…</T>;
   if (!step) return <Button label="Sign out" onPress={() => setStep('sure')} />;
   return (
     <View style={{ gap: 12 }}>
       <T type="small" tone="muted">
-        This takes your conversations, keys and reminders off this phone. What is in your account stays there.
+        Removes your conversations, keys and reminders from this phone. Your account keeps its copy.
       </T>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button label="Stay" style={{ flex: 1 }} onPress={() => setStep('')} />
@@ -48,7 +48,6 @@ function Leave() {
 export default function SettingsScreen() {
   const { engine, sarvam, shared, apps, settings, person, stale, service, models, machines } = useApp();
   const [loaded, setLoaded] = useState<{ of: Service; account: Account | null } | null>(null);
-  const [answered, setAnswered] = useState('');
   useEffect(() => {
     if (service) service.hub.account().then((account) => setLoaded({ of: service, account }), () => setLoaded({ of: service, account: null }));
   }, [service]);
@@ -60,73 +59,41 @@ export default function SettingsScreen() {
       <Title>Settings</Title>
       <AboveKeyboard>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
-          <Section title="What I think with">
-            <KeyBox name="Sarvam" why="I think, hear, speak and read with Sarvam." saved={shared ? 'Key saved, for all your devices' : undefined} where={`From dashboard.sarvam.ai. It goes to Sarvam${person ? ', and locked to your account for your other devices' : ' only'}.`} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
-            {(sarvam || service) && <Row title="Model" detail={models.direct && models.worker ? models.worker.name : models.brain} onPress={() => router.push('/model')} />}
+          <Section title="Model">
+            <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
+            {(sarvam || service) && <Row label="Choose a model" title={models.direct && models.worker ? models.worker.name : models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
           </Section>
 
-          <Section title="Your apps">
-            <Row title="Connected apps" detail="Mail, calendar, Slack and more" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
+          <Section title="Connected">
+            <Row icon="activity" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
+            {person && <Row icon="eye" title="Memory" onPress={() => router.push('/memory')} />}
+            {person && <Row icon="user" title="Devices" detail={on ? `${on} on` : undefined} onPress={() => router.push('/computer')} />}
           </Section>
 
-          <Section title="What I may do">
+          <Section title="Permissions">
             {MAY.map(({ key, ...row }) => (
               <Toggle key={key} {...row} value={settings[key]} onChange={(to) => engine.setSetting(key, to)} />
             ))}
           </Section>
-
-          {person && (
-            <Section title="Shared with your account">
-              <Row icon="eye" title="What I know about you" detail="Read it, and take back what you like" onPress={() => router.push('/memory')} />
-              <Row icon="chat" title="Conversations" detail="From this phone and your computers" onPress={() => router.push('/conversations')} />
-              <Row icon="user" title="Devices" detail={`${on || 'No computer'} on now`} onPress={() => router.push('/computer')} />
-            </Section>
-          )}
 
           <Section title="Account">
             <View style={{ padding: 20, gap: 12 }}>
               {person ? (
                 <>
                   <View>
-                    <T type="strong">Signed in{person.name ? ` as ${person.name}` : ''}</T>
-                    <T type="small" tone={stale || (now && !now.account) ? 'warning' : 'muted'} accessibilityLiveRegion="polite">
-                      {stale
-                        ? 'The service wants you to sign in again. Until then nothing new is synced.'
-                        : !now
-                          ? 'Loading your account…'
-                          : !now.account
-                            ? 'Your account could not be reached. What you say is kept here and sent later.'
-                            : now.account.requests === null
-                              ? 'Usage could not be loaded.'
-                              : `${now.account.requests} model requests reported by your computers`}
-                    </T>
+                    <T type="strong">{person.name ?? 'Signed in'}</T>
+                    {(stale || (now && !now.account)) && (
+                      <T type="small" tone="warning" accessibilityLiveRegion="polite">
+                        {stale ? 'Sign in again to keep syncing.' : 'Your account could not be reached. Changes are sent later.'}
+                      </T>
+                    )}
                   </View>
                   {stale && <Button label="Sign in again" kind="primary" onPress={() => router.push('/sign-in')} />}
                   <Leave />
                 </>
               ) : (
-                <>
-                  <View>
-                    <T type="strong">Not signed in</T>
-                    <T type="small" tone="muted">
-                      Use your Vivianne account. Then I remember you on every device, and can work on your computer.
-                    </T>
-                  </View>
-                  <Button label="Sign in" kind="primary" icon="user" onPress={() => router.push('/sign-in')} />
-                </>
+                <Button label="Sign in" kind="primary" icon="user" onPress={() => router.push('/sign-in')} />
               )}
-              {base && (
-                <Button
-                  label="Check the service"
-                  onPress={() => {
-                    setAnswered('Checking…');
-                    void health(base!).then((ok) => setAnswered(ok ? 'The service is reachable.' : 'The service did not answer.'));
-                  }}
-                />
-              )}
-              <T type="small" tone="subtle" accessibilityLiveRegion="polite">
-                {answered || (base ? `Service: ${base}` : 'This copy of the app has no service address.')}
-              </T>
             </View>
           </Section>
         </ScrollView>

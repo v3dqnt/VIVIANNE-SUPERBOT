@@ -36,6 +36,7 @@ export default function Apps() {
   }, [load]);
 
   async function connect(app: App) {
+    if (busy) return;
     setBusy(app.slug);
     setProblem('');
     try {
@@ -106,7 +107,7 @@ export default function Apps() {
               label={item.connected ? undefined : `Connect ${item.name}`}
               detail={busy !== item.slug ? undefined : item.own ? 'Disconnecting…' : 'Opening…'}
               end="plus"
-              onPress={item.connected || busy ? undefined : () => void connect(item)}
+              onPress={item.connected ? undefined : () => void connect(item)}
               action={item.own ? <Round label={`Disconnect ${item.name}`} icon="close" fill="transparent" disabled={!!busy} onPress={() => letGo(item)} /> : undefined}
             />
           )

@@ -29,7 +29,7 @@ export default function Conversations() {
     if (!signedIn) return;
     await bot.sync().then(
       () => setProblem(''),
-      () => setProblem('Your account could not be reached. These are the ones on this phone.'),
+      () => setProblem('Your account could not be reached. Showing this phone only.'),
     );
   }, [bot, signedIn]);
   useWhileOpen(look);
@@ -100,10 +100,10 @@ export default function Conversations() {
         }
         ListEmptyComponent={
           <View style={{ paddingHorizontal: 20, gap: 8 }}>
-            <T type="heading">{query.trim() ? 'None by that name' : 'Nothing said yet'}</T>
+            <T type="heading">{query.trim() ? 'None by that name' : 'No conversations yet'}</T>
             {!query.trim() && (
               <>
-                <T tone="muted">To have those from your computer here too, sign in to Vivianne there with this account and run:</T>
+                <T tone="muted">To see those from your computer, run there:</T>
                 <T type="code" selectable>
                   viv sync on
                 </T>
