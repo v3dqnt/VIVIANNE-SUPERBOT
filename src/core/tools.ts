@@ -7,7 +7,7 @@ const text = (description: string) => ({ type: 'string', description });
 
 /** Vivianne's own words for these (`crates/memory/src/agent.rs`), without what is about a repository. */
 export const MEMORY: Tool[] = [
-  tool('remember', 'Save one lasting fact, so it is known in later conversations: about the user, or someone or something in their life. One fact per call: a sentence about two people is two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.', {
+  tool('remember', 'Save one lasting fact, so it is known in later conversations: about the user, or someone or something in their life. One fact per call: two people, or two things about one, are two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.', {
     text: text('The fact as one sentence, with names and not she or it.'),
     about: text('me (the user), or the name of who or what it is about.'),
     slot: text('What it tells: relationship, works_at, job_title, lives_in, birthday, phone, email, diet, likes, dislikes, interested_in, prefers, plays, food, visited, studied_at, located_in, speaks, has, goal, routine, event, deadline, decided, health. Leave out if none fits.'),
