@@ -1,122 +1,144 @@
 import { router } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import { hubAddress } from '../../client/hub';
-import type { Account, Client } from '../../client/types';
+import { health } from '../../client/hub';
+import type { Account } from '../../client/types';
 import type { Settings } from '../../logic/settings';
+import { base, type Service } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
-import { Button, Screen, T, Title, Toggle, usePalette } from '../../ui/kit';
+import { KeyBox } from '../../ui/KeyBox';
+import { AboveKeyboard, Button, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
 import { useApp } from '../../ui/state';
 
-const PERMISSIONS: { key: keyof Settings; label: string; hint: string; icon: IconName }[] = [
-  { key: 'microphone', label: 'Microphone', hint: 'Record voice notes. Android asks too.', icon: 'mic' },
-  { key: 'botCalls', label: 'Let the bot call me', hint: 'Never between 22:00 and 08:00.', icon: 'phone' },
-  { key: 'approve', label: 'Allow actions from this phone', hint: 'When off, you can refuse but not allow.', icon: 'check' },
-  { key: 'notifications', label: 'Notifications', hint: 'Saved for later. The app cannot send any yet.', icon: 'bell' },
+const MAY: { key: keyof Settings; label: string; hint: string; icon: IconName }[] = [
+  { key: 'auto', label: 'Act by myself', hint: 'I still ask before I delete, pay, or act on what someone else wrote.', icon: 'check' },
+  { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell' },
+  { key: 'botCalls', label: 'Let me call you', hint: 'For reminders you want rung. Never between 22:00 and 08:00.', icon: 'phone' },
+  { key: 'microphone', label: 'Microphone', hint: 'For voice notes and calls. Android asks too.', icon: 'mic' },
+  { key: 'approve', label: 'Allow actions from this phone', hint: 'When off, you can refuse here but not allow.', icon: 'inbox' },
 ];
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const palette = usePalette();
+function Leave() {
+  const { engine } = useApp();
+  const [step, setStep] = useState<'' | 'sure' | 'busy'>('');
+  if (step === 'busy') return <T tone="muted">Sending what is left, then signing out…</T>;
+  if (!step) return <Button label="Sign out" onPress={() => setStep('sure')} />;
   return (
-    <View style={{ gap: 10 }}>
-      <T type="heading" style={{ paddingHorizontal: 8 }}>
-        {title}
+    <View style={{ gap: 12 }}>
+      <T type="small" tone="muted">
+        This takes your conversations, keys and reminders off this phone. What is in your account stays there.
       </T>
-      <View style={{ backgroundColor: palette.surface1, borderRadius: 24, overflow: 'hidden' }}>{children}</View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button label="Stay" style={{ flex: 1 }} onPress={() => setStep('')} />
+        <Button
+          label="Sign out"
+          kind="danger"
+          style={{ flex: 1 }}
+          onPress={() => {
+            setStep('busy');
+            void engine.signOut().finally(() => setStep(''));
+          }}
+        />
+      </View>
     </View>
   );
 }
 
 export default function SettingsScreen() {
-  const { client, signedIn, settings, setSetting, paired, machines } = useApp();
-  const [loaded, setLoaded] = useState<{ from: Client; account: Account | null } | null>(null);
-  const [service, setService] = useState('');
-  const address = hubAddress(process.env.EXPO_PUBLIC_HUB_URL);
-
-  const load = useCallback(
-    () => client.account().then((account) => setLoaded({ from: client, account }), () => setLoaded({ from: client, account: null })),
-    [client],
-  );
-  useEffect(() => void load(), [load]);
-  // What an earlier sign-in loaded is not this one's.
-  const now = loaded?.from === client ? loaded : null;
-  const account = now?.account;
-
-  async function check() {
-    setService('Checking…');
-    setService((await client.health()) ? 'The service is reachable.' : 'The service did not answer.');
-  }
+  const { engine, sarvam, apps, settings, person, stale, service, models, paired, machines } = useApp();
+  const [loaded, setLoaded] = useState<{ of: Service; account: Account | null } | null>(null);
+  const [answered, setAnswered] = useState('');
+  useEffect(() => {
+    if (service) service.hub.account().then((account) => setLoaded({ of: service, account }), () => setLoaded({ of: service, account: null }));
+  }, [service]);
+  const now = loaded?.of === service ? loaded : null;
+  const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
 
   return (
     <Screen>
       <Title>Settings</Title>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
-        <Section title="What this phone may do">
-          {PERMISSIONS.map(({ key, ...row }) => (
-            <Toggle key={key} {...row} value={settings[key]} onChange={(on) => setSetting(key, on)} />
-          ))}
-          <T type="small" tone="subtle" style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 18 }}>
-            Kept on this phone only. No server reads or enforces these yet.
-          </T>
-        </Section>
+      <AboveKeyboard>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
+          <Section title="What I think with">
+            <KeyBox name="Sarvam" why="I think, hear, speak and read with Sarvam." where="From dashboard.sarvam.ai. It goes only to Sarvam." has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
+            {(sarvam || service) && <Row title="Model" detail={models.direct && models.worker ? models.worker.name : models.brain} onPress={() => router.push('/model')} />}
+          </Section>
 
-        {signedIn && (
-          <Section title="Superbot">
+          <Section title="Your apps">
+            <KeyBox
+              name="Composio"
+              why="Lets me use your mail, calendar, Slack and thousands of other apps."
+              where="From platform.composio.dev. It goes only to Composio."
+              has={!!apps}
+              save={engine.useComposio}
+              forget={engine.forgetComposio}
+            />
+            {apps && <Row title="Connected apps" detail="See and connect them" onPress={() => router.push('/apps')} />}
+          </Section>
+
+          <Section title="What I may do">
+            {MAY.map(({ key, ...row }) => (
+              <Toggle key={key} {...row} value={settings[key]} onChange={(to) => engine.setSetting(key, to)} />
+            ))}
+          </Section>
+
+          {person && (
+            <Section title="Shared with your account">
+              <Row icon="eye" title="What I know about you" detail="Read it, and take back what you like" onPress={() => router.push('/memory')} />
+              <Row icon="chat" title="Conversations" detail="From this phone and your computers" onPress={() => router.push('/conversations')} />
+              <Row icon="user" title="Devices" detail={paired ? `${on || 'No computer'} on now` : 'Connect your computer, so I can work on it'} onPress={() => router.push('/computer')} />
+            </Section>
+          )}
+
+          <Section title="Account">
             <View style={{ padding: 20, gap: 12 }}>
-              <View>
-                <T type="strong">{paired ? 'Connected to your computer' : 'Not connected to a computer'}</T>
-                <T type="small" tone="muted">
-                  {!paired
-                    ? 'Connect one and the superbot works there, with its keys and coding agents.'
-                    : (machines.data?.filter((m) => m.live).map((m) => m.name).join(', ') || 'None') + ' on now'}
-                </T>
-              </View>
-              <Button label="Your computer" onPress={() => router.push('/computer')} />
-              {paired && <Button label="Choose a model" onPress={() => router.push('/model')} />}
+              {person ? (
+                <>
+                  <View>
+                    <T type="strong">Signed in{person.name ? ` as ${person.name}` : ''}</T>
+                    <T type="small" tone={stale || (now && !now.account) ? 'warning' : 'muted'} accessibilityLiveRegion="polite">
+                      {stale
+                        ? 'The service wants you to sign in again. Until then nothing new is synced.'
+                        : !now
+                          ? 'Loading your account…'
+                          : !now.account
+                            ? 'Your account could not be reached. What you say is kept here and sent later.'
+                            : now.account.requests === null
+                              ? 'Usage could not be loaded.'
+                              : `${now.account.requests} model requests reported by your computers`}
+                    </T>
+                  </View>
+                  {stale && <Button label="Sign in again" kind="primary" onPress={() => router.push('/sign-in')} />}
+                  <Leave />
+                </>
+              ) : (
+                <>
+                  <View>
+                    <T type="strong">Not signed in</T>
+                    <T type="small" tone="muted">
+                      Use your Vivianne account. Then I remember you on every device, and can work on your computer.
+                    </T>
+                  </View>
+                  <Button label="Sign in" kind="primary" icon="user" onPress={() => router.push('/sign-in')} />
+                </>
+              )}
+              {base && (
+                <Button
+                  label="Check the service"
+                  onPress={() => {
+                    setAnswered('Checking…');
+                    void health(base!).then((ok) => setAnswered(ok ? 'The service is reachable.' : 'The service did not answer.'));
+                  }}
+                />
+              )}
+              <T type="small" tone="subtle" accessibilityLiveRegion="polite">
+                {answered || (base ? `Service: ${base}` : 'This copy of the app has no service address.')}
+              </T>
             </View>
           </Section>
-        )}
-
-        <Section title="Account">
-          <View style={{ padding: 20, gap: 12 }}>
-            {signedIn ? (
-              <>
-                <View>
-                  <T type="strong">{account ? `Signed in as ${account.name ?? account.user}` : 'Signed in'}</T>
-                  <T type="small" tone={now && !account ? 'warning' : 'muted'} accessibilityLiveRegion="polite">
-                    {!now
-                      ? 'Loading your account…'
-                      : !account
-                        ? 'Your account could not be loaded. You are still signed in.'
-                        : account.requests === null
-                          ? 'Usage could not be loaded.'
-                          : `${account.requests} model requests reported`}
-                  </T>
-                </View>
-                {now && !account && <Button label="Try again" onPress={() => void load()} />}
-                <Button label="Conversations from your computer" icon="chat" onPress={() => router.push('/conversations')} />
-                <Button label="Sign out" onPress={() => void client.signOut().catch(() => {})} />
-              </>
-            ) : (
-              <>
-                <View>
-                  <T type="strong">Not signed in</T>
-                  <T type="small" tone="muted">
-                    Sign in to give your computer work and read its conversations.
-                  </T>
-                </View>
-                <Button label="Sign in" kind="primary" icon="user" onPress={() => router.push('/sign-in')} />
-              </>
-            )}
-            <T type="small" tone="subtle">
-              {address ? `Service: ${address}` : 'No service address is set.'}
-            </T>
-            {address && <Button label="Check the service" onPress={() => void check()} />}
-            {!!service && <T accessibilityLiveRegion="polite">{service}</T>}
-          </View>
-        </Section>
-      </ScrollView>
+        </ScrollView>
+      </AboveKeyboard>
     </Screen>
   );
 }

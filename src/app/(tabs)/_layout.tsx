@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '../../ui/Icon';
 import { TYPE, usePalette } from '../../ui/kit';
-import { useApp } from '../../ui/state';
+import { useNeeds } from '../../ui/state';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chat', icon: 'chat' },
@@ -19,7 +19,7 @@ export default function TabsLayout() {
   // Some phones (Samsung's, with gestures) draw their gesture bar over the app and still say it takes no room.
   const below = Platform.OS === 'android' ? Math.max(insets.bottom, 24) : insets.bottom;
   const wide = useWindowDimensions().width >= 700;
-  const waiting = useApp().approvals.data?.length ?? 0;
+  const waiting = useNeeds().count;
   return (
     <Tabs
       screenOptions={{

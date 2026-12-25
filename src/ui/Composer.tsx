@@ -1,13 +1,15 @@
-import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
+import { AudioModule, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { AppState, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import type { FileToSend } from '../client/types';
+import type { FileToSend, VoiceNote } from '../client/types';
+import type { Said } from '../core/turns';
 import { sizeOf, tooMuch, whoRuns } from '../logic/jobs';
 import { voiceRecording, type VoiceState } from '../logic/voiceNote';
 import { length } from '../logic/when';
+import { hush, RECORDING, say } from '../phone/sound';
 import { feel } from './feel';
 import { pickFiles } from './files';
 import { Icon } from './Icon';
@@ -36,36 +38,40 @@ function Recording({ how }: { how: string }) {
   );
 }
 
-/** The model the next message goes to, and who will do it. It opens the picker. */
+/** Where the next message goes. It opens the picker. */
 function ModelChip() {
   const palette = usePalette();
-  const { choice, machines, paired } = useApp();
-  const place = choice && machines.data ? whoRuns(machines.data, choice) : null;
+  const { models, sarvam, machines, paired } = useApp();
+  const { worker, direct, brain } = models;
+  const place = direct && worker && machines.data ? whoRuns(machines.data, worker) : null;
+  const name = direct && worker ? worker.name : `Superbot, on ${brain}`;
   const where =
-    paired === false ? 'Connect your computer first'
-    : !choice ? 'From your keys and coding agents'
-    : !place ? ''
-    : place.at === 'computer' ? `On ${place.name}`
+    !direct ? (sarvam ? 'Hands coding work to your computer' : 'Needs your Sarvam key')
+    : paired === false ? 'Connect your computer first'
+    : !place ? 'Straight to your computer'
+    : place.at === 'computer' ? `Straight to ${place.name}`
     : place.at === 'cloud' ? 'In the cloud, your computer is off or does not have it'
     : place.why;
-  const off = paired === false || place?.at === 'nobody';
+  const off = direct ? paired === false || place?.at === 'nobody' : !sarvam;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Model: ${choice?.name ?? 'none chosen'}. ${where}`}
-      onPress={() => router.push(paired === false ? '/computer' : '/model')}
+      accessibilityLabel={`Model: ${name}. ${where}`}
+      onPress={() => router.push(direct && paired === false ? '/computer' : '/model')}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 16, opacity: pressed ? 0.7 : 1 })}
     >
-      {choice && <Mark seat={choice.seat} id={choice.seat === 'harness' ? choice.model : choice.seat} name={choice.name} size={28} />}
+      {direct && worker ? (
+        <Mark seat={worker.seat} id={worker.seat === 'harness' ? worker.model : worker.seat} name={worker.name} size={28} />
+      ) : (
+        <Mark seat="sarvam" id="sarvam" name="Sarvam" size={28} />
+      )}
       <View style={{ flex: 1 }}>
         <T type="small" numberOfLines={1}>
-          {choice?.name ?? 'Choose a model'}
+          {name}
         </T>
-        {!!where && (
-          <T type="label" tone={off ? 'warning' : 'muted'} numberOfLines={2}>
-            {where}
-          </T>
-        )}
+        <T type="label" tone={off ? 'warning' : 'muted'} numberOfLines={2}>
+          {where}
+        </T>
       </View>
       <Icon name="down" size={18} color={palette.subtle} />
     </Pressable>
@@ -96,14 +102,31 @@ function Attached({ files, onRemove }: { files: FileToSend[]; onRemove: (file: F
 
 export function Composer() {
   const palette = usePalette();
-  const { send, settings, client, choice, paired } = useApp();
-  const live = client.live.has('chat');
+  const { bot, settings, sarvam, models, paired } = useApp();
   const tapToRecord = useAccessibilityFlag('screenReader');
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const recorder = useAudioRecorder(RECORDING);
   const [text, setText] = useState('');
   const [files, setFiles] = useState<FileToSend[]>([]);
   const [state, setState] = useState<VoiceState>('idle');
   const [problem, setProblem] = useState('');
+
+  const by = models.direct ? (models.worker ?? undefined) : undefined;
+
+  /** Hands it over. The reply, and what goes wrong, show in the conversation. */
+  async function send(said: Said) {
+    hush();
+    const done = await bot.send(said, by);
+    if (!done || typeof done !== 'object') return;
+    AccessibilityInfo.announceForAccessibility(`Superbot: ${done.text}`);
+    // Spoken to, it answers aloud, if they are still here.
+    if (said.voice && !done.failed && sarvam && AppState.currentState === 'active') await say(sarvam, done.text, 'language' in done ? done.language : undefined).catch(() => {});
+  }
+  // The recorder below is made once, so what it recorded is sent from here, with what holds now.
+  const [spoken, setSpoken] = useState<VoiceNote | null>(null);
+  const sendSpoken = useEffectEvent((note: VoiceNote) => void send({ text: '', voice: note, aloud: true }));
+  useEffect(() => {
+    if (spoken) sendSpoken(spoken);
+  }, [spoken]);
 
   const [voice] = useState(() =>
     voiceRecording(
@@ -124,7 +147,7 @@ export function Composer() {
           return recorder.uri;
         },
       },
-      { state: setState, problem: setProblem, note: (note) => void send({ voice: note }) },
+      { state: setState, problem: setProblem, note: setSpoken },
     ),
   );
 
@@ -147,7 +170,6 @@ export function Composer() {
 
   async function attach() {
     setProblem('');
-    if (!live) return setProblem('Sign in to send files to your computer.');
     try {
       const all = [...files, ...(await pickFiles())];
       const much = tooMuch(all);
@@ -158,28 +180,32 @@ export function Composer() {
     }
   }
 
+  const missing = () => {
+    if (models.direct && paired === false) return 'Connect this phone to your computer first, or choose a Sarvam model.';
+    if (!models.direct && !sarvam) return 'Add your Sarvam key in Settings first. It is what I think with.';
+    return '';
+  };
+
   function submit() {
-    if (live && paired === false) return setProblem('Connect this phone to your computer first.');
-    if (live && !choice) return setProblem('Choose a model first.');
-    if (!text.trim()) return setProblem('Say what to do with it.');
+    const cannot = missing();
+    if (cannot) return setProblem(cannot);
+    if (!text.trim() && !files.length) return;
     feel('tap');
     setProblem('');
-    const [was, had] = [text, files];
-    void send({ text: was.trim(), ...(had.length ? { files: had } : {}), ...(choice ? { choice } : {}) }).then((went) => {
-      if (went) return;
-      // Back where it was, unless something new has been written.
-      setText((now) => now || was);
-      setFiles((now) => (now.length ? now : had));
-    });
+    void send({ text: text.trim() || 'Look at this.', ...(files.length ? { files } : {}) });
     setText('');
     setFiles([]);
   }
 
   function record() {
     setProblem('');
-    if (live) return setProblem('Voice notes cannot go to your computer yet. Write it instead.');
+    const cannot = missing() || (sarvam ? '' : 'Add your Sarvam key in Settings first. It is what I hear with.');
+    if (cannot) return setProblem(cannot);
     if (!settings.microphone) setProblem('Turn on Microphone in Settings to record.');
-    else void voice.press();
+    else {
+      hush();
+      void voice.press();
+    }
   }
 
   const recording = state === 'recording';
@@ -191,7 +217,7 @@ export function Composer() {
           {problem}
         </T>
       )}
-      {live && <ModelChip />}
+      <ModelChip />
       {!!files.length && <Attached files={files} onRemove={(file) => setFiles(files.filter((f) => f !== file))} />}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', borderRadius: 30, padding: 6, backgroundColor: palette.surface1 }}>
         {!recording && <Round label="Attach files" icon="plus" fill="transparent" onPress={() => void attach()} />}
@@ -199,8 +225,8 @@ export function Composer() {
           <Recording how={tapToRecord ? 'Tap to finish.' : 'Release to send.'} />
         ) : (
           <TextInput
-            accessibilityLabel="Message to your bot"
-            placeholder="Message your bot"
+            accessibilityLabel="Message to Superbot"
+            placeholder="Ask or tell me anything"
             placeholderTextColor={palette.subtle}
             selectionColor={palette.muted}
             value={text}

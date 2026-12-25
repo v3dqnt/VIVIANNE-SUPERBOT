@@ -1,10 +1,11 @@
 import { Redirect } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
 import { Keyboard, ScrollView, TextInput, View } from 'react-native';
 
 import { type Machine, pairingCode } from '../logic/jobs';
+import { clerkDevices, type Device } from '../phone/clerk';
 import { feel } from '../ui/feel';
-import { AboveKeyboard, ago, Back, Button, Problem, Screen, T, TYPE, usePalette } from '../ui/kit';
+import { AboveKeyboard, ago, Back, Button, Problem, Row, Screen, Section, T, TYPE, usePalette } from '../ui/kit';
 import { useWhileOpen } from '../ui/live';
 import { useApp } from '../ui/state';
 
@@ -36,7 +37,7 @@ function Pair({ onField }: { onField: (y: number) => void }) {
 
   return (
     <View style={{ gap: 12 }}>
-      <T type="heading">Connect this phone</T>
+      <T type="heading">Connect your computer</T>
       <T tone="muted">On your computer, sign in to Vivianne with this account and run these two in a terminal:</T>
       <Command>viv work on</Command>
       <Command>viv work pair</Command>
@@ -98,19 +99,24 @@ function MachineCard({ machine, onForget }: { machine: Machine; onForget: () => 
   );
 }
 
-/** Which computers do the work, and the code that lets this phone give it to them. */
+/** Everything that shares this account: where it is signed in, which computers do the work, and the code that lets this phone give it to them. */
 export default function Computer() {
-  const { client, machines, paired, pair, refresh } = useApp();
+  const { service, machines, paired, pair, refresh } = useApp();
+  const [devices, setDevices] = useState<Device[]>([]);
   const [problem, setProblem] = useState('');
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const field = useRef(0);
-  useWhileOpen(refresh);
-  if (!client.live.has('chat')) return <Redirect href="/sign-in" />;
+  useWhileOpen(
+    useCallback(async () => {
+      await Promise.all([refresh(), clerkDevices().then(setDevices, () => {})]);
+    }, [refresh]),
+  );
+  if (!service) return <Redirect href="/sign-in" />;
   const all = machines.data ?? [];
 
   return (
     <Screen>
-      <Back title="Your computer" />
+      <Back title="Devices" />
       <AboveKeyboard>
         <ScrollView
           ref={list}
@@ -132,7 +138,7 @@ export default function Computer() {
                   machine={machine}
                   onForget={() => {
                     setProblem('');
-                    client.forgetMachine(machine.id).then(refresh, () => setProblem('It could not be removed. Try again.'));
+                    service.computers.forgetMachine(machine.id).then(refresh, () => setProblem('It could not be removed. Try again.'));
                   }}
                 />
               ))}
@@ -145,6 +151,16 @@ export default function Computer() {
           )}
           {paired && !all.length && machines.data && (
             <T tone="muted">This phone has a code, but no computer has been on yet. Run “viv work on” on yours, and leave Vivianne open.</T>
+          )}
+          {!!devices.length && (
+            <Section title="Signed in to your account">
+              {devices.map((d) => (
+                <Row key={d.id} icon="user" title={d.name} detail={[d.here ? 'This phone' : `Last here ${ago(d.at)}`, d.where].filter(Boolean).join(', ')} tone={d.here ? 'success' : 'muted'} />
+              ))}
+              <T type="small" tone="subtle" style={{ paddingHorizontal: 20, paddingBottom: 18 }}>
+                They all share your conversations and what I know about you.
+              </T>
+            </Section>
           )}
           {!all.some((m) => m.cloud) && (
             <View style={{ gap: 8 }}>
