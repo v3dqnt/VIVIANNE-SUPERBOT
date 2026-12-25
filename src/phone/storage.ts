@@ -31,6 +31,8 @@ export const store = {
   person: kept('person', true),
   sarvam: kept('sarvam-key', true),
   composio: kept('composio-key', true),
-  /** Whoever has this code can give the computer work. */
-  pairing: kept('pairing-code', true),
+  /** Whose that key is, and whether their account has it. */
+  sarvamNote: kept('sarvam-note', true),
+  /** This phone's id and signing key: whoever has them can give the person's computers work. */
+  device: kept('device', true),
 };

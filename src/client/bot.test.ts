@@ -1,22 +1,24 @@
 /// <reference types="node" />
-import { createHash, createHmac } from 'node:crypto';
+import { createHash } from 'node:crypto';
+
+import { ed25519 } from '@noble/curves/ed25519';
 
 import type { JobEvent, Order } from '../logic/jobs';
 import { botClient } from './bot';
 import { HubError } from './hub';
 import type { Message } from './types';
 
-const CODE = '0123456789ABCDEFGHJKMNPQRS';
+const SEED = new Uint8Array(32).fill(7);
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
-const mac = (words: string) => createHmac('sha256', CODE).update(words).digest('hex');
+const mac = (words: string) => `p.${Buffer.from(ed25519.sign(new TextEncoder().encode(words), SEED)).toString('hex')}`;
 const choice = { seat: 'openai', model: 'gpt', name: 'GPT' };
 const order = { id: 'id-1', chat: 'c', text: 'x', files: [], choice, earlier: '' };
 
 /** The service, as far as one job goes. */
-function service(code: string | null = CODE) {
+function service(removed = false) {
   const events: JobEvent[] = [];
   const parts = new Map<string, string>();
-  const at = { status: 'uploading', error: '', written: '', mac: '', answers: [] as unknown[], down: 0, reads: 0 };
+  const at = { status: 'uploading', error: '', written: '', mac: '', answers: [] as unknown[], joined: [] as unknown[], down: 0, reads: 0 };
   const job = () => ({ id: (JSON.parse(at.written) as Order).id, chat: 'c', status: at.status, error: at.error, worker: 'w', created_at: 1, updated_at: 2 });
   const call = async (method: string, path: string, body?: unknown): Promise<unknown> => {
     if (at.down > 0) {
@@ -24,6 +26,11 @@ function service(code: string | null = CODE) {
       throw new HubError('The service could not be reached.', 0);
     }
     const sent = body as Record<string, string>;
+    if (path.startsWith('/v1/devices/')) {
+      if (removed) throw new HubError('gone', 410);
+      at.joined.push([method, path, body]);
+      return {};
+    }
     if (path === '/v1/workers') return { workers: [{ id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats: [] }] };
     if (path === '/v1/jobs' && method === 'POST') {
       Object.assign(at, { written: sent.order, mac: sent.mac });
@@ -48,7 +55,7 @@ function service(code: string | null = CODE) {
   const phone = {
     sha256: async (bytes: Uint8Array) => new Uint8Array(createHash('sha256').update(bytes).digest()).buffer,
     uuid: () => `id-${++n}`,
-    code: { load: async () => code, save: async () => {}, forget: async () => {} },
+    signer: async () => ({ id: 'p', name: 'Phone', key: 'k', sign: (words: string) => mac(words).slice(2) }),
   };
   const say = (kind: string, body: unknown) => events.push({ seq: events.length + 1, kind, body });
   return { bot: botClient(call as never, phone, 1), at, parts, say };
@@ -66,6 +73,8 @@ test('a message with a file goes signed, is followed to its end, and its finishe
   await until(() => at.status === 'running');
   expect(at.mac).toBe(mac(`viv-job\n${at.written}`));
   expect(JSON.parse(at.written)).toMatchObject({ text: 'Do it', seat: 'openai', model: 'gpt', files: [{ name: 'a.bin', size: file.length, sha256: sha(file) }] });
+  // It put itself among the person's phones, once, before anything else.
+  expect(at.joined).toEqual([['PUT', '/v1/devices/p', { name: 'Phone', key: 'k' }]]);
   expect([...parts.keys()]).toEqual(['in/0/0', 'in/0/1']);
 
   const ask = { ask: 'q1', title: 'shell rm x', detail: 'rm x', always: 'shell' };
@@ -92,18 +101,18 @@ test('a message with a file goes signed, is followed to its end, and its finishe
   await expect(bot.decide(question!.id, 'allow')).rejects.toThrow('no longer open');
 });
 
-test('a phone without the code sends nothing, and why a job failed is shown', async () => {
-  const none = service(null);
-  await expect(none.bot.give(order, () => {})).rejects.toThrow('not paired');
+test('a phone that was removed sends nothing, and why a job failed is shown', async () => {
+  const none = service(true);
+  await expect(none.bot.give(order, () => {})).rejects.toThrow('was removed');
   expect(none.at.written).toBe('');
 
   const { bot, at } = service();
   let shown: Partial<Message> = {};
   const over = bot.give(order, (now) => (shown = { ...shown, ...now }));
   await until(() => at.status === 'running');
-  Object.assign(at, { status: 'failed', error: 'This computer is not paired.' });
+  Object.assign(at, { status: 'failed', error: 'No such folder.' });
   await over;
-  expect(shown).toMatchObject({ failed: true, text: 'This computer is not paired.' });
+  expect(shown).toMatchObject({ failed: true, text: 'No such folder.' });
 });
 
 test('a connection lost while a file goes is tried again, and one that stays lost leaves no job behind', async () => {
@@ -121,4 +130,9 @@ test('a connection lost while a file goes is tried again, and one that stays los
   await expect(long.bot.give({ ...order, files: [file] }, (now) => (job = now.job ?? job))).rejects.toThrow('could not be reached');
   expect(job).toBeUndefined();
   expect(long.at.status).toBe('uploading');
+});
+
+test('a signature is the one the computer checks', () => {
+  // `work/secrets.rs` in the desktop's repository holds itself to the same one.
+  expect(mac('viv-job\n{"id":"a"}')).toBe('p.d02124ae3e2ed7770610bff63d3d37a6a0c60f88c5cda8c6b33e4a41ae23a084e537f1533c67ff7d8a3b4886f71b783503bb50bb3dcee2e7f2c26cc3bf8f2a0b');
 });

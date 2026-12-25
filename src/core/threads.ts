@@ -36,7 +36,23 @@ function entry(message: Message): Record<string, unknown> {
 const same = (a: Record<string, unknown>, b: Record<string, unknown>) => a.role === b.role && a.at === b.at && a.text === b.text;
 
 /** Ready to go to the account: said to the end, and not there yet. */
-export const unsent = (thread: Thread) => (thread.apart ? [] : thread.messages.filter((m) => !m.kept && !m.streaming && !(m.failed && !m.job) && (m.text || m.files?.length)));
+export const unsent = (thread: Thread) => (thread.apart ? [] : thread.messages.filter((m) => !m.kept && m.there === undefined && !m.streaming && !(m.failed && !m.job) && (m.text || m.files?.length)));
+
+/** How often the person said this, in what the account has. A computer may add the names of files after it. */
+export const timesSaid = (all: { from: string; text: string; there?: number }[], text: string) =>
+  all.filter((m) => m.from === 'you' && m.there === undefined && m.text.startsWith(text.trim())).length;
+
+/** Without what a computer has by now put into its conversation: the person's words, and the reply that went well. */
+function arrived(left: Message[], all: Message[]): Message[] {
+  const gone = new Set<Message>();
+  left.forEach((m, i) => {
+    if (m.there === undefined || m.from !== 'you' || timesSaid(all, m.text) <= m.there) return;
+    gone.add(m);
+    const reply = left[i + 1];
+    if (reply?.there !== undefined && reply.from === 'bot' && !reply.streaming && !reply.failed) gone.add(reply);
+  });
+  return left.filter((m) => !gone.has(m));
+}
 
 /** The account's words with this phone's extras (files, steps, sound), then what the account does not have yet. */
 export function merge(mine: Message[], said: Said[], at: number): Message[] {
@@ -49,7 +65,7 @@ export function merge(mine: Message[], said: Said[], at: number): Message[] {
     if (found >= 0) return { ...left.splice(found, 1)[0]!, kept: true };
     return { id: `a${s.at ?? 0}-${i}`, from: s.from === 'you' ? 'you' : 'bot', text: s.text, at: s.at ?? at, kept: true, ...(s.from === 'you' ? {} : { outside: 2 as const }) };
   });
-  return [...all, ...left.filter((m) => !m.kept)].slice(-MOST_MESSAGES);
+  return [...all, ...arrived(left.filter((m) => !m.kept), all)].slice(-MOST_MESSAGES);
 }
 
 export function accountThreads(call: Call) {

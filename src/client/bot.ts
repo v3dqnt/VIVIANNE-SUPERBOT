@@ -4,7 +4,6 @@ import {
   fromBase64,
   hear,
   hex,
-  hmac,
   isOver,
   type Job,
   type JobEvent,
@@ -26,13 +25,15 @@ import type { FileToSend, JobApproval, Message, Tell } from './types';
 export type Phone = {
   sha256: Sha256;
   uuid: () => string;
-  /** The code that proves a message or an answer came from this phone. Kept in its secure store. */
-  code: { load(): Promise<string | null>; save(code: string): Promise<void>; forget(): Promise<void> };
+  /** This phone's id and signing key, by which the person's computers know its word. */
+  signer(): Promise<{ id: string; name: string; key: string; sign(words: string): string }>;
 };
 
 type Call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeout?: number) => Promise<T>;
 /** `chat` is the folder on the computer it works in, and `after` the job before it there. */
-export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string };
+export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string } };
+/** A phone that may give the person's computers work. */
+export type Phones = { id: string; name: string; since: number; here: boolean };
 type Known = { job: Job; order: Order; events: JobEvent[] };
 
 const EVERY_MS = 2000;
@@ -52,10 +53,20 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   const known = new Map<string, Known>();
   let machines: Machine[] = [];
 
+  let joined: ReturnType<Phone['signer']> | null = null;
+  /** Puts this phone among the person's, once. Being signed in to the same account is all that pairs them. */
+  const join = () =>
+    (joined ??= (async () => {
+      const me = await phone.signer();
+      await surely(() => call('PUT', `/v1/devices/${me.id}`, { name: me.name, key: me.key }));
+      return me;
+    })().catch((error: unknown) => {
+      joined = null;
+      throw status(error) === 410 ? new Error('This phone was removed from your account. Sign out and in again to use it.') : error;
+    }));
   const sign = async (words: string) => {
-    const code = await phone.code.load();
-    if (!code) throw new Error('This phone is not paired with your computer yet. Do that in Settings.');
-    return hmac(phone.sha256, code, words);
+    const me = await join();
+    return `${me.id}.${me.sign(words)}`;
   };
 
   /** Tries again while the connection is what fails. Everything it is used for may arrive twice. */
@@ -151,14 +162,26 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     async forgetMachine(id: string) {
       await call('DELETE', `/v1/workers/${encodeURIComponent(id)}`);
     },
-    paired: async () => !!(await phone.code.load()),
-    pair: (code: string) => phone.code.save(code),
-    unpair: () => phone.code.forget(),
+    join,
+    async phones(): Promise<Phones[]> {
+      const me = await join().catch(() => null);
+      const { devices } = await call<{ devices: Omit<Phones, 'here'>[] }>('GET', '/v1/devices');
+      return devices.map(({ id, name, since }) => ({ id, name, since, here: id === me?.id }));
+    },
+    /** Nothing that phone signs counts any more. */
+    async forgetPhone(id: string) {
+      await call('DELETE', `/v1/devices/${encodeURIComponent(id)}`);
+    },
+    /** Before signing out: this phone is not one of theirs any more. */
+    async quit() {
+      const me = await joined;
+      if (me) await call('DELETE', `/v1/devices/${me.id}`);
+    },
 
     follow,
 
     /** Gives a computer something to do, and tells how it goes until it is over. */
-    async give({ id, chat, text, files, choice, after, earlier }: Give, tell: Tell): Promise<void> {
+    async give({ id, chat, text, files, choice, after, earlier, home }: Give, tell: Tell): Promise<void> {
       const problem = tooMuch(files);
       if (problem) throw new Error(problem);
       tell({ doing: files.length ? 'Reading your files' : 'Sending' });
@@ -171,6 +194,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         seat: choice.seat,
         model: choice.model,
         ...(choice.sub ? { sub: choice.sub } : {}),
+        ...home,
         ...(after ? { after } : {}),
         earlier,
         files: await Promise.all(

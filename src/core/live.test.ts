@@ -5,23 +5,11 @@
 import { hubClient } from '../client/hub';
 import { assistant } from './assistant';
 import { fakeDeps, fakeDisk, type Step } from './fakes';
+import { get } from './live_fetch';
 import { memoryClient } from './memory';
 import { accountThreads } from './threads';
 
 declare const process: { env: Record<string, string | undefined> };
-/* eslint-disable-next-line @typescript-eslint/no-require-imports */
-const http = require('http') as { request(url: string, options: object, on: (reply: any) => void): { on(e: string, f: (error: Error) => void): void; end(body?: string): void } };
-/** The test runner's own `fetch` reaches nothing. */
-const get = ((url: string, { method, headers, body }: { method?: string; headers?: object; body?: string } = {}) =>
-  new Promise((done, fail) => {
-    const asked = http.request(url, { method, headers }, (reply) => {
-      let text = '';
-      reply.on('data', (part: object) => (text += String(part)));
-      reply.on('end', () => done({ ok: reply.statusCode < 300, status: reply.statusCode, json: async () => JSON.parse(text) }));
-    });
-    asked.on('error', fail);
-    asked.end(body);
-  })) as unknown as typeof fetch;
 const base = process.env.HUB_URL ?? '';
 const token = process.env.HUB_TOKEN ?? '';
 const live = base && token ? test : test.skip;

@@ -46,7 +46,7 @@ function Leave() {
 }
 
 export default function SettingsScreen() {
-  const { engine, sarvam, apps, settings, person, stale, service, models, paired, machines } = useApp();
+  const { engine, sarvam, shared, apps, settings, person, stale, service, models, machines } = useApp();
   const [loaded, setLoaded] = useState<{ of: Service; account: Account | null } | null>(null);
   const [answered, setAnswered] = useState('');
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function SettingsScreen() {
       <AboveKeyboard>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
           <Section title="What I think with">
-            <KeyBox name="Sarvam" why="I think, hear, speak and read with Sarvam." where="From dashboard.sarvam.ai. It goes only to Sarvam." has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
+            <KeyBox name="Sarvam" why="I think, hear, speak and read with Sarvam." saved={shared ? 'Key saved, for all your devices' : undefined} where={`From dashboard.sarvam.ai. It goes to Sarvam${person ? ', and locked to your account for your other devices' : ' only'}.`} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
             {(sarvam || service) && <Row title="Model" detail={models.direct && models.worker ? models.worker.name : models.brain} onPress={() => router.push('/model')} />}
           </Section>
 
@@ -87,7 +87,7 @@ export default function SettingsScreen() {
             <Section title="Shared with your account">
               <Row icon="eye" title="What I know about you" detail="Read it, and take back what you like" onPress={() => router.push('/memory')} />
               <Row icon="chat" title="Conversations" detail="From this phone and your computers" onPress={() => router.push('/conversations')} />
-              <Row icon="user" title="Devices" detail={paired ? `${on || 'No computer'} on now` : 'Connect your computer, so I can work on it'} onPress={() => router.push('/computer')} />
+              <Row icon="user" title="Devices" detail={`${on || 'No computer'} on now`} onPress={() => router.push('/computer')} />
             </Section>
           )}
 

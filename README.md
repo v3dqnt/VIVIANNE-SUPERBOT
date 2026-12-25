@@ -53,11 +53,18 @@ app, under Settings. They stay in the phone's secure store and go only to Sarvam
 `src/core` is the assistant, with no React and no Expo in it. `src/phone` gives it a phone: a store, sound,
 notifications and background time. `src/app` and `src/ui` draw it. `src/README.md` has the rest.
 
-A message for your computer becomes a job signed with the code you typed when you connected it. The computer refuses
-anything else, so the service cannot make up work.
+Every device signed in to your account is connected; there is no code to type. Each phone makes a signing key of its
+own and puts the public half in your account. A message for your computer becomes a job signed with it, and the computer
+refuses one that no phone of yours signed. You can remove a phone under Settings, Devices.
+
+A conversation that began on a computer goes on there: the phone sends your next message to it, and the computer uses the
+folder and the model the conversation already has.
 
 ## Good to know
 
+- Whoever gets into your account, or runs the service, could add a phone of their own to it and give your computers work.
+  Your computer still asks before it changes anything or runs a command.
+- Your Sarvam key is kept in your account too, encrypted, so you type it once. Whoever runs the service could read it.
 - The service can read what is synced through it: conversations and memory are not end-to-end encrypted.
 - Memory needs the newest version of the Vivianne service. Until it runs there, what should be remembered waits on the
   phone and is sent later.

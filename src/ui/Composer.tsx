@@ -15,7 +15,7 @@ import { pickFiles } from './files';
 import { Icon } from './Icon';
 import { Round, T, TYPE, useAccessibilityFlag, usePalette } from './kit';
 import { Mark } from './Mark';
-import { useApp } from './state';
+import { useApp, useWorld } from './state';
 
 function Recording({ how }: { how: string }) {
   const palette = usePalette();
@@ -38,29 +38,36 @@ function Recording({ how }: { how: string }) {
   );
 }
 
+/** The conversation of a computer's that is on the screen, if it is one. */
+const useHome = () => useWorld((w) => w.threads.find((t) => t.id === w.current)?.desktop);
+
 /** Where the next message goes. It opens the picker. */
 function ModelChip() {
   const palette = usePalette();
-  const { models, sarvam, machines, paired } = useApp();
-  const { worker, direct, brain } = models;
+  const { models, sarvam, machines, service } = useApp();
+  const home = useHome();
+  const direct = !home && models.direct;
+  const worker = home ? { seat: home.seat, model: home.model, name: home.folder ? `${home.folder}, on ${home.name}` : `On ${home.name}` } : models.worker;
   const place = direct && worker && machines.data ? whoRuns(machines.data, worker) : null;
-  const name = direct && worker ? worker.name : `Superbot, on ${brain}`;
+  const on = !home || !machines.data || !!machines.data.find((m) => m.id === home.worker)?.live;
+  const name = (home || direct) && worker ? worker.name : `Superbot, on ${models.brain}`;
   const where =
-    !direct ? (sarvam ? 'Hands coding work to your computer' : 'Needs your Sarvam key')
-    : paired === false ? 'Connect your computer first'
+    home ? (on ? 'It goes on there, where it left off' : `${home.name} is off. Open Vivianne there to go on`)
+    : !direct ? (sarvam ? 'Hands coding work to your computer' : 'Needs your Sarvam key')
+    : !service ? 'Sign in first'
     : !place ? 'Straight to your computer'
     : place.at === 'computer' ? `Straight to ${place.name}`
     : place.at === 'cloud' ? 'In the cloud, your computer is off or does not have it'
     : place.why;
-  const off = direct ? paired === false || place?.at === 'nobody' : !sarvam;
+  const off = home ? !on : direct ? !service || place?.at === 'nobody' : !sarvam;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Model: ${name}. ${where}`}
-      onPress={() => router.push(direct && paired === false ? '/computer' : '/model')}
+      onPress={() => router.push(home ? '/computer' : direct && !service ? '/sign-in' : '/model')}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 16, opacity: pressed ? 0.7 : 1 })}
     >
-      {direct && worker ? (
+      {(home || direct) && worker ? (
         <Mark seat={worker.seat} id={worker.seat === 'harness' ? worker.model : worker.seat} name={worker.name} size={28} />
       ) : (
         <Mark seat="sarvam" id="sarvam" name="Sarvam" size={28} />
@@ -102,7 +109,8 @@ function Attached({ files, onRemove }: { files: FileToSend[]; onRemove: (file: F
 
 export function Composer() {
   const palette = usePalette();
-  const { bot, settings, sarvam, models, paired } = useApp();
+  const { bot, settings, sarvam, models, service } = useApp();
+  const home = useHome();
   const tapToRecord = useAccessibilityFlag('screenReader');
   const recorder = useAudioRecorder(RECORDING);
   const [text, setText] = useState('');
@@ -181,7 +189,8 @@ export function Composer() {
   }
 
   const missing = () => {
-    if (models.direct && paired === false) return 'Connect this phone to your computer first, or choose a Sarvam model.';
+    if (home) return '';
+    if (models.direct && !service) return 'Sign in first, or choose a Sarvam model.';
     if (!models.direct && !sarvam) return 'Add your Sarvam key in Settings first. It is what I think with.';
     return '';
   };

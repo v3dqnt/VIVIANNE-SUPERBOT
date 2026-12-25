@@ -21,8 +21,8 @@ export type Thread = {
   messages: Message[];
 };
 
-/** `folder` is only a name to show. `over`: the agent has finished its turn. */
-export type Desktop = { folder: string; seat: string; model: string; over: boolean };
+/** `worker` is the computer it lives on, `name` and `folder` only what to call that. `over`: the agent has finished its turn. */
+export type Desktop = { worker: string; name: string; folder: string; seat: string; model: string; over: boolean };
 
 /** A conversation in the account. Its words are fetched when it is opened, or kept here when it is recent. */
 export type Listed = { id: string; title: string; at: number; rev: number };
