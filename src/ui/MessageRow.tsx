@@ -223,7 +223,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
         {!!message.steps?.length && <Steps steps={message.steps} streaming={message.streaming} />}
         {!!message.title && (
           <T type="small" tone="muted" style={{ paddingBottom: 4 }}>
-            On your computer: {message.title}
+            On {message.on ?? 'your computer'}: {message.title}
           </T>
         )}
         {message.voice && <Voice note={message.voice} />}

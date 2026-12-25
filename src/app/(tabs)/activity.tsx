@@ -1,15 +1,52 @@
 import { router } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
 
-import { clock, day } from '../../logic/when';
-import { ago, Button, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
-import { useWhileOpen } from '../../ui/live';
+import { type Day, week } from '../../logic/days';
+import { clock, day as nameOf } from '../../logic/when';
 import { STEPS } from '../../phone/engine';
+import { Button, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
+import { useWhileOpen } from '../../ui/live';
 import { useApp, useWorld } from '../../ui/state';
 
+const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/** The last seven days. A bar says how much happened on each. */
+function Week({ days, chosen, now, onChoose }: { days: Day[]; chosen: number; now: number; onChoose: (start: number) => void }) {
+  const palette = usePalette();
+  const most = Math.max(1, ...days.map((d) => d.did.length));
+  return (
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 4 }}>
+      {days.map((d) => {
+        const on = d.start === chosen;
+        const date = new Date(d.start);
+        return (
+          <Pressable
+            key={d.start}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${nameOf(d.start, now)}, ${d.did.length} things`}
+            onPress={() => onChoose(d.start)}
+            style={({ pressed }) => ({ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: 18, backgroundColor: on ? palette.surface3 : pressed ? palette.surface2 : 'transparent' })}
+          >
+            <View style={{ height: 36, justifyContent: 'flex-end' }}>
+              <View style={{ width: 6, borderRadius: 3, height: d.did.length ? 6 + (30 * d.did.length) / most : 3, backgroundColor: d.did.length ? (on ? palette.ink : palette.muted) : palette.surface3 }} />
+            </View>
+            <T type="label" tone={on ? 'ink' : 'subtle'}>
+              {LETTERS[date.getDay()]}
+            </T>
+            <T type="small" tone={on ? 'ink' : 'muted'}>
+              {date.getDate()}
+            </T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** What it may still spend today by itself, and the switch that stops all of it. */
-function Today() {
+function Alone() {
   const palette = usePalette();
   const { bot } = useApp();
   const paused = useWorld((w) => w.paused);
@@ -47,62 +84,72 @@ function Today() {
 }
 
 const every = (minutes: number) => (minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : `every ${minutes} minutes`);
+const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
+/** Day by day: what was talked about and done, and for today what goes on and what is still to come. */
 export default function Activity() {
   const { bot } = useApp();
   const works = useWorld((w) => w.works);
   const watches = useWorld((w) => w.watches);
   const reminders = useWorld((w) => w.reminders);
   const log = useWorld((w) => w.log);
+  const threads = useWorld((w) => w.threads);
   const [now, setNow] = useState(Date.now);
   useWhileOpen(useCallback(async () => setNow(Date.now()), []));
+  const today = dayOf(now);
+  const days = useMemo(() => week({ threads, log }, today), [threads, log, today]);
+  /** `null` is today, also when that becomes another day. */
+  const [picked, setPicked] = useState<number | null>(null);
+  const shown = days.find((d) => d.start === picked) ?? days.at(-1)!;
+  const isToday = shown.start === today;
   const running = works.filter((w) => w.state === 'running');
-  const go = (thread: string) => {
-    void bot.open(thread).catch(() => {});
-    router.navigate('/');
+  const go = (thread?: string) => {
+    if (thread) void bot.open(thread).then(() => router.navigate('/'), () => {});
   };
   return (
     <Screen>
       <Title>Activity</Title>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
-        <Today />
-        {!!running.length && (
+        <Week days={days} chosen={shown.start} now={now} onChoose={(start) => setPicked(start === today ? null : start)} />
+        {isToday && !!running.length && (
           <Section title="Working on">
             {running.map((w) => (
-              <Row key={w.id} icon="eye" title={w.title} detail={`Since ${clock(w.at)}`} onPress={() => go(w.thread)} />
+              <Row key={w.id} icon="eye" title={w.title} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => go(w.thread)} />
             ))}
           </Section>
         )}
-        {!!watches.length && (
+        {isToday && !!reminders.length && (
+          <Section title="Coming up">
+            {[...reminders].sort((a, b) => a.at - b.at).map((r) => (
+              <Row
+                key={r.id}
+                icon={r.call ? 'phone' : 'bell'}
+                title={r.text}
+                detail={`${dayOf(r.at) === today ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}`}
+                action={<Round label={`Forget: ${r.text}`} icon="close" onPress={() => bot.stopKeeping(r.id)} />}
+              />
+            ))}
+          </Section>
+        )}
+        <Section title={nameOf(shown.start, now)}>
+          {shown.did.map((d) => {
+            const known = d.thread && threads.some((t) => t.id === d.thread);
+            return <Row key={d.id} icon={d.failed ? 'failed' : d.id.startsWith(`${d.thread}-`) ? 'chat' : 'done'} title={d.title} detail={`${clock(d.at)}. ${d.detail}`} onPress={known ? () => go(d.thread) : undefined} />;
+          })}
+          {!shown.did.length && (
+            <T tone="muted" style={{ padding: 20 }}>
+              {isToday ? 'Nothing yet today. What we talk about and what gets done is written here.' : 'Nothing happened on this day.'}
+            </T>
+          )}
+        </Section>
+        {isToday && !!watches.length && (
           <Section title="Keeping an eye on">
             {watches.map((w) => (
               <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
             ))}
           </Section>
         )}
-        {!!reminders.length && (
-          <Section title="Reminders">
-            {[...reminders].sort((a, b) => a.at - b.at).map((r) => (
-              <Row
-                key={r.id}
-                icon={r.call ? 'phone' : 'bell'}
-                title={r.text}
-                detail={`${new Date(r.at).toDateString() === new Date(now).toDateString() ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}`}
-                action={<Round label={`Forget: ${r.text}`} icon="close" onPress={() => bot.stopKeeping(r.id)} />}
-              />
-            ))}
-          </Section>
-        )}
-        <Section title="Lately">
-          {log.map((e) => (
-            <Row key={e.id} icon={e.state === 'done' ? 'done' : 'failed'} title={e.title} detail={`${e.detail} ${day(e.at, now) === 'Today' ? ago(e.at, now) : `${day(e.at, now)}, ${clock(e.at)}`}`} />
-          ))}
-          {!log.length && (
-            <T tone="muted" style={{ padding: 20 }}>
-              What I do by myself is written here. Tell me what to watch, or when to remind you.
-            </T>
-          )}
-        </Section>
+        {isToday && <Alone />}
       </ScrollView>
     </Screen>
   );

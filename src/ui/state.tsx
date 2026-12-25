@@ -4,7 +4,8 @@ import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, us
 
 import { hubSignIn } from '../client/hub';
 import type { CallApproval, JobApproval } from '../client/types';
-import type { World } from '../core/world';
+import { turnsOver } from '../core/waiting';
+import type { Question, World } from '../core/world';
 import { OPEN_MS } from '../logic/approvals';
 import { answer, type Outcome } from '../logic/answer';
 import type { Machine, Say } from '../logic/jobs';
@@ -116,20 +117,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 const HOUR = 60 * 60_000;
 
-/** Everything that waits for the person: what ended while they were away, what it wants to know, what needs a yes. */
-export function useNeeds() {
+type Ask = Question | CallApproval | JobApproval;
+
+/** What it asks the person, in the conversation it is about, or in this one when that is not on the phone. */
+export function useAsks(): { here: Ask[]; elsewhere: { ask: Ask; thread: string }[] } {
   const { asks } = useApp();
   const works = useWorld((w) => w.works);
   const questions = useWorld((w) => w.questions);
   const items = useWorld((w) => w.waiting.items);
+  const threads = useWorld((w) => w.threads);
+  const current = useWorld((w) => w.current);
   // A question that ran out may stay here for up to an hour. Answering it then does nothing.
   const [hour] = useState(() => Math.floor(Date.now() / HOUR) * HOUR);
   return useMemo(() => {
-    const finished = works.filter((w) => w.state !== 'running' && !w.seen).reverse();
-    const calls = items
-      .filter((n) => n.asked_ms + OPEN_MS > hour)
-      .map((n): CallApproval => ({ kind: 'call', id: String(n.id), tool: n.tool, args: (n.args ?? {}) as Record<string, unknown>, why: n.why ?? '', askedAt: n.asked_ms }));
-    const jobs = asks.data ?? [];
-    return { finished, questions, calls, jobs, count: finished.length + questions.length + calls.length + jobs.length };
-  }, [works, questions, items, asks.data, hour]);
+    const all: { ask: Ask; thread?: string }[] = [
+      ...(asks.data ?? []).map((ask) => ({ ask, thread: works.find((w) => w.job === ask.id.split('/')[0])?.thread })),
+      ...items
+        .filter((n) => n.asked_ms + OPEN_MS > hour)
+        .map((n) => ({ ask: { kind: 'call', id: String(n.id), tool: n.tool, args: (n.args ?? {}) as Record<string, unknown>, why: n.why ?? '', askedAt: n.asked_ms } satisfies CallApproval, thread: n.thread })),
+      ...questions.map((ask) => ({ ask, thread: ask.thread })),
+    ];
+    const here: Ask[] = [];
+    const elsewhere: { ask: Ask; thread: string }[] = [];
+    for (const { ask, thread } of all) {
+      if (thread && thread !== current && threads.some((t) => t.id === thread)) elsewhere.push({ ask, thread });
+      else here.push(ask);
+    }
+    return { here, elsewhere };
+  }, [works, questions, items, threads, current, asks.data, hour]);
+}
+
+/** The conversations whose turn is over, for the person to go on with. */
+export function useOver() {
+  const threads = useWorld((w) => w.threads);
+  const works = useWorld((w) => w.works);
+  const since = useWorld((w) => w.since);
+  const [now] = useState(Date.now);
+  return useMemo(() => turnsOver({ threads, works, since }, now), [threads, works, since, now]);
 }

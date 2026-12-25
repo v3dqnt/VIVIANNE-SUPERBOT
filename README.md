@@ -19,8 +19,10 @@ Vivianne and its service are older and are not part of this entry.
   You can read it and take anything back. A forgotten fact does not return unless you say it again.
 - **Acts by itself**: it watches what you ask it to, reminds you, rings you for what you want rung, and comes back with
   what it noticed. It has a daily limit, and it does not disturb you at night.
-- **Needs you**: one place for work that has finished and questions it cannot answer alone. It asks for a yes only
-  before something is deleted, paid for, or done on the word of somebody else's text.
+- **Asks in the chat**: a question is a message, and you answer it like one. It wants a yes only before something is
+  deleted, paid for, or done on the word of somebody else's text.
+- **Needs you**: the conversations in the cloud and on your computers that finished their turn and wait for you.
+- **Activity**: the week, day by day: what you talked about, what got done, and what is still to come.
 - **Uses your apps**: mail, calendar, Slack and many more, through [Composio](https://composio.dev).
 - **Works on your computer**: with a coding agent or model you already have there.
 

@@ -6,6 +6,7 @@
 - `voiceNote.ts`: hold to record, including letting go before the microphone is ready.
 - `ears.ts`: when somebody has stopped talking, from the loudness of the room.
 - `language.ts`: which language a text is in, for the voice. `kept.ts`: reading back saved choices.
+- `days.ts`: the last seven days, for Activity.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `jobs.ts`: the job shapes shared with the computer, signing, the pairing code, who does a message (a computer that is on,

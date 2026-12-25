@@ -46,7 +46,7 @@ export function hands(desk: Desk, works: Works) {
     if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };
     const wait = (): Done => {
       desk.needs(ruled(slug), args as Json, turn.thread, `It wants to do this in ${spoken(slug).split(':')[0]}.`);
-      return { text: 'Not done yet: this one waits for the person to say yes under Needs you. Tell them so, and what it is.', step: `${spoken(slug)} waits for your yes` };
+      return { text: 'Not done yet: this one waits for the person to say yes, on a card right here in the conversation. Tell them so, and what it is.', step: `${spoken(slug)} waits for your yes` };
     };
     let only = reads(slug) && !desk.world().tools.act.includes(ruled(slug));
     if (!only && (grave(slug) || !deps.auto() || (turn.outside && outward(slug, args)))) return wait();
@@ -131,7 +131,7 @@ export function hands(desk: Desk, works: Works) {
     const { questions } = desk.world();
     const id = deps.uuid();
     desk.set({ questions: [...questions.filter((q) => q.kind !== 'connect' || q.app !== app), { kind: 'connect', id, thread: turn.thread, at: deps.now(), text: `Connect ${app}`, app, url }] });
-    return { text: 'The page waits for them under Needs you. Tell them to open it there; go on once it is connected.', step: `Connect ${app}` };
+    return { text: 'A Connect button is right here in the conversation. Tell them to press it; go on once it is connected.', step: `Connect ${app}` };
   }
 
   /** Does one call. What goes wrong is told to the model, which can try another way. */
@@ -150,7 +150,7 @@ export function hands(desk: Desk, works: Works) {
           if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
           if (!deps.auto() || turn.outside === 2) {
             desk.needs(WORK, { title, task }, turn.thread, `Give this to your computer: ${title}`, turn.files);
-            return { text: 'Not started yet: it waits for the person to say yes under Needs you. Tell them so.', step: `${title} waits for your yes` };
+            return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
           }
           await works.start(turn.thread, title, task, turn.files);
           return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to the computer: ${title}` };
@@ -178,7 +178,7 @@ export function hands(desk: Desk, works: Works) {
           if (!question) return { text: 'Error: it needs a question.', step: 'A question', failed: true };
           const { id } = desk.say(turn.thread, question);
           desk.set({ questions: [...desk.world().questions, { kind: 'asked', id, thread: turn.thread, at: deps.now(), text: question }] });
-          return { text: 'They see it here and under Needs you.', step: 'Left you a question' };
+          return { text: 'They see it here, and answer here.', step: 'Left you a question' };
         }
         default:
           return { text: `Error: there is no tool called ${name}.`, step: name, failed: true };

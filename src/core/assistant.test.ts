@@ -200,9 +200,24 @@ test('it gets to know the person one question at a time, and the answer goes on 
   await bot.tick();
   await bot.tick();
   expect(bot.world().questions).toMatchObject([{ kind: 'curious', subject: 'name', text: 'What should I call you?' }]);
-  await bot.answer(bot.world().questions[0]!.id, 'Asha');
+  await bot.send({ text: 'Asha' });
   expect(last(bot).text).toBe('Nice to meet you, Asha.');
   expect(bot.world()).toMatchObject({ questions: [], curious: { open: null, known: { name: 'Asha' } } });
+});
+
+test('a question that was passed over does not keep the next one from being asked, nor is other talk its answer', async () => {
+  const memory = fakeMemory();
+  const { bot, clock } = await start(['Hello.', 'NOTHING', 'From the bank.', 'Fine.'], { memory: () => memory.client });
+  await bot.send({ text: 'Hi' });
+  await bot.tick();
+  clock.now += 30 * 60_000;
+  await bot.tick();
+  bot.newChat();
+  await bot.send({ text: 'Any mail?' });
+  expect(bot.world().questions).toHaveLength(1); // Asked in the other conversation, and still open there.
+  await bot.open(bot.world().questions[0]!.thread);
+  await bot.send({ text: 'Maya' });
+  expect(bot.world()).toMatchObject({ questions: [], curious: { open: null, known: { name: 'Maya' } } });
 });
 
 test('reminders come back into the conversation when it is time', async () => {
