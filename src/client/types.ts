@@ -36,6 +36,11 @@ export type Message = {
   aloud?: string;
   /** Words of someone else's went into it: 1, from the person's files or a computer; 2, from an app. */
   outside?: Outside;
+  /**
+   * It went to a conversation on a computer, which adds it there itself: how often the same words had been said in it
+   * before. Once they are there once more, this one goes.
+   */
+  there?: number;
   /** It is in the person's account. */
   kept?: boolean;
 };

@@ -16,13 +16,12 @@ export function works(desk: Desk, ended: (id: string) => void) {
   async function worker(): Promise<Choice> {
     const computers = deps.computers();
     if (!computers) throw new Error('Nobody is signed in, so there is no computer to give this to. They can sign in under Settings.');
-    if (!(await computers.paired())) throw new Error('This phone is not connected to a computer yet. They can do that in Settings, under Devices.');
     const chosen = deps.worker();
     if (chosen) return chosen;
     const all = railOf(await computers.machines()).flatMap((r) => r.models.map((m) => ({ ...m, agent: r.agent })));
     const on = all.filter((m) => m.place.at !== 'nobody');
     const found = on.find((m) => m.agent) ?? on[0] ?? all[0];
-    if (!found) throw new Error('No computer has listed a model or a coding agent yet. Vivianne must be open there, with `viv work on`.');
+    if (!found) throw new Error('No computer has listed a model or a coding agent yet. Vivianne must be open there and signed in to the same account.');
     return found.choice;
   }
 
@@ -59,6 +58,21 @@ export function works(desk: Desk, ended: (id: string) => void) {
 
   return {
     worker,
+    /** The person's next words in a conversation of a computer's: it goes on there, with the model it is on. */
+    async goOn(thread: string, task: string, files: FileToSend[], there: number): Promise<void> {
+      const home = desk.thread(thread)!.desktop!;
+      const message = desk.say(thread, '', { streaming: true, doing: 'Sending', there });
+      const id = deps.uuid();
+      desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title: desk.thread(thread)!.title || task.slice(0, 80), at: deps.now(), state: 'running' as const, seen: false }].slice(-MOST_WORKS) });
+      void run(id, async (tell) => {
+        const computers = deps.computers();
+        if (!computers) throw new Error('Sign in to go on with this. It is on a computer of yours.');
+        const on = (await computers.machines()).find((m) => m.id === home.worker);
+        if (!on?.live) throw new Error(`This conversation is on ${home.name}, which is off. Open Vivianne there and send it again.`);
+        const choice = { seat: home.seat, model: home.model, name: home.model };
+        await computers.give({ id, chat: thread, text: task, files, choice, earlier: '', home: { thread, worker: home.worker } }, tell);
+      });
+    },
     /** Starts it and comes back at once; the rest happens in the conversation. */
     async start(thread: string, title: string, task: string, files: FileToSend[], by?: Choice): Promise<string> {
       const choice = by ?? (await worker());
@@ -68,7 +82,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
       const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title: by ? undefined : title });
       const id = deps.uuid();
       desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false }].slice(-MOST_WORKS) });
-      void run(id, (tell) => computers.give({ id, chat: thread, text: task, files, choice, after: before?.job, earlier: earlierOf(said) }, tell));
+      void run(id, (tell) => computers.give({ id, chat: thread, text: task, files, choice, after: before?.job, earlier: earlierOf(said.at(-1)?.text === task ? said.slice(0, -1) : said) }, tell));
       return id;
     },
     /** After a restart: what was going on is followed again. */

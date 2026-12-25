@@ -9,7 +9,7 @@
 - `days.ts`: the last seven days, for Activity.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
-- `jobs.ts`: the job shapes shared with the computer, signing, the pairing code, who does a message (a computer that is on,
+- `jobs.ts`: the job shapes shared with the computer, what is signed, who does a message (a computer that is on,
   then the cloud), the model picker's rail.
 - `account.ts`: the steps of the account form (sign in, create, new password, codes), without its screen.
 - `signIn.ts`: signing in through the browser, for a build without Clerk's key. One at a time, by PKCE. The browser's answer can arrive twice; the first one counts, and one that

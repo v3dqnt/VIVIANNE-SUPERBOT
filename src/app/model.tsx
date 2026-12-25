@@ -90,7 +90,7 @@ function ModelRow({ row, chosen, all, onPress }: { row: Row; chosen: boolean; al
 /** The desktop's model picker: a rail of providers and coding agents, the models of one, and a search over all of them. */
 export default function ModelPicker() {
   const palette = usePalette();
-  const { engine, sarvam, machines, models, paired, refresh } = useApp();
+  const { engine, sarvam, machines, models, service, refresh } = useApp();
   const [brains, setBrains] = useState(DEFAULT);
   useEffect(() => {
     if (sarvam) sarvam.brains().then((all) => all.length && setBrains(all), () => {});
@@ -101,7 +101,7 @@ export default function ModelPicker() {
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
-  const rails = useMemo(() => [sarvamRail(brains), ...(paired ? railOf(machines.data ?? []) : [])], [brains, machines.data, paired]);
+  const rails = useMemo(() => [sarvamRail(brains), ...railOf(machines.data ?? [])], [brains, machines.data]);
   const mine = rails.find((r) => r.models.some((m) => same(choice, m.choice)));
   const rail = rails.find((r) => r.key === picked) ?? mine ?? rails[0];
   const looking = query.trim().toLowerCase();
@@ -171,12 +171,12 @@ export default function ModelPicker() {
                 </T>
               }
               ListFooterComponent={
-                paired ? null : (
+                machines.data?.length ? null : (
                   <View style={{ paddingHorizontal: 14, paddingTop: 20, gap: 12 }}>
                     <T type="small" tone="muted">
-                      The models of your keys and coding agents are listed here too, once your computer is connected.
+                      The models of your keys and coding agents are listed here too, once Vivianne is open on your computer and signed in to your account.
                     </T>
-                    <Button label="Connect my computer" onPress={() => router.push('/computer')} />
+                    {!service && <Button label="Sign in" onPress={() => router.push('/sign-in')} />}
                   </View>
                 )
               }

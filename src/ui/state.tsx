@@ -24,9 +24,6 @@ type State = Now & {
   machines: Loaded<Machine[]>;
   /** What a job that runs now asks. */
   asks: Loaded<JobApproval[]>;
-  /** Whether this phone has a computer's code; `null` until that is known. */
-  paired: boolean | null;
-  pair(code: string | null): Promise<void>;
   /** Looks at the computers and what they ask. */
   refresh(): Promise<void>;
   decide(id: string, say: Say): Promise<Outcome>;
@@ -65,18 +62,18 @@ function Running({ on, children }: { on: Engine; children: ReactNode }) {
   const now = useSyncExternalStore(on.subscribe, on.now, on.now);
   const [signIn] = useState(() => browser(on));
   // What was loaded for one person is not shown to the next.
-  type Seen = { of: Now['service']; machines: Loaded<Machine[]>; asks: Loaded<JobApproval[]>; paired: boolean | null };
+  type Seen = { of: Now['service']; machines: Loaded<Machine[]>; asks: Loaded<JobApproval[]> };
   const { service } = now;
-  const [seen, setSeen] = useState<Seen>({ of: null, machines: NOTHING, asks: NOTHING, paired: null });
+  const [seen, setSeen] = useState<Seen>({ of: null, machines: NOTHING, asks: NOTHING });
   const mine = seen.of === service ? seen : null;
 
   const refresh = useCallback(async () => {
     const computers = service?.computers;
     if (!computers) return;
-    const [machines, asks, paired] = await Promise.all([computers.machines().catch(() => null), computers.approvals().catch(() => null), computers.paired().catch(() => null)]);
+    const [machines, asks] = await Promise.all([computers.machines().catch(() => null), computers.approvals().catch(() => null)]);
     setSeen((was) => {
       const old = was.of === service ? was : { machines: NOTHING, asks: NOTHING };
-      return { of: service, machines: keep(machines)(old.machines), asks: keep(asks)(old.asks), paired };
+      return { of: service, machines: keep(machines)(old.machines), asks: keep(asks)(old.asks) };
     });
   }, [service]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets what the service answered, later
@@ -88,13 +85,6 @@ function Running({ on, children }: { on: Engine; children: ReactNode }) {
     signIn,
     machines: mine?.machines ?? NOTHING,
     asks: mine?.asks ?? NOTHING,
-    paired: service ? (mine?.paired ?? null) : false,
-    async pair(code) {
-      if (!service) return;
-      await (code ? service.computers.pair(code) : service.computers.unpair());
-      setSeen((was) => ({ ...was, paired: !!code }));
-      void refresh();
-    },
     refresh,
     async decide(id, say) {
       if (!service) return 'failed';

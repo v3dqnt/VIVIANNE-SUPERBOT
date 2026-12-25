@@ -23,6 +23,9 @@ export type Order = {
   seat: string;
   model: string;
   sub?: string;
+  /** The conversation on a computer this goes on with, and that computer. */
+  thread?: string;
+  worker?: string;
   after?: string;
   earlier: string;
   files: OrderFile[];
@@ -38,35 +41,10 @@ export type Say = 'allow' | 'always' | 'refuse';
 export const isOver = (status: Status) => status === 'done' || status === 'failed' || status === 'cancelled';
 export const partsOf = (size: number) => Math.max(1, Math.ceil(size / PART_BYTES));
 
-// The code a computer shows, in groups of five. The same alphabet and the same forgiveness as `work/secrets.rs`.
-const CODE_LENGTH = 26;
-const CODE = /^[0-9A-HJKMNP-TV-Z]{26}$/;
-
-/** The code as the computer keeps it, or `null` when it is not one. */
-export function pairingCode(typed: string): string | null {
-  const text = typed.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-  return text.length === CODE_LENGTH && CODE.test(text) ? text : null;
-}
-
 export type Sha256 = (bytes: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>;
 
 export const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
-const utf8 = (text: string) => new TextEncoder().encode(text);
-
-/** HMAC-SHA256, in hex. The phone has no such call of its own, only SHA-256. */
-export async function hmac(sha256: Sha256, key: string, words: string): Promise<string> {
-  const block = new Uint8Array(64);
-  const raw = utf8(key);
-  block.set(raw.length > 64 ? new Uint8Array(await sha256(raw)) : raw);
-  const over = (pad: number, rest: Uint8Array) => {
-    const all = new Uint8Array(64 + rest.length);
-    block.forEach((b, i) => (all[i] = b ^ pad));
-    all.set(rest, 64);
-    return sha256(all);
-  };
-  return hex(await over(0x5c, new Uint8Array(await over(0x36, utf8(words)))));
-}
-
+/** The text that is signed for an order, and for an answer. */
 export const orderWords = (order: string) => `viv-job\n${order}`;
 /** It covers what was shown, so a yes to one question is no yes to another. */
 export const answerWords = (job: string, ask: Ask, say: Say) =>

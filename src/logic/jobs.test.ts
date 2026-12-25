@@ -1,26 +1,9 @@
-/// <reference types="node" />
-import { createHash } from 'node:crypto';
-
-import { earlierOf, fromBase64, hear, hmac, type JobEvent, type Machine, pairingCode, railOf, readChoice, toBase64, tooMuch, whoRuns } from './jobs';
-
-const sha256 = async (bytes: Uint8Array) => new Uint8Array(createHash('sha256').update(bytes).digest()).buffer;
+import { earlierOf, fromBase64, hear, type JobEvent, type Machine, railOf, readChoice, toBase64, tooMuch, whoRuns } from './jobs';
 
 const model = (id: string, children?: { id: string; name: string }[]) => ({ id, name: id.toUpperCase(), children });
 const machine = (name: string, more: Partial<Machine>): Machine => ({ id: name, name, cloud: false, live: true, seen_at: 0, seats: [], ...more });
 const api = [{ id: 'openai', name: 'OpenAI', kind: 'api', models: [model('gpt')] }];
 const agents = [{ id: 'harness', name: 'Coding agents', kind: 'agent', models: [{ id: 'claude-acp', name: 'Claude', children: [model('haiku')] }] }];
-
-test('a signature is the one the computer makes', async () => {
-  // RFC 4231, case 2: `work/secrets.rs` checks the same one.
-  expect(await hmac(sha256, 'Jefe', 'what do ya want for nothing?')).toBe('5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843');
-});
-
-test('a pairing code is read however it was typed', () => {
-  const code = '0123456789ABCDEFGHJKMNPQRS';
-  expect(pairingCode('01234-56789-ABCDE-FGHJK-MNPQR-S')).toBe(code);
-  expect(pairingCode(' ol234 56789 abcde fghjk mnpqr s\n')).toBe(code);
-  for (const bad of ['', code.slice(1), `${code}T`, code.replace('S', 'U')]) expect(pairingCode(bad)).toBeNull();
-});
 
 test('a computer that is on comes before the cloud, and the cloud before nobody', () => {
   const pc = machine('PC', { seats: [...api, ...agents] });

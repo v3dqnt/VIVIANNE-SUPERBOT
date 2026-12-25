@@ -8,8 +8,16 @@ import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
 import { outside } from '../bot/prompt';
 import { works as makeWorks } from './works';
-import { unsent } from './threads';
-import type { Listed } from './world';
+import { timesSaid, unsent } from './threads';
+import type { Message } from '../client/types';
+import type { Listed, Thread } from './world';
+
+/** What did not reach a computer is said again now, so it does not stay in the way. */
+function dropFailed(thread: Thread): Thread {
+  const { messages } = thread;
+  const bad = (m?: Message) => m?.there !== undefined && !!m.failed;
+  return { ...thread, messages: messages.filter((m, i) => !bad(m) && !(m.there !== undefined && bad(messages[i + 1]))) };
+}
 
 /** Conversations fetched ahead, to be read without a connection. */
 const AHEAD = 15;
@@ -47,10 +55,11 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   async function pull(listed: Listed) {
     const account = deps.account();
     if (!account) throw new Error('Sign in to read your conversations.');
-    const got = await account.pull(listed, desk.thread(listed.id));
-    // Something may have been said here while it was on its way.
+    const was = desk.thread(listed.id);
+    const got = await account.pull(listed, was);
+    // Something may have been said here while it was on its way. What was here before is in `got`, or was let go of.
     const now = desk.thread(listed.id);
-    const news = now ? now.messages.filter((m) => !m.kept && !got.messages.some((g) => g.id === m.id)) : [];
+    const news = now ? now.messages.filter((m) => !m.kept && ![...got.messages, ...(was?.messages ?? [])].some((g) => g.id === m.id)) : [];
     desk.put({ ...got, messages: [...got.messages, ...news] });
   }
 
@@ -117,14 +126,23 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const id = desk.here();
       settle(id, said.text);
       close(id);
-      if (!by) return turns.send(id, said);
+      const home = desk.thread(id)?.desktop;
+      if (!by && !home) return turns.send(id, said);
       const files = said.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index }));
-      const mine = desk.add(id, { id: deps.uuid(), from: 'you', at: deps.now(), text: said.text, ...(said.voice ? { voice: said.voice } : {}), ...(files?.length ? { files } : {}) });
+      if (home) desk.change(id, dropFailed);
+      // What was spoken is counted once it is heard. Until then it only must not go to the account from here.
+      const there = home ? { there: said.voice ? Number.MAX_SAFE_INTEGER : timesSaid(desk.thread(id)!.messages, said.text) } : {};
+      const mine = desk.add(id, { id: deps.uuid(), from: 'you', at: deps.now(), text: said.text, ...(said.voice ? { voice: said.voice } : {}), ...(files?.length ? { files } : {}), ...there });
       const { voice } = said;
-      const start = (text: string) => works.start(id, text.slice(0, 80), text, said.files ?? [], by);
+      const start = (text: string) => {
+        if (!home) return works.start(id, text.slice(0, 80), text, said.files ?? [], by);
+        const times = timesSaid(desk.thread(id)!.messages.filter((m) => m.id !== mine.id), text);
+        desk.patch(id, mine.id, { there: times });
+        return works.goOn(id, text, said.files ?? [], times);
+      };
       if (!voice) return start(said.text);
       // A computer takes words, so the phone hears it first.
-      return turns.hear(id, mine.id, voice).then(({ text }) => start(text)).catch((e: unknown) => void desk.say(id, e instanceof Error ? e.message : 'I could not hear that.', { failed: true }));
+      return turns.hear(id, mine.id, voice).then(async ({ text }) => void (await start(text))).catch((e: unknown) => void desk.say(id, e instanceof Error ? e.message : 'I could not hear that.', { failed: true, ...there }));
     },
     /** Stops a reply, or the work on the computer behind it. */
     async stop(message: string) {
@@ -139,7 +157,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         seen(id);
       }
       const listed = desk.world().listed.find((l) => l.id === id);
-      if (listed && (desk.thread(id)?.rev ?? 0) < listed.rev) await pull(listed);
+      if (listed && (desk.thread(id)?.rev ?? 0) < listed.rev && !desk.thread(id)?.messages.some((m) => m.streaming)) await pull(listed);
       if (!desk.thread(id)) throw new Error('This conversation is not on the phone, and it is no longer in your account.');
       desk.open(id);
       seen(id);

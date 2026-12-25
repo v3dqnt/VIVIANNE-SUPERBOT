@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { type Bot as Computers, botClient } from '../client/bot';
 import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
+import { entered, type KeyNote, NO_NOTE, readNote, syncKey } from '../core/accountKey';
 import { type Assistant, assistant } from '../core/assistant';
 import { composio, type Composio } from '../core/composio';
 import type { Deps, Note } from '../core/desk';
@@ -16,6 +17,7 @@ import { type Models, readModels, readPerson, type Person } from '../logic/kept'
 import { readSettings, type Settings } from '../logic/settings';
 import { keptFile } from '../ui/files';
 import { clerkSignOut, clerkToken } from './clerk';
+import { signer } from './device';
 import { disk, forgetFiles } from './disk';
 import { askToNotify, type Carried, forgetNotes, notify, plan } from './notes';
 import { hush, recorded } from './sound';
@@ -39,6 +41,8 @@ export type Now = {
   settings: Settings;
   models: Models;
   sarvam: Sarvam | null;
+  /** Their account has the key too, for their other devices. */
+  shared: boolean;
   apps: Composio | null;
   person: { user: string; name: string | null } | null;
   /** The service wants them to sign in again. What is on the phone stays theirs. */
@@ -51,16 +55,19 @@ export type Now = {
 export const base = hubAddress(process.env.EXPO_PUBLIC_HUB_URL, __DEV__);
 
 async function start() {
-  const [settings, models, person, sarvamKey, composioKey] = await Promise.all([
+  const [settings, models, person, sarvamKey, note, composioKey] = await Promise.all([
     store.settings.load().then(readSettings, () => readSettings(null)),
     store.models.load().then(readModels, () => readModels(null)),
     store.person.load().then(readPerson, () => null),
     store.sarvam.load().catch(() => null),
+    store.sarvamNote.load().catch(() => null),
     store.composio.load().catch(() => null),
   ]);
   const listeners = new Set<() => void>();
   let looking = false;
   let who: Person | null = null;
+  let mindKey = sarvamKey;
+  let keyNote = readNote(note, !!sarvamKey);
 
   const minds = (key: string | null) => (key ? sarvam({ key, base: SARVAM }) : null);
   const hands = (key: string | null) =>
@@ -88,7 +95,7 @@ async function start() {
     return {
       hub,
       memory: await memoryClient({ owner: of.user, call: hub.call, disk, uuid: Crypto.randomUUID }),
-      computers: botClient(hub.call, { sha256: (bytes) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes), uuid: Crypto.randomUUID, code: store.pairing }),
+      computers: botClient(hub.call, { sha256: (bytes) => Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes), uuid: Crypto.randomUUID, signer }),
       threads: accountThreads(hub.call),
     };
   }
@@ -133,6 +140,7 @@ async function start() {
     settings,
     models,
     sarvam: minds(sarvamKey),
+    shared: !!who && keyNote.rev > 0 && !keyNote.todo,
     apps: hands(composioKey),
     person: who && { user: who.user, name: who.name },
     stale: false,
@@ -141,10 +149,29 @@ async function start() {
   };
   now.bot = await assistant(deps);
   now.bot.resume();
+  void now.service?.computers.join().catch(() => {});
 
   function set(part: Partial<Now>) {
     now = { ...now, ...part };
     listeners.forEach((run) => run());
+  }
+
+  /** The key as it is now, and what the account knows of it. On the phone first, whatever comes of the rest. */
+  async function keep(next: { note: KeyNote; key: string | null }) {
+    const changed = next.key !== mindKey;
+    mindKey = next.key;
+    keyNote = next.note;
+    set({ shared: !!keyNote.rev && !keyNote.todo, ...(changed ? { sarvam: minds(mindKey) } : {}) });
+    if (changed) await (mindKey ? store.sarvam.save(mindKey) : store.sarvam.forget());
+    await store.sarvamNote.save(JSON.stringify(keyNote));
+  }
+  /** Brings the key to the person's other devices, or from them. */
+  async function shareKey() {
+    const [service, had] = [now.service, keyNote];
+    if (!service || !had.owner || had.owner !== who?.user) return;
+    const got = await syncKey(service.hub.call, had, mindKey);
+    // They changed it here, or left, while it was on its way: that counts, and goes next time.
+    if (got && had === keyNote) await keep(got);
   }
 
   // Signing in and out each take a moment, and are done one after the other.
@@ -160,8 +187,12 @@ async function start() {
     const { user, name } = await hubClient({ base, token, onRefused: () => {} }).account();
     const next: Person = { user, name, token, by };
     await store.person.save(JSON.stringify(next));
-    if (who && who.user !== user) await now.service?.memory.close();
+    if (who && who.user !== user) {
+      await now.service?.memory.close();
+      await store.device.forget();
+    }
     who = next;
+    await keep(entered(keyNote, mindKey, user));
     const service = await serve(next);
     set({ service, person: { user, name }, stale: false });
     if (!(await now.bot.adopt(user))) {
@@ -171,18 +202,22 @@ async function start() {
       await now.bot.save();
     }
     void askToNotify().catch(() => {});
+    void service?.computers.join().catch(() => {});
+    void shareKey().catch(() => {});
     void now.bot.tick().catch(() => {});
   }
 
   async function leave() {
     hush();
     const { service, bot } = now;
-    await Promise.race([bot.sync().catch(() => {}), new Promise((done) => setTimeout(done, LAST_SYNC_MS))]);
+    await Promise.race([Promise.all([bot.sync(), shareKey(), service?.computers.quit()].map((p) => Promise.resolve(p).catch(() => {}))), new Promise((done) => setTimeout(done, LAST_SYNC_MS))]);
     who = null;
+    mindKey = null;
+    keyNote = NO_NOTE;
     await bot.close();
     await service?.memory.close();
     await Promise.all(Object.values(store).filter((s) => s !== store.settings).map((s) => s.forget().catch(() => {})));
-    set({ service: null, person: null, stale: false, sarvam: null, apps: null, models: readModels(null), ringing: null });
+    set({ service: null, person: null, stale: false, sarvam: null, shared: false, apps: null, models: readModels(null), ringing: null });
     set({ bot: await assistant(deps, true) });
     await now.bot.save();
     forgetFiles();
@@ -222,14 +257,14 @@ async function start() {
       const mind = sarvam({ key, base: SARVAM });
       await mind.think(BRAIN, [{ role: 'user', content: 'Say OK.' }]);
       const brains = await mind.brains().catch(() => []);
-      await store.sarvam.save(key);
-      set({ sarvam: mind });
+      await keep({ key, note: { ...keyNote, owner: who?.user ?? null, todo: 'send' } });
+      void shareKey().catch(() => {});
       void askToNotify().catch(() => {});
       return brains;
     },
     async forgetSarvam() {
-      await store.sarvam.forget();
-      set({ sarvam: null });
+      await keep({ key: null, note: { ...keyNote, todo: who ? 'remove' : '' } });
+      void shareKey().catch(() => {});
     },
     async useComposio(key: string) {
       const apps = hands(key)!;
@@ -259,7 +294,10 @@ async function start() {
 
     /** While the app is open. What comes back stops it. */
     awake() {
-      const run = () => void now.bot.tick().catch(() => {});
+      const run = () => {
+        void shareKey().catch(() => {});
+        void now.bot.tick().catch(() => {});
+      };
       run();
       const timer = setInterval(run, TICK_MS);
       return () => {

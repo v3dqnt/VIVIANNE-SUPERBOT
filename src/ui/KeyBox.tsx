@@ -4,10 +4,10 @@ import { View } from 'react-native';
 import { feel } from './feel';
 import { Button, Field, T } from './kit';
 
-type Props = { name: string; why: string; where: string; has: boolean; save(key: string): Promise<unknown>; forget(): Promise<void> };
+type Props = { name: string; why: string; where: string; has: boolean; /** Said once there is a key. */ saved?: string; save(key: string): Promise<unknown>; forget(): Promise<void> };
 
-/** A key goes into the phone's secure store, and from there only to the service it is for. It is never shown again. */
-export function KeyBox({ name, why, where, has, save, forget }: Props) {
+/** A key goes into the phone's secure store, and from there only where `where` says. It is never shown again. */
+export function KeyBox({ name, why, where, has, saved = 'Key saved on this phone', save, forget }: Props) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -33,7 +33,7 @@ export function KeyBox({ name, why, where, has, save, forget }: Props) {
       <View style={{ gap: 2 }}>
         <T type="strong">{name}</T>
         <T type="small" tone={has ? 'success' : 'muted'}>
-          {has ? 'Key saved on this phone' : why}
+          {has ? saved : why}
         </T>
       </View>
       {(!has || open) && (

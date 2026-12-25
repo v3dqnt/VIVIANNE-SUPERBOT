@@ -1,10 +1,10 @@
-import { desktopOf, folderName, turnsOver } from './waiting';
+import { desktopOf, turnsOver } from './waiting';
 import { empty, type Thread, type Work } from './world';
 
 const NOW = 10 * 86_400_000;
-const doc = (last: object, more: object = {}) => ({ workspace: 'C:\\code\\shop', provider: 'harness', model: 'claude', history: [{ role: 'user', text: 'Fix it' }, last], ...more });
+const doc = (last: object, more: object = {}) => ({ workspace: '', home: { worker: 'pc', name: 'PC', folder: 'shop' }, provider: 'harness', model: 'claude', history: [{ role: 'user', text: 'Fix it' }, last], ...more });
 const thread = (id: string, more: Partial<Thread>): Thread => ({ id, title: id, at: NOW - 1000, rev: 2, messages: [], ...more });
-const desktop = { folder: 'shop', seat: 'harness', model: 'claude', over: true };
+const desktop = { worker: 'pc', name: 'PC', folder: 'shop', seat: 'harness', model: 'claude', over: true };
 const work = (thread_: string, more: Partial<Work>): Work => ({ id: `w-${thread_}`, thread: thread_, message: 'm', title: 'Snake', at: NOW - 500, state: 'done', seen: false, ...more });
 
 test('a turn is over only when the agent spoke last and wants no tool', () => {
@@ -17,10 +17,9 @@ test('a turn is over only when the agent spoke last and wants no tool', () => {
   expect(desktopOf(doc({ role: 'user', text: 'x', context: true }, { history: [{ role: 'assistant', text: 'Done.' }, { role: 'user', text: 'x', context: true }] }))?.over).toBe(true);
 });
 
-test('a conversation from a phone, and the folder of a job a phone gave, are not a computer’s own', () => {
-  expect(desktopOf(doc({ role: 'assistant', text: 'Hi' }, { workspace: '' }))).toBeUndefined();
-  for (const at of ['C:\\Users\\a\\.viv\\superbot\\jobs\\c1', '/home/a/.viv/superbot/jobs/c1']) expect(desktopOf(doc({ role: 'assistant', text: 'Hi' }, { workspace: at }))).toBeUndefined();
-  expect([folderName('/home/a/shop/'), folderName('')]).toEqual(['shop', '']);
+test('a conversation from a phone lives on no computer, and a computer may not say its name', () => {
+  for (const home of [undefined, null, {}, { worker: 7 }, { folder: 'shop' }]) expect(desktopOf(doc({ role: 'assistant', text: 'Hi' }, { home }))).toBeUndefined();
+  expect(desktopOf(doc({ role: 'assistant', text: 'Hi' }, { home: { worker: 'pc' } }))).toMatchObject({ worker: 'pc', name: 'your computer', folder: '' });
 });
 
 test('it lists what finished until they opened, answered or closed it, newest first', () => {
@@ -37,4 +36,5 @@ test('it lists what finished until they opened, answered or closed it, newest fi
   expect(over.filter((o) => o.fresh).map((o) => o.thread)).toEqual(['job', 'new', 'went on']);
   expect(over[0]).toMatchObject({ failed: true, where: 'your computer' });
   expect(over[1]).toMatchObject({ where: 'the cloud' });
+  expect(over[2]).toMatchObject({ where: 'shop on PC' });
 });
