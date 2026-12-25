@@ -36,7 +36,7 @@ live('with every computer off, a cloud machine is started, does the work and ans
     await new Promise((wait) => setTimeout(wait, 200));
   }
   expect([...said]).toContain('Starting a machine in the cloud');
-  expect(done()).toMatchObject({ failed: false, text: expect.stringMatching(/./) });
+  expect(done()).toMatchObject({ failed: false, text: expect.stringMatching(/hello/i) });
   await call('POST', '/v1/cloud/sleep').catch(() => {});
   await computers.forgetPhone(me.id);
 }, 90_000);
