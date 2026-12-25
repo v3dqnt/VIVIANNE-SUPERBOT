@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { BRAIN, type Brain } from '../core/sarvam';
-import { type Choice, type Rail, railOf } from '../logic/jobs';
+import { type Choice, pickerRails, type Rail, SARVAM } from '../logic/jobs';
 import { feel } from '../ui/feel';
 import { Icon } from '../ui/Icon';
 import { Back, Button, Problem, Screen, T, TYPE, usePalette } from '../ui/kit';
@@ -14,13 +14,7 @@ import { useApp } from '../ui/state';
 
 type Row = Rail['models'][number] & { rail: Rail; label: string; twin: boolean };
 
-const SARVAM = 'sarvam';
 const DEFAULT: Brain[] = [{ id: BRAIN, name: 'Sarvam 105B', note: '' }];
-/** Sarvam's own model and those of its Token Factory: what the bot itself can think with. */
-const sarvamRail = (brains: Brain[]): Rail => ({
-  key: SARVAM, seat: SARVAM, name: 'Sarvam', mark: SARVAM, agent: false,
-  models: brains.map((b) => ({ id: b.id, choice: { seat: SARVAM, model: b.id, name: b.name }, place: { at: 'cloud', name: 'Sarvam' } })),
-});
 
 const same = (a: Choice | null, b: Choice) => a?.seat === b.seat && a.model === b.model && a.sub === b.sub;
 
@@ -101,7 +95,7 @@ export default function ModelPicker() {
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
-  const rails = useMemo(() => [sarvamRail(brains), ...railOf(machines.data ?? [])], [brains, machines.data]);
+  const rails = useMemo(() => pickerRails(brains, machines.data ?? []), [brains, machines.data]);
   const mine = rails.find((r) => r.models.some((m) => same(choice, m.choice)));
   const rail = rails.find((r) => r.key === picked) ?? mine ?? rails[0];
   const looking = query.trim().toLowerCase();

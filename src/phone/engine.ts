@@ -5,7 +5,7 @@ import { type Bot as Computers, botClient } from '../client/bot';
 import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
 import { entered, type KeyNote, NO_NOTE, readNote, syncKey } from '../core/accountKey';
 import { type Assistant, assistant } from '../core/assistant';
-import { composio, type Composio, throughAccount } from '../core/composio';
+import { composio, type Composio } from '../core/composio';
 import type { Deps, Note } from '../core/desk';
 import { memoryClient, type MemoryClient } from '../core/memory';
 import { BRAIN, type Brain, type Sarvam, sarvam } from '../core/sarvam';
@@ -21,7 +21,7 @@ import { signer } from './device';
 import { disk, forgetFiles } from './disk';
 import { askToNotify, type Carried, forgetNotes, notify, plan } from './notes';
 import { hush, recorded } from './sound';
-import { store } from './storage';
+import { forgetOldKeys, store } from './storage';
 
 /** Test builds may talk to a stand-in on the developer's machine. */
 const SARVAM = __DEV__ ? process.env.EXPO_PUBLIC_SARVAM_URL : undefined;
@@ -29,8 +29,6 @@ const SARVAM = __DEV__ ? process.env.EXPO_PUBLIC_SARVAM_URL : undefined;
 /** Model requests a day it may spend with nobody asking. */
 export const STEPS = 150;
 const TICK_MS = 60_000;
-/** In the person's own Composio account, so the same apps are connected on every device. */
-const COMPOSIO_USER = 'vivianne-superbot';
 /** How long signing out waits for what was not sent. */
 const LAST_SYNC_MS = 8000;
 
@@ -43,9 +41,8 @@ export type Now = {
   sarvam: Sarvam | null;
   /** Their account has the key too, for their other devices. */
   shared: boolean;
-  /** With the person's own Composio key when they gave one, or else through their account. */
+  /** Through their account. */
   apps: Composio | null;
-  ownApps: boolean;
   person: { user: string; name: string | null } | null;
   /** The service wants them to sign in again. What is on the phone stays theirs. */
   stale: boolean;
@@ -54,17 +51,18 @@ export type Now = {
   ringing: Carried | null;
 };
 
-export const base = hubAddress(process.env.EXPO_PUBLIC_HUB_URL, __DEV__);
+/** The Vivianne service. A build may name another one. */
+export const base = hubAddress(process.env.EXPO_PUBLIC_HUB_URL || 'https://www.ninesi.xyz/vivianne', __DEV__);
 
 async function start() {
-  const [settings, models, person, sarvamKey, note, composioKey] = await Promise.all([
+  const [settings, models, person, sarvamKey, note] = await Promise.all([
     store.settings.load().then(readSettings, () => readSettings(null)),
     store.models.load().then(readModels, () => readModels(null)),
     store.person.load().then(readPerson, () => null),
     store.sarvam.load().catch(() => null),
     store.sarvamNote.load().catch(() => null),
-    store.composio.load().catch(() => null),
   ]);
+  void forgetOldKeys().catch(() => {});
   const listeners = new Set<() => void>();
   let looking = false;
   let who: Person | null = null;
@@ -72,14 +70,7 @@ async function start() {
   let keyNote = readNote(note, !!sarvamKey);
 
   const minds = (key: string | null) => (key ? sarvam({ key, base: SARVAM }) : null);
-  let appsKey = composioKey;
-  const hands = (service: Service | null): Pick<Now, 'apps' | 'ownApps'> => ({
-    apps:
-      appsKey ? composio({ key: appsKey, user: COMPOSIO_USER, zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
-      : service ? throughAccount(service.hub.call)
-      : null,
-    ownApps: !!appsKey,
-  });
+  const hands = (service: Service | null) => (service ? composio(service.hub.call) : null);
 
   async function serve(of: Person): Promise<Service | null> {
     if (!base) return null;
@@ -152,7 +143,7 @@ async function start() {
     models,
     sarvam: minds(sarvamKey),
     shared: !!who && keyNote.rev > 0 && !keyNote.todo,
-    ...hands(first),
+    apps: hands(first),
     person: who && { user: who.user, name: who.name },
     stale: false,
     service: first,
@@ -201,14 +192,11 @@ async function start() {
     if (who && who.user !== user) {
       await now.service?.memory.close();
       await store.device.forget();
-      // Another person's apps are not theirs.
-      appsKey = null;
-      await store.composio.forget();
     }
     who = next;
     await keep(entered(keyNote, mindKey, user));
     const service = await serve(next);
-    set({ service, person: { user, name }, stale: false, ...hands(service) });
+    set({ service, person: { user, name }, stale: false, apps: hands(service) });
     if (!(await now.bot.adopt(user))) {
       // Another person had this phone: nothing of theirs is shown, or goes along.
       await now.bot.close();
@@ -227,12 +215,11 @@ async function start() {
     await Promise.race([Promise.all([bot.sync(), shareKey(), service?.computers.quit()].map((p) => Promise.resolve(p).catch(() => {}))), new Promise((done) => setTimeout(done, LAST_SYNC_MS))]);
     who = null;
     mindKey = null;
-    appsKey = null;
     keyNote = NO_NOTE;
     await bot.close();
     await service?.memory.close();
     await Promise.all(Object.values(store).filter((s) => s !== store.settings).map((s) => s.forget().catch(() => {})));
-    set({ service: null, person: null, stale: false, sarvam: null, shared: false, ...hands(null), models: readModels(null), ringing: null });
+    set({ service: null, person: null, stale: false, sarvam: null, shared: false, apps: null, models: readModels(null), ringing: null });
     set({ bot: await assistant(deps, true) });
     await now.bot.save();
     forgetFiles();
@@ -281,22 +268,6 @@ async function start() {
       await keep({ key: null, note: { ...keyNote, todo: who ? 'remove' : '' } });
       void shareKey().catch(() => {});
     },
-    async useComposio(key: string) {
-      const had = appsKey;
-      appsKey = key;
-      const mine = hands(null);
-      appsKey = had;
-      await mine.apps!.apps('');
-      await store.composio.save(key);
-      appsKey = key;
-      set(mine);
-    },
-    async forgetComposio() {
-      await store.composio.forget();
-      appsKey = null;
-      set(hands(now.service));
-    },
-
     setSetting(key: keyof Settings, on: boolean) {
       set({ settings: { ...now.settings, [key]: on } });
       void store.settings.save(JSON.stringify(now.settings)).catch(() => {});

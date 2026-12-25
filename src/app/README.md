@@ -6,7 +6,7 @@
 - `call.tsx`: talking, turn by turn. It stops when the app leaves the front.
 - `model.tsx`: what the assistant thinks with, or a model on a computer to talk to directly.
 - `computer.tsx`: devices of the account, and connecting a computer.
-- `apps.tsx`: other apps, through Composio.
+- `apps.tsx`: other apps, through the account: connected, common, and a search over all.
 - `memory.tsx`: what is known, and taking it back.
 - `conversations.tsx`: every conversation of the account. One opens in the chat.
 - `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.

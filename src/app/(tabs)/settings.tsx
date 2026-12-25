@@ -46,7 +46,7 @@ function Leave() {
 }
 
 export default function SettingsScreen() {
-  const { engine, sarvam, shared, apps, ownApps, settings, person, stale, service, models, machines } = useApp();
+  const { engine, sarvam, shared, apps, settings, person, stale, service, models, machines } = useApp();
   const [loaded, setLoaded] = useState<{ of: Service; account: Account | null } | null>(null);
   const [answered, setAnswered] = useState('');
   useEffect(() => {
@@ -66,15 +66,7 @@ export default function SettingsScreen() {
           </Section>
 
           <Section title="Your apps">
-            {apps && <Row title="Connected apps" detail="Mail, calendar, Slack and thousands more" onPress={() => router.push('/apps')} />}
-            <KeyBox
-              name="Composio"
-              why={person ? 'Your apps work through your account. You can use a Composio key of your own instead.' : 'Lets me use your mail, calendar, Slack and thousands of other apps. Signed in, you need no key.'}
-              where="From platform.composio.dev. It goes only to Composio."
-              has={ownApps}
-              save={engine.useComposio}
-              forget={engine.forgetComposio}
-            />
+            <Row title="Connected apps" detail="Mail, calendar, Slack and more" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
           </Section>
 
           <Section title="What I may do">

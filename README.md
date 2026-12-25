@@ -45,8 +45,9 @@ npm run typecheck && npm run lint
 npx expo run:android     # needs the Android SDK and a JDK
 ```
 
-`.env.example` lists the two settings, and the app runs without either. The Sarvam and Composio keys are typed into the
-app, under Settings. They stay in the phone's secure store and go only to Sarvam and Composio.
+`.env.example` lists the two settings, and the app runs without either. The Sarvam key is typed into the app, under
+Settings. Signed in, it is also kept, encrypted, in your account for your other devices. Other apps go through your
+account, so there is no key to type for them.
 
 ## How it fits together
 

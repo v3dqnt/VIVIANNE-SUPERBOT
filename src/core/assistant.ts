@@ -187,7 +187,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         return;
       }
       const apps = deps.apps();
-      if (!apps) throw new Error('Your Composio key is not there any more. Add it in Settings.');
+      if (!apps) throw new Error('Sign in again to use your apps.');
       const slug = slugOf(item.tool);
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
