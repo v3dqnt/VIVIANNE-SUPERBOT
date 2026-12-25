@@ -1,12 +1,13 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { memo, useCallback, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import type { ChatFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
 import { sizeOf } from '../logic/jobs';
 import { languageOf } from '../logic/language';
+import { parts } from '../logic/parts';
 import { clock, day, length } from '../logic/when';
 import { hush, say } from '../phone/sound';
 import { openFile, saveFile } from './files';
@@ -185,6 +186,28 @@ function Listen({ message }: { message: Message }) {
   );
 }
 
+/** What the bot says, with its code set apart. Never a link, never a button. */
+function Words({ text }: { text: string }) {
+  const palette = usePalette();
+  return (
+    <View accessible accessibilityLabel={`Bot: ${text}`} style={{ gap: 10 }}>
+      {parts(text).map((p, i) =>
+        'code' in p ? (
+          <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false} style={{ borderRadius: 14, backgroundColor: palette.surface1 }} contentContainerStyle={{ padding: 12 }}>
+            <T type="code" selectable>
+              {p.code}
+            </T>
+          </ScrollView>
+        ) : (
+          <T key={i} selectable>
+            {p.spans.map((s, n) => (s.as ? <T key={n} type={s.as}>{s.text}</T> : s.text))}
+          </T>
+        ),
+      )}
+    </View>
+  );
+}
+
 /** One message. It redraws only when its own message changes. */
 export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatStore; id: string }) {
   const palette = usePalette();
@@ -227,8 +250,9 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
           </T>
         )}
         {message.voice && <Voice note={message.voice} />}
-        {message.voice && !message.text ? null : message.doing && !message.text ? null : (
-          // What a bot says is shown as plain text: never a link, never a button.
+        {message.voice && !message.text ? null : message.doing && !message.text ? null : !mine && !message.failed && message.text ? (
+          <Words text={message.text} />
+        ) : (
           <T
             selectable
             tone={message.failed ? 'warning' : message.text ? 'ink' : 'subtle'}

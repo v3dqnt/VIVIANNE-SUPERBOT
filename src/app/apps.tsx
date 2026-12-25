@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
 import type { App } from '../core/composio';
 import { Back, Button, Field, Problem, Row, Screen, T } from '../ui/kit';
@@ -46,6 +46,24 @@ export default function Apps() {
     }
   }
 
+  function letGo(app: App) {
+    Alert.alert(`Disconnect ${app.name}?`, 'I can no longer use it. You can connect it again whenever you like.', [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Disconnect',
+        style: 'destructive',
+        onPress: () => {
+          setBusy(app.slug);
+          void apps!
+            .disconnect(app.slug)
+            .then(load)
+            .catch((error: unknown) => setProblem(error instanceof Error ? error.message : `${app.name} could not be disconnected.`))
+            .finally(() => setBusy(''));
+        },
+      },
+    ]);
+  }
+
   if (!apps) return <Redirect href="/settings" />;
   return (
     <Screen>
@@ -79,7 +97,11 @@ export default function Apps() {
               title={item.name}
               detail={item.connected ? 'Connected' : undefined}
               tone="success"
-              action={item.connected ? <View /> : <Button label={busy === item.slug ? 'Opening…' : 'Connect'} disabled={!!busy} onPress={() => void connect(item)} />}
+              action={
+                item.own ? <Button label="Disconnect" disabled={!!busy} onPress={() => letGo(item)} />
+                : item.connected ? <View />
+                : <Button label={busy === item.slug ? 'Opening…' : 'Connect'} disabled={!!busy} onPress={() => void connect(item)} />
+              }
             />
           )}
         />

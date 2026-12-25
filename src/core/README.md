@@ -9,7 +9,7 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
 - `memory.ts`: the memory in the person's account, with a queue for when there is no connection.
 - `threads.ts`: conversations, in the desktop's own format, merged when two devices wrote.
 - `waiting.ts`: which conversations finished their turn and wait for the person.
-- `works.ts`: work handed to a computer. `files.ts`: what is attached. `words.ts`: what it is told about itself.
+- `works.ts`: work handed to a computer. `finds.ts`: looking through the conversations there. `files.ts`: what is attached. `words.ts`: what it is told about itself.
 - `sarvam.ts`: Sarvam's chat, Token Factory models, Saaras (hearing), Bulbul (speaking) and Document AI (reading).
   `adts.ts` cuts long recordings into pieces Saaras takes.
 - `accountKey.ts`: the Sarvam key, the same on every device of one person.

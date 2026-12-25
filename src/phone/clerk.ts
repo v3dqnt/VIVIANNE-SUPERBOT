@@ -33,7 +33,8 @@ export async function clerkDevices(): Promise<Device[]> {
     .map(({ id, latestActivity: a, lastActiveAt }) => ({
       id,
       here: id === instance?.session?.id,
-      name: [a.browserName, a.deviceType].filter(Boolean).join(' on ') || (a.isMobile ? 'A phone' : 'A computer'),
+      // An app has no browser: what is told of it is the name of the library that called.
+      name: (!/okhttp|cfnetwork/i.test(a.browserName ?? '') && [a.browserName, a.deviceType].filter(Boolean).join(' on ')) || (a.isMobile || a.browserName ? 'The app on a phone' : 'A computer'),
       where: [a.city, a.country].filter(Boolean).join(', '),
       at: lastActiveAt.getTime(),
     }))

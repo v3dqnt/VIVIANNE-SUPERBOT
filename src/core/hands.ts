@@ -4,6 +4,7 @@ import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
+import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { Works } from './works';
 
@@ -24,7 +25,7 @@ export type Done = { text: string; /** What the person sees it did. */ step: str
 /** The step of a turn in which something was forgotten. */
 export const FORGOT = 'Forgot something';
 const MOST_WATCHES = 20;
-const NO_APPS = 'No apps are connected: the person has to add their Composio key in Settings first.';
+const NO_APPS = 'No apps are connected: the person has to sign in, or add a Composio key of their own, under Settings first.';
 const NO_MEMORY = 'Memory is in the account, and nobody is signed in. They can sign in under Settings.';
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const fields = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
@@ -85,9 +86,10 @@ export function hands(desk: Desk, works: Works) {
   }
 
   function remind(turn: Turn, args: Record<string, unknown>): Done {
-    const at = Date.parse(text(args.at));
+    const after = Number(args.in_minutes);
+    const at = after > 0 ? deps.now() + Math.round(after * 60_000) : Date.parse(text(args.at));
     const what = text(args.text);
-    if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
+    if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and in_minutes or at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
     if (at <= deps.now()) return { text: 'Error: that time is over.', step: 'A reminder', failed: true };
     const id = deps.uuid().slice(0, 8);
     desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}) }].sort((a, b) => a.at - b.at) });
@@ -148,12 +150,21 @@ export function hands(desk: Desk, works: Works) {
         case 'start_work': {
           const [title, task] = [text(args.title) || 'Work', text(args.task)];
           if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
+          const id = text(args.thread);
+          const into = id ? await workThread(desk, id) : undefined;
+          if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
+          const where = into ? `your computer, in ${into.title || 'an earlier conversation'}` : 'your computer';
           if (!deps.auto() || turn.outside === 2) {
-            desk.needs(WORK, { title, task }, turn.thread, `Give this to your computer: ${title}`, turn.files);
+            desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
             return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
           }
-          await works.start(turn.thread, title, task, turn.files);
-          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to the computer: ${title}` };
+          await works.start(turn.thread, title, task, turn.files, undefined, into);
+          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to ${where}: ${title}` };
+        }
+        case 'find_work': {
+          const found = await findWork(desk, text(args.words));
+          if (turn.outside === 0) turn.outside = 1;
+          return { text: found ? outside('their computers', found) : 'None. Only conversations a computer has sent to the account are found.', step: 'Looked through your projects' };
         }
         case 'work_status':
           return { text: await works.status(), step: 'Looked at the work' };

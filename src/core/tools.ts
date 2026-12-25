@@ -7,7 +7,7 @@ const text = (description: string) => ({ type: 'string', description });
 
 /** Vivianne's own words for these (`crates/memory/src/agent.rs`), without what is about a repository. */
 export const MEMORY: Tool[] = [
-  tool('remember', 'Save one lasting fact, so it is known in later conversations: about the user, or someone or something in their life. One fact per call: a sentence about two people is two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.', {
+  tool('remember', 'Save one lasting fact, so it is known in later conversations: about the user, or someone or something in their life. One fact per call: two people, or two things about one, are two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.', {
     text: text('The fact as one sentence, with names and not she or it.'),
     about: text('me (the user), or the name of who or what it is about.'),
     slot: text('What it tells: relationship, works_at, job_title, lives_in, birthday, phone, email, diet, likes, dislikes, interested_in, prefers, plays, food, visited, studied_at, located_in, speaks, has, goal, routine, event, deadline, decided, health. Leave out if none fits.'),
@@ -32,9 +32,13 @@ export const MEMORY: Tool[] = [
 export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer or cloud machine: writing code, working in their projects, making or changing files, anything long. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
   title: text('What it is, in a few words.'),
   task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
+  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. It keeps its project, its model and what was said in it. Leave it out for something new.'),
+}, ['title', 'task']);
+export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
+  words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
 });
 
-export const WORK: Tool[] = [START_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
+export const WORK: Tool[] = [START_WORK, FIND_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
 
 export const FIND_APPS = tool('find_app_tools', "Find tools in the user's apps (mail, calendar, chat, documents, code hosting and many more) for one need. Gives each tool's name and inputs, and whether its app is connected.", {
   need: text('What must be done, in a few words: read unread mail.'),
@@ -58,9 +62,10 @@ export const APPS: Tool[] = [
 export const PLANS: Tool[] = [
   tool('remind', 'Remind the user of something at a time.', {
     text: text('What to say then.'),
-    at: text('When, on their clock: YYYY-MM-DDTHH:MM.'),
+    in_minutes: { type: 'number', description: 'How long from now, when they said it that way: 0.5 is thirty seconds.' },
+    at: text('Or when, on their clock: YYYY-MM-DDTHH:MM.'),
     call: { type: 'boolean', description: 'true to ring them instead of a quiet notification.' },
-  }, ['text', 'at']),
+  }, ['text']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];

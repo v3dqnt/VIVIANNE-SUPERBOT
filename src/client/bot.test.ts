@@ -132,6 +132,26 @@ test('a connection lost while a file goes is tried again, and one that stays los
   expect(long.at.status).toBe('uploading');
 });
 
+test('work that nothing that is on can do has a cloud machine started for it, step by step', async () => {
+  const states = [{ state: 'starting', why: '' }, { state: 'starting', why: '' }, { state: 'on', why: '' }];
+  let live = false;
+  let woken = 0;
+  const call = async (method: string, path: string): Promise<unknown> => {
+    if (path === '/v1/workers') return { workers: live ? [{ id: 'c', name: 'Cloud', cloud: true, live, seen_at: 0, seats: [{ id: 'sarvam', name: 'Sarvam', kind: 'api', models: [{ id: 'm', name: 'M' }] }] }] : [] };
+    if (path === '/v1/cloud/wake') {
+      woken += 1;
+      live = states.length === 1;
+      return states.shift();
+    }
+    if (method === 'GET') return { id: 'j', chat: 'c', status: live ? 'done' : 'queued', error: '', worker: live ? 'c' : '', created_at: 1, updated_at: 1, order: JSON.stringify({ id: 'j', seat: 'sarvam', model: 'm', files: [] }), events: [] };
+    return {};
+  };
+  const said = new Set<string | undefined>();
+  await botClient(call as never, {} as never, 1).follow('j', (now) => said.add(now.doing));
+  expect(woken).toBe(3);
+  expect([...said]).toContain('Starting a machine in the cloud');
+});
+
 test('a signature is the one the computer checks', () => {
   // `work/secrets.rs` in the desktop's repository holds itself to the same one.
   expect(mac('viv-job\n{"id":"a"}')).toBe('p.d02124ae3e2ed7770610bff63d3d37a6a0c60f88c5cda8c6b33e4a41ae23a084e537f1533c67ff7d8a3b4886f71b783503bb50bb3dcee2e7f2c26cc3bf8f2a0b');

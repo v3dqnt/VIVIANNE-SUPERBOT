@@ -70,6 +70,8 @@ live('a phone nobody paired gives work, and goes on with a conversation of the c
 
 live('a key typed on one phone is there for the next', async () => {
   const { call } = phone().hub;
+  // It ends by removing the key, which would reach every device of a real account.
+  if ((await syncKey(call, { owner: 'u', rev: 0, todo: '' }, null))?.key) throw new Error('This account has a key of its own. Use one made for tests.');
   const key = `test-${uuid()}`;
   const sent = (await syncKey(call, { owner: 'u', rev: 0, todo: 'send' }, key))!;
   expect((await syncKey(call, { owner: 'u', rev: 0, todo: '' }, null))!.key).toBe(key);

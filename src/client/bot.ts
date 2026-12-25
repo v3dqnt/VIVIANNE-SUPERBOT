@@ -18,6 +18,7 @@ import {
   type Sha256,
   toBase64,
   tooMuch,
+  whoRuns,
 } from '../logic/jobs';
 import type { FileToSend, JobApproval, Message, Tell } from './types';
 
@@ -39,6 +40,10 @@ type Known = { job: Job; order: Order; events: JobEvent[] };
 const EVERY_MS = 2000;
 /** A part is up to 1.4 MB as text, over a phone's connection. */
 const PART_TIMEOUT_MS = 90_000;
+/** The service waits for whoever it rents the machine from. */
+const WAKE_TIMEOUT_MS = 60_000;
+/** What a cloud machine works with: the account keeps that key. */
+const CLOUD_SEAT = 'sarvam';
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const status = (error: unknown) => (error as { status?: number })?.status;
@@ -102,10 +107,11 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   const nameOf = (id: string) => machines.find((m) => m.id === id);
 
   /** Where a job is, in a few words. */
-  function doing({ job, events }: Known): string {
+  function doing({ job, events }: Known, cloud = ''): string {
     const on = nameOf(job.worker);
     const where = on ? (on.cloud ? 'the cloud' : on.name) : 'your computer';
     if (job.status === 'queued') {
+      if (cloud) return cloud;
       return machines.some((m) => m.live) ? 'Waiting for its turn' : 'Waiting for your computer or cloud machine to come on';
     }
     const heard = hear(events, isOver(job.status));
@@ -113,7 +119,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     return `Working on ${where}`;
   }
 
-  function reply(it: Known): Partial<Message> {
+  function reply(it: Known, cloud?: string): Partial<Message> {
     const { job, events } = it;
     const over = isOver(job.status);
     const { text, steps, notes, files } = hear(events, over);
@@ -127,21 +133,39 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
       steps,
       files: files.map((f) => ({ ...f, job: job.id })),
       ...(on ? { on: on.cloud ? 'the cloud' : on.name } : {}),
-      doing: over ? undefined : doing(it),
+      doing: over ? undefined : doing(it, cloud),
       failed: job.status === 'failed',
       streaming: !over,
     };
   }
 
+  /** Asks for a cloud machine for a job that nothing that is on can do. Each call takes one step; `next` is when to ask again. */
+  async function wake(): Promise<{ says: string; next: number }> {
+    const soon = (ms: number) => Date.now() + ms;
+    try {
+      const { state, why } = await call<{ state: 'starting' | 'on' | 'off'; why: string }>('POST', '/v1/cloud/wake', undefined, WAKE_TIMEOUT_MS);
+      if (state !== 'off') return { says: 'Starting a machine in the cloud', next: soon(everyMs) };
+      return { says: why ? `Waiting for your computer. ${why}` : '', next: soon(30 * everyMs) };
+    } catch (error) {
+      if (status(error) === 429) return { says: `Waiting for your computer: in the cloud ${(error as Error).message}`, next: soon(100 * everyMs) };
+      // No cloud there at all, or it could not be asked now.
+      return { says: '', next: passing(error) && status(error) !== 503 ? soon(5 * everyMs) : Infinity };
+    }
+  }
+
   /** Tells what a job says until it is over. */
   async function follow(id: string, tell: Tell): Promise<void> {
+    let cloud = { says: '', next: 0 };
     for (let missed = 0; ; ) {
       try {
         const it = await read(id);
         missed = 0;
-        tell(reply(it));
+        tell(reply(it, cloud.says));
         if (isOver(it.job.status)) return;
         if (!machines.some((m) => m.id === it.job.worker)) await look().catch(() => {});
+        if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && Date.now() >= cloud.next) {
+          cloud = whoRuns(machines, it.order).at === 'nobody' ? await wake() : { says: '', next: 0 };
+        }
       } catch (error) {
         if (status(error) === 404) throw new Error('This job is not kept any more.');
         if (!passing(error)) throw error;
@@ -159,6 +183,8 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
 
   return {
     machines: look,
+    /** Whether the account can have a cloud machine work. */
+    cloud: () => call<{ ready: boolean }>('GET', '/v1/cloud').then((c) => c.ready, () => false),
     async forgetMachine(id: string) {
       await call('DELETE', `/v1/workers/${encodeURIComponent(id)}`);
     },

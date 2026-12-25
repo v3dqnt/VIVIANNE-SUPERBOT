@@ -11,7 +11,11 @@ export type Deed =
   | { do: 'note'; thread: string; asked: string; result: string }
   | { do: 'learn'; facts: unknown[]; lines: string[] };
 export type Reply = { text?: string; failed?: boolean; asks?: string; standing?: string; recalled?: string };
-export type Fact = { id: string; about: string; text: string; source: string; private: boolean; began: number | null; ended: number | null };
+/** The service keeps what the clock on the wall showed, so that a day is the person's day. */
+const utc = (wall: number) => wall + new Date(wall).getTimezoneOffset() * 60_000;
+
+/** `same`: the other places the same words are kept, one for each person they are about. */
+export type Fact = { id: string; same?: string[]; about: string; text: string; source: string; private: boolean; began: number | null; ended: number | null };
 export type Known = { facts: Fact[]; count: number };
 
 /** A list of things to do. It keeps its id and its words until the service has done it, so it is done once. */
@@ -109,7 +113,14 @@ export async function memoryClient({ owner, call, disk, uuid, now = Date.now }: 
 
     async known(part: Part): Promise<Known> {
       const { facts, fact_count: count } = await call<{ facts: Fact[]; fact_count: number }>('GET', `/v1/memory/${part}`);
-      return { facts, count };
+      const once = new Map<string, Fact>();
+      for (const f of facts) {
+        const key = `${f.text.trim().toLowerCase()} ${f.ended ?? ''}`;
+        const had = once.get(key);
+        if (had) (had.same ??= []).push(f.id);
+        else once.set(key, { ...f, began: f.began && utc(f.began) });
+      }
+      return { facts: [...once.values()], count: count - (facts.length - once.size) };
     },
     /** The person signed out: nothing is kept or sent any more. */
     async close() {

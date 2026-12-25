@@ -5,7 +5,7 @@ import { type Bot as Computers, botClient } from '../client/bot';
 import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
 import { entered, type KeyNote, NO_NOTE, readNote, syncKey } from '../core/accountKey';
 import { type Assistant, assistant } from '../core/assistant';
-import { composio, type Composio } from '../core/composio';
+import { composio, type Composio, throughAccount } from '../core/composio';
 import type { Deps, Note } from '../core/desk';
 import { memoryClient, type MemoryClient } from '../core/memory';
 import { BRAIN, type Brain, type Sarvam, sarvam } from '../core/sarvam';
@@ -43,7 +43,9 @@ export type Now = {
   sarvam: Sarvam | null;
   /** Their account has the key too, for their other devices. */
   shared: boolean;
+  /** With the person's own Composio key when they gave one, or else through their account. */
   apps: Composio | null;
+  ownApps: boolean;
   person: { user: string; name: string | null } | null;
   /** The service wants them to sign in again. What is on the phone stays theirs. */
   stale: boolean;
@@ -70,8 +72,14 @@ async function start() {
   let keyNote = readNote(note, !!sarvamKey);
 
   const minds = (key: string | null) => (key ? sarvam({ key, base: SARVAM }) : null);
-  const hands = (key: string | null) =>
-    key ? composio({ key, user: COMPOSIO_USER, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : null;
+  let appsKey = composioKey;
+  const hands = (service: Service | null): Pick<Now, 'apps' | 'ownApps'> => ({
+    apps:
+      appsKey ? composio({ key: appsKey, user: COMPOSIO_USER, zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      : service ? throughAccount(service.hub.call)
+      : null,
+    ownApps: !!appsKey,
+  });
 
   async function serve(of: Person): Promise<Service | null> {
     if (!base) return null;
@@ -110,6 +118,7 @@ async function start() {
   // Signed in, and with a key, from before keys went to the account.
   if (who && !keyNote.owner) keyNote = entered(keyNote, mindKey, who.user).note;
   const chat = chatStore([]);
+  const first = who && (await serve(who));
   const deps: Deps = {
     user: () => who?.user ?? null,
     disk,
@@ -143,10 +152,10 @@ async function start() {
     models,
     sarvam: minds(sarvamKey),
     shared: !!who && keyNote.rev > 0 && !keyNote.todo,
-    apps: hands(composioKey),
+    ...hands(first),
     person: who && { user: who.user, name: who.name },
     stale: false,
-    service: who && (await serve(who)),
+    service: first,
     ringing: null,
   };
   now.bot = await assistant(deps);
@@ -192,11 +201,14 @@ async function start() {
     if (who && who.user !== user) {
       await now.service?.memory.close();
       await store.device.forget();
+      // Another person's apps are not theirs.
+      appsKey = null;
+      await store.composio.forget();
     }
     who = next;
     await keep(entered(keyNote, mindKey, user));
     const service = await serve(next);
-    set({ service, person: { user, name }, stale: false });
+    set({ service, person: { user, name }, stale: false, ...hands(service) });
     if (!(await now.bot.adopt(user))) {
       // Another person had this phone: nothing of theirs is shown, or goes along.
       await now.bot.close();
@@ -215,11 +227,12 @@ async function start() {
     await Promise.race([Promise.all([bot.sync(), shareKey(), service?.computers.quit()].map((p) => Promise.resolve(p).catch(() => {}))), new Promise((done) => setTimeout(done, LAST_SYNC_MS))]);
     who = null;
     mindKey = null;
+    appsKey = null;
     keyNote = NO_NOTE;
     await bot.close();
     await service?.memory.close();
     await Promise.all(Object.values(store).filter((s) => s !== store.settings).map((s) => s.forget().catch(() => {})));
-    set({ service: null, person: null, stale: false, sarvam: null, shared: false, apps: null, models: readModels(null), ringing: null });
+    set({ service: null, person: null, stale: false, sarvam: null, shared: false, ...hands(null), models: readModels(null), ringing: null });
     set({ bot: await assistant(deps, true) });
     await now.bot.save();
     forgetFiles();
@@ -269,14 +282,19 @@ async function start() {
       void shareKey().catch(() => {});
     },
     async useComposio(key: string) {
-      const apps = hands(key)!;
-      await apps.apps('');
+      const had = appsKey;
+      appsKey = key;
+      const mine = hands(null);
+      appsKey = had;
+      await mine.apps!.apps('');
       await store.composio.save(key);
-      set({ apps });
+      appsKey = key;
+      set(mine);
     },
     async forgetComposio() {
       await store.composio.forget();
-      set({ apps: null });
+      appsKey = null;
+      set(hands(now.service));
     },
 
     setSetting(key: keyof Settings, on: boolean) {
