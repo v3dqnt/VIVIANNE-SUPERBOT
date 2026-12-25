@@ -1,7 +1,6 @@
 import {
   type Ask,
   answerWords,
-  earlierOf,
   fromBase64,
   hear,
   hex,
@@ -10,6 +9,7 @@ import {
   type Job,
   type JobEvent,
   type Machine,
+  type Choice,
   type Order,
   orderWords,
   partsOf,
@@ -20,7 +20,7 @@ import {
   toBase64,
   tooMuch,
 } from '../logic/jobs';
-import type { ActivityItem, Approval, BotStatus, Message, Tell, ToSend } from './types';
+import type { FileToSend, JobApproval, Message, Tell } from './types';
 
 /** Set by the app: what the phone itself has. */
 export type Phone = {
@@ -31,13 +31,13 @@ export type Phone = {
 };
 
 type Call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeout?: number) => Promise<T>;
+/** `chat` is the folder on the computer it works in, and `after` the job before it there. */
+export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string };
 type Known = { job: Job; order: Order; events: JobEvent[] };
 
 const EVERY_MS = 2000;
 /** A part is up to 1.4 MB as text, over a phone's connection. */
 const PART_TIMEOUT_MS = 90_000;
-/** This many of the newest are read for the chat and the activity list. */
-const RECENT = 20;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const status = (error: unknown) => (error as { status?: number })?.status;
@@ -50,8 +50,6 @@ const passing = (error: unknown) => {
 /** The superbot: jobs for the person's own computer, or their cloud machine when that is off. */
 export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   const known = new Map<string, Known>();
-  let chat = phone.uuid();
-  let chosen = false;
   let machines: Machine[] = [];
 
   const sign = async (words: string) => {
@@ -146,12 +144,6 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     return machines;
   }
 
-  async function newest(): Promise<Known[]> {
-    const all = (await list()).slice(-RECENT);
-    const read_ = await Promise.all(all.map((j) => read(j.id).catch(() => null)));
-    return read_.filter((k) => k !== null);
-  }
-
   return {
     machines: look,
     async forgetMachine(id: string) {
@@ -161,56 +153,24 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     pair: (code: string) => phone.code.save(code),
     unpair: () => phone.code.forget(),
 
-    /** The newest conversation with the bot, as far as the service still keeps it. */
-    async history(): Promise<Message[]> {
-      const [all] = await Promise.all([newest(), look().catch(() => [])]);
-      const last = all.at(-1);
-      if (last && !chosen) chat = last.order.chat;
-      return all
-        .filter((k) => k.order.chat === chat)
-        .flatMap((k): Message[] => {
-          const at = k.job.created_at;
-          const files = k.order.files.map((f, index) => ({ ...f, index }));
-          return [
-            { id: `${k.job.id}:you`, from: 'you', text: k.order.text, at, files },
-            { id: k.job.id, from: 'bot', text: '', at, job: k.job.id, ...reply(k) },
-          ];
-        });
-    },
-    /** The next message starts a new conversation, in a new folder. */
-    newChat() {
-      chat = phone.uuid();
-      chosen = true;
-    },
     follow,
 
-    async send(what: ToSend, tell: Tell): Promise<void> {
-      if ('voice' in what) throw new Error('Voice notes cannot go to your computer yet. Write it instead.');
-      const { text, files = [], choice } = what;
-      if (!choice) throw new Error('Choose a model first.');
+    /** Gives a computer something to do, and tells how it goes until it is over. */
+    async give({ id, chat, text, files, choice, after, earlier }: Give, tell: Tell): Promise<void> {
       const problem = tooMuch(files);
       if (problem) throw new Error(problem);
-      chosen = true;
-      const id = phone.uuid();
-      const into = chat;
-      const before = [...known.values()].filter((k) => k.order.chat === into).sort((a, b) => a.job.created_at - b.job.created_at);
       tell({ doing: files.length ? 'Reading your files' : 'Sending' });
       const bodies = [];
       for (const f of files) bodies.push({ name: f.name, bytes: await f.bytes() });
       const order: Order = {
         id,
-        chat: into,
+        chat,
         text,
         seat: choice.seat,
         model: choice.model,
         ...(choice.sub ? { sub: choice.sub } : {}),
-        ...(before.length ? { after: before.at(-1)!.job.id } : {}),
-        earlier: earlierOf(
-          before.flatMap((k) => [
-            { from: 'you' as const, text: k.order.text },
-            { from: 'bot' as const, text: hear(k.events, true).text },
-          ]),
-        ),
+        ...(after ? { after } : {}),
+        earlier,
         files: await Promise.all(
           bodies.map(async ({ name, bytes }) => ({ name, size: bytes.length, sha256: hex(await phone.sha256(bytes)) })),
         ),
@@ -255,29 +215,11 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
       return bytes;
     },
 
-    async activity(): Promise<{ status: BotStatus; items: ActivityItem[] }> {
-      const [all] = await Promise.all([newest(), look()]);
-      const items = all.reverse().map((k): ActivityItem => {
-        const { job, order } = k;
-        const { asks, files } = hear(k.events, isOver(job.status));
-        const where = nameOf(job.worker);
-        const state = asks.length ? 'waiting' : job.status === 'done' ? 'done' : isOver(job.status) ? 'failed' : 'running';
-        const detail =
-          state === 'waiting' ? asks[0]!.title
-          : job.status === 'failed' ? job.error
-          : job.status === 'cancelled' ? 'You stopped it.'
-          : state === 'running' ? doing(k)
-          : `${files.length ? `${files.length} file${files.length > 1 ? 's' : ''} back` : 'No files'}${where ? `, from ${where.cloud ? 'the cloud' : where.name}` : ''}`;
-        return { id: job.id, at: job.updated_at, title: order.text || 'Files', detail, state };
-      });
-      return { status: { name: 'Superbot', paused: false }, items };
-    },
-
-    async approvals(): Promise<Approval[]> {
+    async approvals(): Promise<JobApproval[]> {
       const open = (await list()).filter((j) => j.status === 'running');
       const all = await Promise.all(open.map((j) => read(j.id)));
       return all.flatMap((k) =>
-        hear(k.events, false).asks.map((ask): Approval => ({ kind: 'job', id: `${k.job.id}/${ask.ask}`, ask, for: k.order.text, where: nameOf(k.job.worker)?.name ?? 'your computer' })),
+        hear(k.events, false).asks.map((ask): JobApproval => ({ kind: 'job', id: `${k.job.id}/${ask.ask}`, ask, for: k.order.text, where: nameOf(k.job.worker)?.name ?? 'your computer' })),
       );
     },
     /** The answer covers the very words that were on the screen. */

@@ -47,7 +47,9 @@
           }
         }
       ],
-      "expo-web-browser"
+      "expo-web-browser",
+      "@clerk/expo",
+      "expo-background-task"
     ],
     "scheme": "vivianne",
     "experiments": {

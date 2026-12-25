@@ -1,8 +1,5 @@
-import { type Conversation, type Said, read } from '../logic/conversation';
 import type { Exchange, Provider } from '../logic/signIn';
-import { botClient, type Phone } from './bot';
-import { sampleClient } from './sample';
-import type { Client } from './types';
+import type { Account } from './types';
 
 const TIMEOUT_MS = 15_000;
 
@@ -67,59 +64,46 @@ export function hubSignIn(base: string, get: Fetch = fetch) {
 
 type Options = {
   base: string;
-  token: string | null;
-  /** The service said the token is no good, or the person signed out: forget it. */
-  onSignedOut: () => Promise<void>;
-  /** Without it the bot's parts stay sample data. */
-  phone?: Phone;
+  token: string;
+  /** Another token for the same person: one lasts an hour. `null` when only signing in again gives one. */
+  renew?: () => Promise<string | null>;
+  /** There is no good token any more. It is no sign-out: what is on the phone stays the person's. */
+  onRefused: () => void;
   fetch?: Fetch;
-  /** What stands in for the parts the service does not have. */
-  sample?: Client;
 };
 
-/** This many opened conversations stay in memory. None is written to the phone. */
-const KEPT = 12;
+/** The service for one sign-in. */
+export function hubClient({ base, token, renew, onRefused, fetch: get = fetch }: Options) {
+  let bearer: string | null = token;
+  let renewing: Promise<string | null> | null = null;
 
-/**
- * The hub for what it has: who is signed in, conversations synced from the computer, jobs for the superbot, usage,
- * sign-out, health. Calls stay sample data, and so does everything while nobody is signed in.
- */
-export function hubClient({ base, token, onSignedOut, phone, fetch: get = fetch, sample = sampleClient() }: Options): Client {
-  let bearer = token;
-  const opened = new Map<string, { rev: number; said: Said[] }>();
+  /** One new token for all the calls that were refused together. */
+  function another(refused: string): Promise<string | null> {
+    if (bearer !== refused) return Promise.resolve(bearer);
+    renewing ??= Promise.resolve(renew?.() ?? null).then((next) => {
+      if (bearer === refused) bearer = next;
+      if (!next) onRefused();
+      return bearer;
+    }).finally(() => (renewing = null));
+    return renewing;
+  }
 
   async function call<T>(method: Method, path: string, body?: unknown, timeout?: number): Promise<T> {
     const used = bearer;
-    if (!used) throw new HubError('Sign in first.', 401);
+    if (!used) throw new HubError('Sign in again.', 401);
     try {
       return await ask<T>(get, base + path, { method, token: used, body, timeout });
     } catch (error) {
-      if (error instanceof HubError && error.status === 401) await forget();
-      throw error;
+      if (!(error instanceof HubError) || error.status !== 401) throw error;
+      const next = await another(used);
+      if (!next) throw error;
+      return ask<T>(get, base + path, { method, token: next, body, timeout });
     }
   }
 
-  async function forget() {
-    if (!bearer) return;
-    bearer = null;
-    opened.clear();
-    await onSignedOut();
-  }
-
-  async function conversations(): Promise<Conversation[]> {
-    type Listed = { id: string; rev: number; title: string; updated_at: number; deleted: boolean };
-    const { threads } = await call<{ threads: Listed[] }>('GET', '/v1/threads');
-    return threads.filter((t) => !t.deleted).map(({ id, rev, title, updated_at: at }) => ({ id, rev, title, at }));
-  }
-
-  const bot = token && phone ? botClient(call, phone) : null;
-
   return {
-    ...sample,
-    ...bot,
-    live: new Set(!token ? [] : bot ? ['account', 'chat', 'activity', 'approvals'] : ['account']),
-    async account() {
-      if (!bearer) return null;
+    call,
+    async account(): Promise<Account> {
       // Who it is matters; the rest may fail without making the person look signed out.
       const [me, usage] = await Promise.all([
         call<{ user: string; name: string | null }>('GET', '/v1/me'),
@@ -127,31 +111,14 @@ export function hubClient({ base, token, onSignedOut, phone, fetch: get = fetch,
       ]);
       return { user: me.user, name: me.name, requests: usage && usage.rows.reduce((sum, row) => sum + row.requests, 0) };
     },
-    conversations,
-    async conversation(id) {
-      const had = opened.get(id);
-      const now = (await conversations()).find((c) => c.id === id);
-      if (!now) throw new HubError('This conversation is no longer synced.', 404);
-      if (had && had.rev >= now.rev) return { ...now, said: had.said };
-      const { rev, body } = await call<{ rev: number; body: string }>('GET', `/v1/threads/${encodeURIComponent(id)}`);
-      const said = read(body);
-      // Signed out while it was on its way: it is not kept.
-      if (bearer) {
-        opened.delete(id);
-        opened.set(id, { rev, said });
-      }
-      if (opened.size > KEPT) opened.delete(opened.keys().next().value!);
-      return { ...now, rev, said };
+    /** The token is forgotten here even when the service cannot be told. */
+    async signOut(): Promise<void> {
+      const used = bearer;
+      bearer = null;
+      if (used) await ask(get, `${base}/v1/sign-out`, { method: 'POST', token: used });
     },
-    async signOut() {
-      // Forget the token and the pairing even when the service cannot be told. Another account has other computers.
-      await bot?.unpair().catch(() => {});
-      try {
-        if (bearer) await ask(get, `${base}/v1/sign-out`, { method: 'POST', token: bearer });
-      } finally {
-        await forget();
-      }
-    },
-    health: () => ask<{ ok: boolean }>(get, `${base}/v1/health`, {}).then((r) => r.ok === true, () => false),
   };
 }
+export type Hub = ReturnType<typeof hubClient>;
+
+export const health = (base: string, get: Fetch = fetch) => ask<{ ok: boolean }>(get, `${base}/v1/health`, {}).then((r) => r.ok === true, () => false);

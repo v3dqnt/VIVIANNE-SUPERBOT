@@ -1,0 +1,66 @@
+import type { Tool } from './sarvam';
+
+const tool = (name: string, description: string, properties: Record<string, unknown>, required = Object.keys(properties)): Tool => ({
+  name, description, parameters: { type: 'object', properties, required },
+});
+const text = (description: string) => ({ type: 'string', description });
+
+/** Vivianne's own words for these (`crates/memory/src/agent.rs`), without what is about a repository. */
+export const MEMORY: Tool[] = [
+  tool('remember', 'Save one lasting fact, so it is known in later conversations: about the user, or someone or something in their life. One fact per call: a sentence about two people is two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.', {
+    text: text('The fact as one sentence, with names and not she or it.'),
+    about: text('me (the user), or the name of who or what it is about.'),
+    slot: text('What it tells: relationship, works_at, job_title, lives_in, birthday, phone, email, diet, likes, dislikes, interested_in, prefers, plays, food, visited, studied_at, located_in, speaks, has, goal, routine, event, deadline, decided, health. Leave out if none fits.'),
+    value: text("The slot's value alone: Acme, May 3, sister."),
+    of: text("For a relationship between two others, whose: in Rahul is Priya's husband, about is Rahul, value husband, of Priya."),
+    which: text('What tells them from others of that name, if the user said: my sister.'),
+    kind: { type: 'string', enum: ['person', 'company', 'place', 'pet', 'project', 'thing'] },
+    since: text('When it began, if said: YYYY-MM-DD, YYYY-MM or YYYY.'),
+    until: text('When it stopped being true, if it has.'),
+  }, ['text', 'about']),
+  tool('recall', "Search memory: the user, the people, places and things in their life, their preferences, and earlier conversations. It follows relations (my sister's husband's birthday). Look here before asking the user something they may have told you, and before doing something for them that depends on it.", {
+    query: text("One question in the user's words: when is my sister's birthday."),
+    as_of: text('Answer as things stood on this date: YYYY-MM-DD.'),
+  }, ['query']),
+  tool('answer', 'Settle a question memory had, with what the user replied when you asked it.', {
+    id: text("The question's id."),
+    reply: text('yes, no, the number of the one they meant, new (someone else), or never (do not ask again).'),
+  }),
+  tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
+];
+
+export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer or cloud machine: writing code, working in their projects, making or changing files, anything long. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+  title: text('What it is, in a few words.'),
+  task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
+});
+
+export const WORK: Tool[] = [START_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
+
+export const FIND_APPS = tool('find_app_tools', "Find tools in the user's apps (mail, calendar, chat, documents, code hosting and many more) for one need. Gives each tool's name and inputs, and whether its app is connected.", {
+  need: text('What must be done, in a few words: read unread mail.'),
+});
+export const USE_APP = tool('use_app', 'Use one app tool that find_app_tools gave.', {
+  tool: text('Its name, exactly.'),
+  args: { type: 'object', description: 'Its inputs.' },
+});
+export const APPS: Tool[] = [
+  FIND_APPS,
+  USE_APP,
+  tool('connect_app', 'Give the user the page where they connect an app that is not connected yet.', { app: text('Its short name, as find_app_tools gave it: gmail.') }),
+  tool('watch', 'Keep an eye on something in an app: this reading tool is run again and again, and you are woken when what it returns has changed. Try it with use_app first. Leave out inputs that differ every time, such as the time now.', {
+    tool: text('A tool that only reads, exactly as find_app_tools gave it.'),
+    args: { type: 'object', description: 'Its inputs, always the same.' },
+    every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things.' },
+    why: text('What the user cares about in it: a mail from Priya about the lease.'),
+  }),
+];
+
+export const PLANS: Tool[] = [
+  tool('remind', 'Remind the user of something at a time.', {
+    text: text('What to say then.'),
+    at: text('When, on their clock: YYYY-MM-DDTHH:MM.'),
+    call: { type: 'boolean', description: 'true to ring them instead of a quiet notification.' },
+  }, ['text', 'at']),
+  tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
+  tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
+];

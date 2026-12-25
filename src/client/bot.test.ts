@@ -10,6 +10,7 @@ const CODE = '0123456789ABCDEFGHJKMNPQRS';
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 const mac = (words: string) => createHmac('sha256', CODE).update(words).digest('hex');
 const choice = { seat: 'openai', model: 'gpt', name: 'GPT' };
+const order = { id: 'id-1', chat: 'c', text: 'x', files: [], choice, earlier: '' };
 
 /** The service, as far as one job goes. */
 function service(code: string | null = CODE) {
@@ -61,7 +62,7 @@ test('a message with a file goes signed, is followed to its end, and its finishe
   const { bot, at, parts, say } = service();
   let shown: Partial<Message> = {};
   const file = new Uint8Array(1024 * 1024 + 5).fill(7);
-  const over = bot.send({ text: 'Do it', files: [{ name: 'a.bin', size: file.length, bytes: async () => file }], choice }, (now) => (shown = { ...shown, ...now }));
+  const over = bot.give({ ...order, text: 'Do it', files: [{ name: 'a.bin', size: file.length, bytes: async () => file }] }, (now) => (shown = { ...shown, ...now }));
   await until(() => at.status === 'running');
   expect(at.mac).toBe(mac(`viv-job\n${at.written}`));
   expect(JSON.parse(at.written)).toMatchObject({ text: 'Do it', seat: 'openai', model: 'gpt', files: [{ name: 'a.bin', size: file.length, sha256: sha(file) }] });
@@ -89,22 +90,16 @@ test('a message with a file goes signed, is followed to its end, and its finishe
   expect(Buffer.from(await bot.fetchFile(shown.job!, sent!)).toString()).toBe('done');
   await expect(bot.fetchFile(shown.job!, { ...sent!, sha256: sha('other') })).rejects.toThrow('whole');
   await expect(bot.decide(question!.id, 'allow')).rejects.toThrow('no longer open');
-
-  // Opened again later: the same two messages, and an ended job is not read twice.
-  const { reads } = at;
-  expect((await bot.history()).map((m) => [m.from, m.text])).toEqual([['you', 'Do it'], ['bot', 'Here.']]);
-  expect(at.reads).toBe(reads);
 });
 
 test('a phone without the code sends nothing, and why a job failed is shown', async () => {
   const none = service(null);
-  await expect(none.bot.send({ text: 'x', choice }, () => {})).rejects.toThrow('not paired');
+  await expect(none.bot.give(order, () => {})).rejects.toThrow('not paired');
   expect(none.at.written).toBe('');
-  await expect(none.bot.send({ text: 'x' }, () => {})).rejects.toThrow('Choose a model');
 
   const { bot, at } = service();
   let shown: Partial<Message> = {};
-  const over = bot.send({ text: 'x', choice }, (now) => (shown = { ...shown, ...now }));
+  const over = bot.give(order, (now) => (shown = { ...shown, ...now }));
   await until(() => at.status === 'running');
   Object.assign(at, { status: 'failed', error: 'This computer is not paired.' });
   await over;
@@ -115,7 +110,7 @@ test('a connection lost while a file goes is tried again, and one that stays los
   const file = { name: 'a.txt', size: 2, bytes: async () => new Uint8Array([1, 2]) };
   const short = service();
   short.at.down = 2;
-  const over = short.bot.send({ text: 'x', files: [file], choice }, () => {});
+  const over = short.bot.give({ ...order, files: [file] }, () => {});
   await until(() => short.at.status === 'running');
   short.at.status = 'done';
   await over;
@@ -123,7 +118,7 @@ test('a connection lost while a file goes is tried again, and one that stays los
   const long = service();
   long.at.down = 100;
   let job: string | undefined;
-  await expect(long.bot.send({ text: 'x', files: [file], choice }, (now) => (job = now.job ?? job))).rejects.toThrow('could not be reached');
+  await expect(long.bot.give({ ...order, files: [file] }, (now) => (job = now.job ?? job))).rejects.toThrow('could not be reached');
   expect(job).toBeUndefined();
   expect(long.at.status).toBe('uploading');
 });

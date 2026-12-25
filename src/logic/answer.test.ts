@@ -1,9 +1,8 @@
-import type { Client } from '../client/types';
 import { answer } from './answer';
 
 const no = () => Promise.reject(new Error('offline'));
-const question = { kind: 'call' as const, id: '1', tool: 't', args: {}, why: '', askedAt: 0 };
-const client = (parts: Partial<Client>) => parts as Client;
+const question = { kind: 'job' as const, id: '1', ask: { ask: 'q', title: 't', detail: '', always: '' }, for: '', where: 'PC' };
+const client = (parts: Parameters<typeof answer>[0]) => parts;
 
 test('an answer that did not arrive is told apart from one that came too late', async () => {
   const still = async () => [question];
