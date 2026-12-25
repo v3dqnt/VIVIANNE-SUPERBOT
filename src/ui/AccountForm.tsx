@@ -9,9 +9,9 @@ import { useApp } from './state';
 
 const WORDS: Record<string, { lead?: string; button: string }> = {
   in: { button: 'Sign in' },
-  up: { lead: 'One account for the app, your computers and the website.', button: 'Create account' },
-  forgot: { lead: 'We will email you a code to choose a new password.', button: 'Send the code' },
-  password: { lead: 'Choose a new password. Your other devices will have to sign in again.', button: 'Save and sign in' },
+  up: { button: 'Create account' },
+  forgot: { lead: 'We will email you a code.', button: 'Send the code' },
+  password: { lead: 'Your other devices will have to sign in again.', button: 'Save and sign in' },
   new: { button: 'Verify and continue' },
   device: { button: 'Continue' },
   app: { lead: 'Type the code your authenticator app shows.', button: 'Continue' },

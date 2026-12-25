@@ -1,18 +1,18 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { memo, useCallback, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, View } from 'react-native';
+import { AccessibilityInfo, Pressable, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import type { ChatFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
 import { sizeOf } from '../logic/jobs';
 import { languageOf } from '../logic/language';
-import { parts } from '../logic/parts';
 import { clock, day, length } from '../logic/when';
 import { hush, say } from '../phone/sound';
 import { openFile, saveFile } from './files';
 import { Icon } from './Icon';
 import { Button, Round, T, usePalette } from './kit';
+import { Markdown } from './Markdown';
 import { useApp } from './state';
 
 /** Messages this far apart get the time between them. */
@@ -174,37 +174,18 @@ function Listen({ message }: { message: Message }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={state === 'saying' ? 'Stop' : 'Listen'}
       hitSlop={10}
       onPress={() => void press()}
       style={({ pressed }) => ({ flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, minHeight: 32, paddingTop: 4, opacity: pressed ? 0.6 : 1 })}
     >
       <Icon name={state === 'saying' ? 'stop' : 'voice'} size={16} color={palette.subtle} />
-      <T type="label" tone={state === 'problem' ? 'warning' : 'subtle'}>
-        {state === 'saying' ? 'Stop' : state === 'problem' ? 'Could not say it. Try again.' : 'Listen'}
-      </T>
-    </Pressable>
-  );
-}
-
-/** What the bot says, with its code set apart. Never a link, never a button. */
-function Words({ text }: { text: string }) {
-  const palette = usePalette();
-  return (
-    <View accessible accessibilityLabel={`Bot: ${text}`} style={{ gap: 10 }}>
-      {parts(text).map((p, i) =>
-        'code' in p ? (
-          <ScrollView key={i} horizontal showsHorizontalScrollIndicator={false} style={{ borderRadius: 14, backgroundColor: palette.surface1 }} contentContainerStyle={{ padding: 12 }}>
-            <T type="code" selectable>
-              {p.code}
-            </T>
-          </ScrollView>
-        ) : (
-          <T key={i} selectable>
-            {p.spans.map((s, n) => (s.as ? <T key={n} type={s.as}>{s.text}</T> : s.text))}
-          </T>
-        ),
+      {state === 'problem' && (
+        <T type="label" tone="warning">
+          Could not say it. Try again.
+        </T>
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -251,7 +232,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
         )}
         {message.voice && <Voice note={message.voice} />}
         {message.voice && !message.text ? null : message.doing && !message.text ? null : !mine && !message.failed && message.text ? (
-          <Words text={message.text} />
+          <Markdown text={message.text} />
         ) : (
           <T
             selectable

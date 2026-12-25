@@ -9,10 +9,10 @@ import { useWhileOpen } from '../ui/live';
 import { useApp } from '../ui/state';
 
 const PARTS: { part: Part; label: string; none: string }[] = [
-  { part: 'life', label: 'About you', none: 'Nothing yet. Tell me about you and the people around you, and it is remembered.' },
-  { part: 'code', label: 'Your projects', none: 'Nothing yet. What your coding agents learn about your projects will be here.' },
+  { part: 'life', label: 'You', none: 'Nothing yet' },
+  { part: 'code', label: 'Projects', none: 'Nothing yet' },
 ];
-const FROM: Record<string, string> = { said: 'You told me', seen: 'I saw it in your apps', learned: 'I worked it out' };
+const FROM: Record<string, string> = { seen: 'From your apps', learned: 'Worked out' };
 
 /** What is known, read from the account, and the way to take it back. */
 export default function Memory() {
@@ -31,7 +31,7 @@ export default function Memory() {
       setKnown((was) => ({ ...was, [part]: facts }));
       setProblem('');
     } catch (error) {
-      setProblem((error as { status?: number }).status === 404 ? 'Your account does not keep memory yet. What you say is kept on this phone until it does.' : 'What I know could not be loaded.');
+      setProblem((error as { status?: number }).status === 404 ? 'Memory is not available right now. What you say is kept on this phone.' : 'Your memory could not be loaded.');
     }
   }, [memory, part]);
   useWhileOpen(load);
@@ -49,14 +49,14 @@ export default function Memory() {
   const { none } = PARTS.find((p) => p.part === part)!;
   return (
     <Screen>
-      <Back title="What I know" />
+      <Back title="Memory" />
       <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 12 }}>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8 }}>
           {PARTS.map((p) => (
             <Button key={p.part} label={p.label} kind={p.part === part ? 'primary' : 'secondary'} style={{ flex: 1 }} onPress={() => setPart(p.part)} />
           ))}
         </View>
-        <Field accessibilityLabel="Search what I know" placeholder="Search" value={query} onChangeText={setQuery} autoCorrect={false} />
+        <Field accessibilityLabel="Search memory" placeholder="Search" value={query} onChangeText={setQuery} autoCorrect={false} />
       </View>
       {!!problem && <Problem what={problem} onRetry={() => void load()} />}
       {!here && !problem && (
@@ -72,7 +72,7 @@ export default function Memory() {
           contentContainerStyle={{ paddingBottom: 32 }}
           ListEmptyComponent={
             <T tone="muted" style={{ paddingHorizontal: 20 }}>
-              {query.trim() ? 'Nothing on that among the newest.' : none}
+              {query.trim() ? 'No match' : none}
             </T>
           }
           renderItem={({ item }) => (
@@ -104,7 +104,7 @@ export default function Memory() {
                     />
                   </View>
                 ) : (
-                  <Button label="Forget everything here…" onPress={() => setSure(true)} />
+                  <Button label="Forget everything…" onPress={() => setSure(true)} />
                 )}
               </View>
             ) : null

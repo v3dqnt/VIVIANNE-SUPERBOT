@@ -150,9 +150,6 @@ export default function ModelPicker() {
                 {rows.length}
               </T>
             </View>
-            <T type="small" tone="muted" style={{ paddingHorizontal: 14, paddingBottom: 8 }}>
-              {rail?.seat === SARVAM && !looking ? 'I think with this one, and hand work to your computer when it is needed.' : 'What you say goes straight to this one, on your computer.'}
-            </T>
             <FlashList
               data={rows}
               extraData={choice}
@@ -168,7 +165,7 @@ export default function ModelPicker() {
                 machines.data?.length ? null : (
                   <View style={{ paddingHorizontal: 14, paddingTop: 20, gap: 12 }}>
                     <T type="small" tone="muted">
-                      The models of your keys and coding agents are listed here too, once Vivianne is open on your computer and signed in to your account.
+                      Open Vivianne on your computer to use its models here.
                     </T>
                     {!service && <Button label="Sign in" onPress={() => router.push('/sign-in')} />}
                   </View>

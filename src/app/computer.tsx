@@ -18,13 +18,15 @@ function MachineCard({ machine, onForget }: { machine: Machine; onForget: () => 
     <View style={{ backgroundColor: palette.surface1, borderRadius: 24, padding: 20, gap: 12 }}>
       <View style={{ gap: 2 }}>
         <T type="strong">{machine.name}</T>
-        <T type="small" tone={machine.live ? 'success' : 'muted'}>
+        <T type="small" tone={machine.live ? 'success' : 'subtle'}>
           {machine.cloud ? 'Cloud machine, ' : 'Computer, '}
           {machine.live ? 'on' : `off, last on ${ago(machine.seen_at, now)}`}
         </T>
-        <T type="small" tone="muted">
-          {count ? `${count} models and coding agents` : machine.cloud ? 'It has no keys yet' : 'No models listed yet'}
-        </T>
+        {!count && (
+          <T type="small" tone="muted">
+            {machine.cloud ? 'No keys yet' : 'No models yet'}
+          </T>
+        )}
       </View>
       {!machine.live &&
         (sure ? (
@@ -33,7 +35,7 @@ function MachineCard({ machine, onForget }: { machine: Machine; onForget: () => 
             <Button label="Remove" kind="danger" style={{ flex: 1 }} onPress={onForget} />
           </View>
         ) : (
-          <Button label="Remove from the list" onPress={() => setSure(true)} />
+          <Button label="Remove" onPress={() => setSure(true)} />
         ))}
     </View>
   );
@@ -50,8 +52,8 @@ function PhoneRow({ phone, onForget }: { phone: Phones; onForget: () => void }) 
       </View>
     );
   }
-  const detail = phone.here ? 'This phone' : `Added ${ago(phone.since, now)}. Tap to remove it`;
-  return <Row icon="user" title={phone.name} detail={detail} tone={phone.here ? 'success' : 'muted'} onPress={phone.here ? undefined : () => setSure(true)} />;
+  const detail = phone.here ? 'This phone' : `Added ${ago(phone.since, now)}`;
+  return <Row icon="user" end="close" label={phone.here ? undefined : `Remove ${phone.name}`} title={phone.name} detail={detail} tone={phone.here ? 'success' : 'muted'} onPress={phone.here ? undefined : () => setSure(true)} />;
 }
 
 /** Everything that shares this account. Signing in is all that pairs them: the computers that do the work, and the phones that may give it. */
@@ -84,35 +86,29 @@ export default function Computer() {
         {!!machines.data && !all.length && (
           <View style={{ gap: 8 }}>
             <T type="heading">Add your computer</T>
-            <T tone="muted">Open Vivianne on it and sign in with this account. It shows up here by itself, and I can work on it from then on.</T>
+            <T tone="muted">Open Vivianne on it and sign in with this account.</T>
           </View>
         )}
         {!!all.length && (
           <View style={{ gap: 12 }}>
-            <T type="heading">What does the work</T>
+            <T type="heading">Computers</T>
             {all.map((machine) => (
               <MachineCard key={machine.id} machine={machine} onForget={() => forget(service.computers.forgetMachine(machine.id))} />
             ))}
           </View>
         )}
         {!!phones.length && (
-          <Section title="Can give them work">
+          <Section title="Phones">
             {phones.map((phone) => (
               <PhoneRow key={phone.id} phone={phone} onForget={() => forget(service.computers.forgetPhone(phone.id))} />
             ))}
-            <T type="small" tone="subtle" style={{ paddingHorizontal: 20, paddingBottom: 18 }}>
-              Every phone signed in to your account. Remove one you do not have any more, and change your password if somebody else does.
-            </T>
           </Section>
         )}
         {!!devices.length && (
-          <Section title="Signed in to your account">
+          <Section title="Signed in">
             {devices.map((d) => (
               <Row key={d.id} icon="user" title={d.name} detail={[d.here ? 'This phone' : `Last here ${ago(d.at)}`, d.where].filter(Boolean).join(', ')} tone={d.here ? 'success' : 'muted'} />
             ))}
-            <T type="small" tone="subtle" style={{ paddingHorizontal: 20, paddingBottom: 18 }}>
-              They all share your conversations and what I know about you.
-            </T>
           </Section>
         )}
       </ScrollView>

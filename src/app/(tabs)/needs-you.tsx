@@ -6,7 +6,6 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import type { Over } from '../../core/waiting';
 import { ago, Button, Round, Row, Screen, Section, T, Title } from '../../ui/kit';
 import { useWhileOpen } from '../../ui/live';
-import { Shards } from '../../ui/Shards';
 import { useApp, useOver } from '../../ui/state';
 
 function Threads({ over, now, onProblem }: { over: Over[]; now: number; onProblem: (text: string) => void }) {
@@ -48,23 +47,18 @@ export default function NeedsYou() {
           </T>
         )}
         {!!fresh.length && (
-          <Section title="Just finished">
+          <Section title="Finished">
             <Threads over={fresh} now={now} onProblem={setProblem} />
           </Section>
         )}
         {!!rest.length && (
-          <Section title="Waiting for your next words">
+          <Section title="Waiting">
             <Threads over={rest} now={now} onProblem={setProblem} />
           </Section>
         )}
         {!over.length && (
           <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 32, paddingBottom: 48 }}>
-            <Shards state="resting" size={132} />
-            <View style={{ height: 16 }} />
-            <T type="heading">Nothing waits for you</T>
-            <T tone="muted" style={{ textAlign: 'center' }}>
-              {signedIn ? 'When work in the cloud or on your computer has finished its turn, it is here for your next words.' : 'Sign in, and work that finishes in the cloud or on your computer is here for your next words.'}
-            </T>
+            <T type="heading">All caught up</T>
             <View style={{ height: 8 }} />
             {!signedIn && <Button label="Sign in" kind="primary" onPress={() => router.push('/sign-in')} />}
           </Animated.View>

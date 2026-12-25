@@ -5,6 +5,7 @@ import { AccessibilityInfo, AppState, Pressable, ScrollView, TextInput, View } f
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { FileToSend, VoiceNote } from '../client/types';
+import { BRAIN } from '../core/sarvam';
 import type { Said } from '../core/turns';
 import { sizeOf, tooMuch, whoRuns } from '../logic/jobs';
 import { voiceRecording, type VoiceState } from '../logic/voiceNote';
@@ -32,7 +33,7 @@ function Recording({ how }: { how: string }) {
         {length(now - from)}
       </T>
       <T type="small" tone="muted" accessibilityLiveRegion="polite" style={{ flex: 1 }}>
-        Recording. {how}
+        {how}
       </T>
     </Animated.View>
   );
@@ -50,14 +51,14 @@ function ModelChip() {
   const worker = home ? { seat: home.seat, model: home.model, name: home.folder ? `${home.folder}, on ${home.name}` : `On ${home.name}` } : models.worker;
   const place = direct && worker && machines.data ? whoRuns(machines.data, worker) : null;
   const on = !home || !machines.data || !!machines.data.find((m) => m.id === home.worker)?.live;
-  const name = (home || direct) && worker ? worker.name : `Superbot, on ${models.brain}`;
+  const name = (home || direct) && worker ? worker.name : (models.brain === BRAIN ? 'Sarvam 105B' : models.brain);
   const where =
-    home ? (on ? 'It goes on there, where it left off' : `${home.name} is off. Open Vivianne there to go on`)
+    home ? (on ? 'Goes on there' : `${home.name} is off. Open Vivianne there.`)
     : !direct ? (sarvam ? 'Hands coding work to your computer' : 'Needs your Sarvam key')
     : !service ? 'Sign in first'
     : !place ? 'Straight to your computer'
     : place.at === 'computer' ? `Straight to ${place.name}`
-    : place.at === 'cloud' ? 'In the cloud, your computer is off or does not have it'
+    : place.at === 'cloud' ? 'In the cloud'
     : place.why;
   const off = home ? !on : direct ? !service || place?.at === 'nobody' : !sarvam;
   return (
@@ -68,17 +69,19 @@ function ModelChip() {
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 16, opacity: pressed ? 0.7 : 1 })}
     >
       {(home || direct) && worker ? (
-        <Mark seat={worker.seat} id={worker.seat === 'harness' ? worker.model : worker.seat} name={worker.name} size={28} />
+        <Mark seat={worker.seat} id={worker.seat === 'harness' ? worker.model : worker.seat} name={worker.name} size={22} />
       ) : (
-        <Mark seat="sarvam" id="sarvam" name="Sarvam" size={28} />
+        <Mark seat="sarvam" id="sarvam" name="Sarvam" size={22} />
       )}
-      <View style={{ flex: 1 }}>
-        <T type="small" numberOfLines={1}>
+      <View style={{ flexShrink: 1 }}>
+        <T type="small" tone="muted" numberOfLines={1}>
           {name}
         </T>
-        <T type="label" tone={off ? 'warning' : 'muted'} numberOfLines={2}>
-          {where}
-        </T>
+        {(off || place?.at === 'cloud') && (
+          <T type="label" tone={off ? 'warning' : 'muted'} numberOfLines={2}>
+            {where}
+          </T>
+        )}
       </View>
       <Icon name="down" size={18} color={palette.subtle} />
     </Pressable>
@@ -191,7 +194,7 @@ export function Composer() {
   const missing = () => {
     if (home) return '';
     if (models.direct && !service) return 'Sign in first, or choose a Sarvam model.';
-    if (!models.direct && !sarvam) return 'Add your Sarvam key in Settings first. It is what I think with.';
+    if (!models.direct && !sarvam) return 'Add your Sarvam key in Settings first.';
     return '';
   };
 
@@ -208,7 +211,7 @@ export function Composer() {
 
   function record() {
     setProblem('');
-    const cannot = missing() || (sarvam ? '' : 'Add your Sarvam key in Settings first. It is what I hear with.');
+    const cannot = missing() || (sarvam ? '' : 'Add your Sarvam key in Settings first.');
     if (cannot) return setProblem(cannot);
     if (!settings.microphone) setProblem('Turn on Microphone in Settings to record.');
     else {
@@ -235,7 +238,7 @@ export function Composer() {
         ) : (
           <TextInput
             accessibilityLabel="Message to Superbot"
-            placeholder="Ask or tell me anything"
+            placeholder="Message"
             placeholderTextColor={palette.subtle}
             selectionColor={palette.muted}
             value={text}

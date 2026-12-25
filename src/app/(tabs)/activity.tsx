@@ -55,20 +55,20 @@ function Alone() {
   const part = spent?.used ? Math.min(1, spent.used / spent.of) : 0;
   return (
     <View style={{ paddingHorizontal: 8, gap: 12 }}>
-      <T type="heading">{paused ? 'Paused. I only answer.' : 'I am on, also when you are not'}</T>
+      <T type="heading">{paused ? 'Paused' : 'Working by itself'}</T>
       {spent && spent.used !== null && (
         <>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface2, overflow: 'hidden' }}>
             <View style={{ height: 6, borderRadius: 3, width: `${part * 100}%`, backgroundColor: part < 0.9 ? palette.ink : palette.warning }} />
           </View>
           <T type="small" tone="muted">
-            {spent.used} of {spent.of} steps used today without being asked
+            {spent.used} of {spent.of} steps today
           </T>
         </>
       )}
       {spent?.used === null && (
         <>
-          <T tone="warning">Today’s limits could not be read, so I do nothing by myself. You can start the day over.</T>
+          <T tone="warning">Today’s limit could not be read, so nothing runs by itself.</T>
           <Button
             label="Start the day over"
             onPress={() => {
@@ -78,7 +78,7 @@ function Alone() {
           />
         </>
       )}
-      <Button label={paused ? 'Go on' : 'Pause'} icon={paused ? 'play' : 'pause'} onPress={() => bot.pause(!paused)} />
+      <Button label={paused ? 'Resume' : 'Pause'} icon={paused ? 'play' : 'pause'} onPress={() => bot.pause(!paused)} />
     </View>
   );
 }
@@ -138,12 +138,12 @@ export default function Activity() {
           })}
           {!shown.did.length && (
             <T tone="muted" style={{ padding: 20 }}>
-              {isToday ? 'Nothing yet today. What we talk about and what gets done is written here.' : 'Nothing happened on this day.'}
+              {isToday ? 'Nothing yet today' : 'Nothing on this day'}
             </T>
           )}
         </Section>
         {isToday && !!watches.length && (
-          <Section title="Keeping an eye on">
+          <Section title="Watching">
             {watches.map((w) => (
               <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
             ))}

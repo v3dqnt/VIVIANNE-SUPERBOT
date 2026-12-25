@@ -27,7 +27,7 @@ function Connect({ question }: { question: Extract<Question, { kind: 'connect' }
   return (
     <Animated.View exiting={FadeOut.duration(180)} layout={LinearTransition.duration(240)} style={{ backgroundColor: palette.surface1, borderRadius: 24, padding: 20, gap: 16 }}>
       <T type="heading">{plain(question.text)}</T>
-      <T tone="muted">You sign in on its own page. Composio keeps the connection, and I never see your password.</T>
+      <T tone="muted">You sign in on its own page. Your password is never shared with me.</T>
       {!!problem && <T tone="warning">{problem}</T>}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button label="Not now" style={{ flex: 1 }} onPress={() => bot.dismiss(question.id)} />

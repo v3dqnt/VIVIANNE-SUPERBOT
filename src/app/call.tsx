@@ -18,7 +18,7 @@ import { useApp } from '../ui/state';
 
 type Doing = 'listening' | 'thinking' | 'speaking';
 const SHARDS: Record<Doing, ShardState> = { listening: 'resting', thinking: 'thinking', speaking: 'writing' };
-const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Speaking. Tap to interrupt.' };
+const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Tap to interrupt' };
 const LISTEN_MS = 100;
 const SILENT_MS = 20_000;
 
@@ -155,7 +155,7 @@ export default function CallScreen() {
     return () => watch.remove();
   }, []);
 
-  const cannot = !sarvam ? 'I hear and speak with Sarvam. Add your key in Settings first.' : !settings.microphone ? 'Turn on Microphone in Settings to talk.' : '';
+  const cannot = !sarvam ? 'Add your Sarvam key in Settings first.' : !settings.microphone ? 'Turn on Microphone in Settings to talk.' : '';
   const dial = () => {
     feel('tap');
     setProblem('');
@@ -173,7 +173,7 @@ export default function CallScreen() {
 
   const talking = call.at === 'connecting' || call.at === 'active';
   const free = call.at === 'idle' || call.at === 'ended';
-  const said = { idle: 'Talk to Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
+  const said = { idle: 'Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
   const size = Math.min(width * 0.82, height * 0.42, Math.max(96, height - 440), 420);
   return (
     <Screen>

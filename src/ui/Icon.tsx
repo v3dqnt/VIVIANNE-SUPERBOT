@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-// The desktop app's icons (`app/src/ui/icons`): Iconoir's, with a few of Lucide's (clock, phone). `LICENSE-ICONOIR`,
+// The desktop app's icons (`app/src/ui/icons`): Iconoir's, with a few of Lucide's (clock, copy, phone). `LICENSE-ICONOIR`,
 // `LICENSE-LUCIDE`. Play, pause and stop are drawn here.
 const SHAPES = {
   chat:
@@ -54,6 +54,8 @@ const SHAPES = {
     'M17 17L21 21 M3 11C3 15.4183 6.58172 19 11 19C13.213 19 15.2161 18.1015 16.6644 16.6493C18.1077 15.2022 19 13.2053 19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11Z',
   file:
     'M4 21.4V2.6C4 2.26863 4.26863 2 4.6 2H16.2515C16.4106 2 16.5632 2.06321 16.6757 2.17574L19.8243 5.32426C19.9368 5.43679 20 5.5894 20 5.74853V21.4C20 21.7314 19.7314 22 19.4 22H4.6C4.26863 22 4 21.7314 4 21.4Z M8 10L16 10 M8 18L16 18 M8 14L12 14 M16 2V5.4C16 5.73137 16.2686 6 16.6 6H20',
+  copy:
+    'M20 8h-10a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10a2 2 0 0 0 -2 -2z M4 16a2 2 0 0 1 -2 -2V4a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2',
   down:
     'M6 9L12 15L18 9',
   stop:

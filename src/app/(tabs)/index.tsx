@@ -13,7 +13,7 @@ import { MessageRow } from '../../ui/MessageRow';
 import { Shards } from '../../ui/Shards';
 import { useApp, useAsks, useWorld } from '../../ui/state';
 
-const BIG = 148;
+const BIG = 124;
 const SMALL = 44;
 const HEADER = 64;
 
@@ -41,7 +41,7 @@ function Presence() {
     : working ? `Working: ${working.title}`
     : asks ? 'Has a question for you'
     : paused ? 'Paused'
-    : 'Here when you need me';
+    : '';
 
   const tuck = useSharedValue(tucked ? 1 : 0);
   useEffect(() => {
@@ -65,15 +65,17 @@ function Presence() {
           <T type="heading" numberOfLines={1}>
             Superbot
           </T>
-          <T type="small" tone="muted" numberOfLines={1} accessibilityLiveRegion="polite">
-            {doing}
-          </T>
+          {!!doing && (
+            <T type="small" tone="muted" numberOfLines={1} accessibilityLiveRegion="polite">
+              {doing}
+            </T>
+          )}
         </Animated.View>
-        <View style={{ flexDirection: 'row', gap: 8, marginRight: 8 }}>
-          <Round label="Conversations" icon="clock" onPress={() => router.push('/conversations')} />
-          <Round label="New conversation" icon="plus" onPress={bot.newChat} />
+        <View style={{ flexDirection: 'row' }}>
+          <Round label="Conversations" icon="clock" fill="transparent" onPress={() => router.push('/conversations')} />
+          <Round label="New conversation" icon="plus" fill="transparent" onPress={bot.newChat} />
         </View>
-        <Round label="Call your bot" icon="phone" onPress={() => router.push('/call')} />
+        <Round label="Call your bot" icon="phone" fill="transparent" onPress={() => router.push('/call')} />
       </View>
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: BIG, height: BIG }, place]}>
         {/* The labelled button above does the same, so this one is not read out. */}
@@ -87,18 +89,18 @@ function Presence() {
 
 /** Before anything was said: what it can do, or what it still needs. */
 function Welcome() {
-  const { sarvam, person, models } = useApp();
+  const { sarvam, models } = useApp();
   if (!sarvam && !models.direct) {
     return (
       <View style={{ padding: 24, gap: 16, maxWidth: 420, alignSelf: 'center' }}>
-        <T style={{ textAlign: 'center' }}>I think, hear and speak with Sarvam. Add your Sarvam key and we can start.</T>
+        <T style={{ textAlign: 'center' }}>Add your Sarvam key to start.</T>
         <Button label="Add your key" kind="primary" onPress={() => router.navigate('/settings')} />
       </View>
     );
   }
   return (
-    <T tone="muted" style={{ paddingHorizontal: 32, paddingVertical: 20, textAlign: 'center' }}>
-      {person ? 'Tell me what is on your mind. I remember it, keep an eye on it, and hand the coding to your computer.' : 'Tell me what is on your mind. Sign in under Settings and I remember it on every device.'}
+    <T type="heading" style={{ paddingHorizontal: 32, paddingVertical: 20, textAlign: 'center' }}>
+      What’s on your mind?
     </T>
   );
 }

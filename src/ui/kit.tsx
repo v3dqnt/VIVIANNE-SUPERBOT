@@ -31,7 +31,7 @@ export const FONTS = {
 /** The type scale. Nothing else sets a size. */
 export const TYPE = {
   title: { fontFamily: 'Quicksand-Bold', fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
-  heading: { fontFamily: 'Quicksand-Bold', fontSize: 19, lineHeight: 25 },
+  heading: { fontFamily: 'Quicksand-Bold', fontSize: 20, lineHeight: 26 },
   body: { fontFamily: 'Quicksand-Medium', fontSize: 16, lineHeight: 24 },
   strong: { fontFamily: 'Quicksand-Bold', fontSize: 16, lineHeight: 24 },
   small: { fontFamily: 'Quicksand-Medium', fontSize: 14, lineHeight: 20 },
@@ -73,10 +73,10 @@ export function useKeyboardOpen(): boolean {
 
 export type Tone = 'ink' | 'muted' | 'subtle' | 'danger' | 'warning' | 'success';
 
-export function T({ tone = 'ink', type = 'body', style, ...rest }: TextProps & { tone?: Tone; type?: keyof typeof TYPE }) {
+export function T({ tone = 'ink', type = 'body', style, ...rest }: TextProps & { tone?: Tone; /** `inherit`: words inside other words, as those are. */ type?: keyof typeof TYPE | 'inherit' }) {
   const palette = usePalette();
   const header = type === 'title' || type === 'heading';
-  return <Text accessibilityRole={header ? 'header' : undefined} {...rest} style={[TYPE[type], { color: palette[tone] }, style]} />;
+  return <Text accessibilityRole={header ? 'header' : undefined} {...rest} style={type === 'inherit' ? style : [TYPE[type], { color: palette[tone] }, style]} />;
 }
 
 type Kind = 'primary' | 'secondary' | 'danger';
@@ -159,12 +159,15 @@ export function Round({
 export function Toggle({
   label,
   hint,
+  explain,
   icon,
   value,
   onChange,
 }: {
   label: string;
+  /** Read out, and shown only with `explain`. */
   hint: string;
+  explain?: boolean;
   icon: IconName;
   value: boolean;
   onChange: (on: boolean) => void;
@@ -183,7 +186,7 @@ export function Toggle({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 16,
-        minHeight: 72,
+        minHeight: 64,
         paddingHorizontal: 20,
         paddingVertical: 12,
         backgroundColor: pressed ? palette.surface2 : 'transparent',
@@ -192,9 +195,11 @@ export function Toggle({
       <Icon name={icon} size={22} color={value ? palette.ink : palette.subtle} />
       <View style={{ flex: 1 }}>
         <T type="strong">{label}</T>
-        <T type="small" tone="muted">
-          {hint}
-        </T>
+        {explain && (
+          <T type="small" tone="muted">
+            {hint}
+          </T>
+        )}
       </View>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden>
         <Switch
