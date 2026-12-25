@@ -4,6 +4,7 @@ import { assistant } from './assistant';
 import type { Deps } from './desk';
 import { fakeApps, fakeDeps, fakeDisk, NOON, type Step } from './fakes';
 import { type Deed, type MemoryClient, memoryClient } from './memory';
+import type { AccountThreads } from './threads';
 
 const settle = () => new Promise((done) => setTimeout(done, 5));
 const last = (bot: Awaited<ReturnType<typeof assistant>>) => bot.world().threads.find((t) => t.id === bot.world().current)!.messages.at(-1)!;
@@ -129,6 +130,35 @@ test('work goes to the computer by itself, its result comes back, and it is foll
   await settle();
   // The reply came after the work's own message, and both are there.
   expect(bot.world().threads[0]!.messages.map((m) => m.text)).toEqual(['Make me a snake game', 'It is on its way.', 'Built it.']);
+});
+
+test('it finds a conversation in any project of a computer, and gives the next task to that one', async () => {
+  const home = (folder: string, over: boolean) => ({ worker: 'm', name: 'PC', folder, seat: 'harness', model: 'claude', over });
+  const said = (id: string, text: string) => ({ id, from: 'bot' as const, text, at: NOON, kept: true });
+  const away = { id: 't3', title: 'Login page for the shop', at: NOON - 9, rev: 1 };
+  const pull = jest.fn(async (l: typeof away) => ({ ...l, desktop: home('shop', true), messages: [said('c', 'The login page is done.')] }));
+  const account = { list: async () => ({ all: [away], deleted: new Set<string>() }), pull, push: async () => ({ rev: 1, sent: new Set<string>() }) } as unknown as AccountThreads;
+  const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j', text: 'Fixed.', failed: false }));
+  let live = true;
+  const computers = { machines: async () => [{ id: 'm', name: 'PC', cloud: false, live, seen_at: 0, seats: [] }], cloud: async () => false, give } as unknown as Computers;
+  const on = { calls: [['start_work', { title: 'Reset link', task: 'Add a reset link', thread: 't3' }]] } as Step;
+  const { bot, asked } = await start([{ calls: [['find_work', { words: 'login shop' }]] }, on, 'It goes on there.', 'NOTHING', { calls: [['start_work', { title: 'x', task: 'y', thread: 'nope' }]] }, 'No such one.', on, 'It is off.', 'NOTHING'], { account: () => account, computers: () => computers });
+  await bot.sync();
+  await bot.send({ text: 'Add a reset link to that login page' });
+  await settle();
+  const seen = JSON.stringify(asked[1]!.talk.at(-1));
+  expect(seen).toContain('id t3: Login page for the shop. Project shop, on PC. Its turn is over');
+  expect(give).toHaveBeenCalledTimes(1);
+  expect(give.mock.calls[0]![0]).toMatchObject({ chat: 't3', text: 'Add a reset link', choice: { seat: 'harness', model: 'claude' }, home: { thread: 't3', worker: 'm' } });
+  // How it went is told where it was asked for.
+  const here = () => bot.world().threads.find((t) => t.id === bot.world().current)!.messages.map((m) => m.text);
+  expect(here()).toContain('Fixed.');
+  await bot.send({ text: 'And another' });
+  live = false;
+  await bot.send({ text: 'Once more' });
+  await settle();
+  expect(give).toHaveBeenCalledTimes(1);
+  expect(here().join(' ')).toContain('which is off');
 });
 
 test('news from a watched app wakes it, it tells once, and what it wants to do is asked', async () => {

@@ -32,9 +32,13 @@ export const MEMORY: Tool[] = [
 export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer or cloud machine: writing code, working in their projects, making or changing files, anything long. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
   title: text('What it is, in a few words.'),
   task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
+  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. It keeps its project, its model and what was said in it. Leave it out for something new.'),
+}, ['title', 'task']);
+export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
+  words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
 });
 
-export const WORK: Tool[] = [START_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
+export const WORK: Tool[] = [START_WORK, FIND_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
 
 export const FIND_APPS = tool('find_app_tools', "Find tools in the user's apps (mail, calendar, chat, documents, code hosting and many more) for one need. Gives each tool's name and inputs, and whether its app is connected.", {
   need: text('What must be done, in a few words: read unread mail.'),

@@ -36,6 +36,8 @@ export type Work = {
   at: number;
   state: 'running' | 'done' | 'failed';
   job?: string;
+  /** The conversation of a computer's in which it goes on. */
+  into?: string;
   /** The machine that does it, by name. */
   on?: string;
   /** Whether the person has looked at how it ended. */

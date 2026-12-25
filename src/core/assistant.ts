@@ -3,6 +3,7 @@ import type { Json } from '../bot/rust';
 import type { Choice } from '../logic/jobs';
 import { slugOf, spoken, WORK } from './apps';
 import { type Deps, openDesk } from './desk';
+import { workThread } from './finds';
 import { hands as makeHands } from './hands';
 import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
@@ -180,7 +181,9 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       // Written before it runs: a yes counts once even if the app dies now.
       await desk.save();
       if (item.tool === WORK) {
-        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file));
+        const into = typeof args.thread === 'string' ? await workThread(desk, args.thread) : undefined;
+        if (args.thread && !into) throw new Error('That conversation is not in your account any more.');
+        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), undefined, into);
         return;
       }
       const apps = deps.apps();

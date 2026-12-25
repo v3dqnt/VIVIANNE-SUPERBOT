@@ -4,6 +4,7 @@ import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
+import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { Works } from './works';
 
@@ -149,12 +150,21 @@ export function hands(desk: Desk, works: Works) {
         case 'start_work': {
           const [title, task] = [text(args.title) || 'Work', text(args.task)];
           if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
+          const id = text(args.thread);
+          const into = id ? await workThread(desk, id) : undefined;
+          if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
+          const where = into ? `your computer, in ${into.title || 'an earlier conversation'}` : 'your computer';
           if (!deps.auto() || turn.outside === 2) {
-            desk.needs(WORK, { title, task }, turn.thread, `Give this to your computer: ${title}`, turn.files);
+            desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
             return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
           }
-          await works.start(turn.thread, title, task, turn.files);
-          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to the computer: ${title}` };
+          await works.start(turn.thread, title, task, turn.files, undefined, into);
+          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to ${where}: ${title}` };
+        }
+        case 'find_work': {
+          const found = await findWork(desk, text(args.words));
+          if (turn.outside === 0) turn.outside = 1;
+          return { text: found ? outside('their computers', found) : 'None. Only conversations a computer has sent to the account are found.', step: 'Looked through your projects' };
         }
         case 'work_status':
           return { text: await works.status(), step: 'Looked at the work' };

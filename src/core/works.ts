@@ -1,6 +1,7 @@
 import type { FileToSend, Tell } from '../client/types';
 import { type Choice, earlierOf, railOf, whoRuns } from '../logic/jobs';
 import type { Desk } from './desk';
+import type { Thread } from './world';
 
 const why = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 const MOST_WORKS = 100;
@@ -61,33 +62,34 @@ export function works(desk: Desk, ended: (id: string) => void) {
     ended(id);
   }
 
+  /** Sends the next words to a conversation of a computer's: it goes on there, with the model it is on. */
+  async function onward(id: string, { id: thread, desktop }: Thread, text: string, files: FileToSend[], tell: Tell) {
+    const computers = deps.computers();
+    if (!computers) throw new Error('Sign in to go on with this. It is on a computer of yours.');
+    const { worker: at, name, seat, model } = desktop!;
+    if (!(await computers.machines()).some((m) => m.id === at && m.live)) throw new Error(`This conversation is on ${name}, which is off. Open Vivianne there and send it again.`);
+    await computers.give({ id, chat: thread, text, files, choice: { seat, model, name: model }, earlier: '', home: { thread, worker: at } }, tell);
+  }
+
   return {
     worker,
     /** The person's next words in a conversation of a computer's: it goes on there, with the model it is on. */
     async goOn(thread: string, task: string, files: FileToSend[], there: number): Promise<void> {
-      const home = desk.thread(thread)!.desktop!;
+      const home = desk.thread(thread)!;
       const message = desk.say(thread, '', { streaming: true, doing: 'Sending', there });
       const id = deps.uuid();
       desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title: desk.thread(thread)!.title || task.slice(0, 80), at: deps.now(), state: 'running' as const, seen: false }].slice(-MOST_WORKS) });
-      void run(id, async (tell) => {
-        const computers = deps.computers();
-        if (!computers) throw new Error('Sign in to go on with this. It is on a computer of yours.');
-        const on = (await computers.machines()).find((m) => m.id === home.worker);
-        if (!on?.live) throw new Error(`This conversation is on ${home.name}, which is off. Open Vivianne there and send it again.`);
-        const choice = { seat: home.seat, model: home.model, name: home.model };
-        await computers.give({ id, chat: thread, text: task, files, choice, earlier: '', home: { thread, worker: home.worker } }, tell);
-      });
+      void run(id, (tell) => onward(id, home, task, files, tell));
     },
-    /** Starts it and comes back at once; the rest happens in the conversation. */
-    async start(thread: string, title: string, task: string, files: FileToSend[], by?: Choice): Promise<string> {
-      const choice = await worker(by);
-      const computers = deps.computers()!;
+    /** Starts it and comes back at once; the rest happens in the conversation. `into`: it goes on in that one of a computer's. */
+    async start(thread: string, title: string, task: string, files: FileToSend[], by?: Choice, into?: Thread): Promise<string> {
+      const choice = into ? null : await worker(by);
       const said = desk.thread(thread)?.messages ?? [];
-      const before = desk.world().works.filter((w) => w.thread === thread && w.job).at(-1);
+      const before = desk.world().works.filter((w) => w.thread === thread && w.job && !w.into).at(-1);
       const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title: by ? undefined : title });
       const id = deps.uuid();
-      desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false }].slice(-MOST_WORKS) });
-      void run(id, (tell) => computers.give({ id, chat: thread, text: task, files, choice, after: before?.job, earlier: earlierOf(said.at(-1)?.text === task ? said.slice(0, -1) : said) }, tell));
+      desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false, ...(into ? { into: into.id } : {}) }].slice(-MOST_WORKS) });
+      void run(id, (tell) => (into ? onward(id, into, task, files, tell) : deps.computers()!.give({ id, chat: thread, text: task, files, choice: choice!, after: before?.job, earlier: earlierOf(said.at(-1)?.text === task ? said.slice(0, -1) : said) }, tell)));
       return id;
     },
     /** After a restart: what was going on is followed again. */
