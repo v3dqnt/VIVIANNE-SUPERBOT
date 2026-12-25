@@ -30,9 +30,11 @@ export const store = {
   models: kept('models'),
   person: kept('person', true),
   sarvam: kept('sarvam-key', true),
-  composio: kept('composio-key', true),
   /** Whose that key is, and whether their account has it. */
   sarvamNote: kept('sarvam-note', true),
   /** This phone's id and signing key: whoever has them can give the person's computers work. */
   device: kept('device', true),
 };
+
+/** Earlier versions kept a Composio key here. Apps go through the account now, so it is taken off the phone. */
+export const forgetOldKeys = () => kept('composio-key', true).forget();

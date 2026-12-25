@@ -1,4 +1,4 @@
-import { earlierOf, fromBase64, hear, type JobEvent, type Machine, railOf, readChoice, toBase64, tooMuch, whoRuns } from './jobs';
+import { earlierOf, fromBase64, hear, type JobEvent, type Machine, pickerRails, railOf, readChoice, toBase64, tooMuch, whoRuns } from './jobs';
 
 const model = (id: string, children?: { id: string; name: string }[]) => ({ id, name: id.toUpperCase(), children });
 const machine = (name: string, more: Partial<Machine>): Machine => ({ id: name, name, cloud: false, live: true, seen_at: 0, seats: [], ...more });
@@ -60,4 +60,12 @@ test('what was said before keeps the newest, and a damaged choice reads as none'
   expect(long.length).toBeLessThanOrEqual(6000);
   expect(readChoice('{"seat":"a","model":"b","name":"c"}')).toEqual({ seat: 'a', model: 'b', name: 'c' });
   for (const bad of [null, '', '{}', '[1]', '{"seat":1,"model":"b","name":"c"}']) expect(readChoice(bad)).toBeNull();
+});
+
+test('a computer with the same Sarvam key does not list Sarvam twice', () => {
+  const seat = (id: string) => ({ id, name: id, kind: 'provider', models: [{ id: `${id}-1`, name: `${id} 1` }] });
+  const pc = (name: string) => ({ id: name, name, cloud: false, live: true, seen_at: 0, seats: [seat('sarvam'), seat('openai')] });
+  const rails = pickerRails([{ id: 'sarvam-105b', name: 'Sarvam 105B' }], [pc('a'), pc('b')]);
+  expect(rails.map((r) => r.key)).toEqual(['sarvam', 'openai']);
+  expect(rails[0]!.models.map((m) => m.id)).toEqual(['sarvam-105b']);
 });

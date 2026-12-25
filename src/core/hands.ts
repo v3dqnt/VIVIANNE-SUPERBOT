@@ -25,7 +25,7 @@ export type Done = { text: string; /** What the person sees it did. */ step: str
 /** The step of a turn in which something was forgotten. */
 export const FORGOT = 'Forgot something';
 const MOST_WATCHES = 20;
-const NO_APPS = 'No apps are connected: the person has to sign in, or add a Composio key of their own, under Settings first.';
+const NO_APPS = 'No apps are connected: the person has to sign in under Settings first.';
 const NO_MEMORY = 'Memory is in the account, and nobody is signed in. They can sign in under Settings.';
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const fields = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});

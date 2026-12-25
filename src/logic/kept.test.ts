@@ -8,6 +8,12 @@ test('damaged models fall back to Sarvam, and nothing goes straight to a compute
   expect(readModels(JSON.stringify({ brain: 'glm5.3', worker, direct: true }))).toEqual({ brain: 'glm5.3', worker, direct: true });
 });
 
+test('a Sarvam model picked from a computer is thought with on the phone', () => {
+  const worker = { seat: 'sarvam', model: 'sarvam-105b', name: 'Sarvam 105B' };
+  expect(readModels(JSON.stringify({ brain: 'glm5.3', worker, direct: true }))).toEqual({ brain: 'sarvam-105b', worker: null, direct: false });
+  expect(readModels(JSON.stringify({ brain: 'glm5.3', worker, direct: false }))).toEqual({ brain: 'glm5.3', worker: null, direct: false });
+});
+
 test('a person without an id or a token is nobody', () => {
   for (const text of [null, 'x', '{}', '{"user":"u"}', '{"user":"","token":"t"}']) expect(readPerson(text)).toBeNull();
   expect(readPerson('{"user":"u","token":"t","by":"clerk"}')).toEqual({ user: 'u', name: null, token: 't', by: 'clerk' });

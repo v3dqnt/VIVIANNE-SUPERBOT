@@ -140,6 +140,20 @@ export function railOf(machines: Machine[]): Rail[] {
   return [...rail.values()].sort((a, b) => Number(a.agent) - Number(b.agent));
 }
 
+export const SARVAM = 'sarvam';
+
+/**
+ * The bot's own mind first: Sarvam's model and its Token Factory's. A computer with the same Sarvam key lists them too,
+ * and those are left out: the phone asks Sarvam itself, whether that computer is on or not.
+ */
+export function pickerRails(brains: { id: string; name: string }[], machines: Machine[]): Rail[] {
+  const own: Rail = {
+    key: SARVAM, seat: SARVAM, name: 'Sarvam', mark: SARVAM, agent: false,
+    models: brains.map((b) => ({ id: b.id, choice: { seat: SARVAM, model: b.id, name: b.name }, place: { at: 'cloud', name: 'Sarvam' } })),
+  };
+  return [own, ...railOf(machines).filter((r) => r.key !== SARVAM)];
+}
+
 /** What was said before, newest kept, for a computer that does not have the conversation. */
 export function earlierOf(said: { from: 'you' | 'bot'; text: string }[]): string {
   const lines: string[] = [];

@@ -262,17 +262,18 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** A row that leads somewhere, or does one thing. */
-export function Row({ title, detail, tone = 'muted', icon, onPress, action }: { title: string; detail?: string; tone?: Tone; icon?: IconName; onPress?: () => void; action?: ReactNode }) {
+export function Row({ title, detail, tone = 'muted', icon, mark, end = 'next', label, onPress, action }: { title: string; /** What pressing it does, when the title does not say. */ label?: string; end?: IconName; detail?: string; tone?: Tone; icon?: IconName; mark?: ReactNode; onPress?: () => void; action?: ReactNode }) {
   const palette = usePalette();
   return (
     <Pressable
       accessible={!action}
+      accessibilityLabel={label}
       accessibilityRole={onPress ? 'button' : undefined}
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: pressed ? palette.surface2 : 'transparent' })}
     >
-      {icon && <Icon name={icon} size={22} color={palette.muted} />}
+      {mark ?? (icon && <Icon name={icon} size={22} color={palette.muted} />)}
       <View style={{ flex: 1, gap: 2 }}>
         <T type="strong" numberOfLines={3}>
           {title}
@@ -283,7 +284,7 @@ export function Row({ title, detail, tone = 'muted', icon, onPress, action }: { 
           </T>
         )}
       </View>
-      {action ?? (onPress && <Icon name="next" size={20} color={palette.subtle} />)}
+      {action ?? (onPress && <Icon name={end} size={20} color={palette.subtle} />)}
     </Pressable>
   );
 }
