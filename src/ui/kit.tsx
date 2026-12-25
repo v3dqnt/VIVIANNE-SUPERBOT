@@ -284,7 +284,7 @@ export function Row({ title, detail, tone = 'muted', icon, mark, end = 'next', l
           {title}
         </T>
         {!!detail && (
-          <T type="small" tone={tone}>
+          <T type="small" tone={tone} numberOfLines={2}>
             {detail}
           </T>
         )}
@@ -297,7 +297,7 @@ export function Row({ title, detail, tone = 'muted', icon, mark, end = 'next', l
 /** Something did not load: what, and the way out. */
 export function Problem({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
-    <View style={{ paddingHorizontal: 20, gap: 16 }} accessibilityLiveRegion="polite">
+    <View style={{ paddingHorizontal: 20, paddingBottom: 16, gap: 12 }} accessibilityLiveRegion="polite">
       <T tone="muted">{what}</T>
       <Button label="Try again" onPress={onRetry} />
     </View>

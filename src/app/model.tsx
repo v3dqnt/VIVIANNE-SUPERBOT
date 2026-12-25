@@ -84,7 +84,7 @@ function ModelRow({ row, chosen, all, onPress }: { row: Row; chosen: boolean; al
 /** The desktop's model picker: a rail of providers and coding agents, the models of one, and a search over all of them. */
 export default function ModelPicker() {
   const palette = usePalette();
-  const { engine, sarvam, machines, models, service, refresh } = useApp();
+  const { engine, sarvam, machines, models, service, stale, refresh } = useApp();
   const [brains, setBrains] = useState(DEFAULT);
   useEffect(() => {
     if (sarvam) sarvam.brains().then((all) => all.length && setBrains(all), () => {});
@@ -110,7 +110,7 @@ export default function ModelPicker() {
   return (
     <Screen>
       <Back title="Choose a model" />
-      {machines.failed && <Problem what="Could not look for your computers." onRetry={() => void refresh()} />}
+      {machines.failed && !stale && <Problem what="Could not look for your computers." onRetry={() => void refresh()} />}
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <View style={{ width: 72 }}>
             <ScrollView accessibilityRole="tablist" contentContainerStyle={{ alignItems: 'center', gap: 4, paddingBottom: 24 }}>
@@ -167,7 +167,7 @@ export default function ModelPicker() {
                     <T type="small" tone="muted">
                       Open Vivianne on your computer to use its models here.
                     </T>
-                    {!service && <Button label="Sign in" onPress={() => router.push('/sign-in')} />}
+                    {(!service || stale) && <Button label="Sign in" onPress={() => router.push('/sign-in')} />}
                   </View>
                 )
               }

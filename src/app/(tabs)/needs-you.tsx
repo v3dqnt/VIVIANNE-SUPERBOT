@@ -25,15 +25,15 @@ function Threads({ over, now, onProblem }: { over: Over[]; now: number; onProble
 
 /** Conversations in the cloud and on the person's computers that finished their turn and wait for the next words. */
 export default function NeedsYou() {
-  const { bot, person } = useApp();
+  const { bot, person, stale } = useApp();
   const over = useOver();
   const [now, setNow] = useState(Date.now);
   const [problem, setProblem] = useState('');
-  const signedIn = !!person;
+  const signedIn = !!person && !stale;
   useWhileOpen(
     useCallback(async () => {
       setNow(Date.now());
-      if (signedIn) await bot.sync().then(() => setProblem(''), () => setProblem('Your account could not be reached. This is what was known before.'));
+      if (signedIn) await bot.sync().then(() => setProblem(''), () => setProblem('Your account could not be reached.'));
     }, [bot, signedIn]),
   );
   const [fresh, rest] = [over.filter((o) => o.fresh), over.filter((o) => !o.fresh)];
@@ -46,6 +46,7 @@ export default function NeedsYou() {
             {problem}
           </T>
         )}
+        {stale && <Button label="Sign in again" icon="user" kind="primary" onPress={() => router.push('/sign-in')} />}
         {!!fresh.length && (
           <Section title="Finished">
             <Threads over={fresh} now={now} onProblem={setProblem} />
@@ -60,7 +61,7 @@ export default function NeedsYou() {
           <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 32, paddingBottom: 48 }}>
             <T type="heading">All caught up</T>
             <View style={{ height: 8 }} />
-            {!signedIn && <Button label="Sign in" kind="primary" onPress={() => router.push('/sign-in')} />}
+            {!person && <Button label="Sign in" kind="primary" onPress={() => router.push('/sign-in')} />}
           </Animated.View>
         )}
       </ScrollView>

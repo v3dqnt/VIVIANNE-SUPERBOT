@@ -106,7 +106,7 @@ function Welcome() {
 }
 
 export default function Chat() {
-  const { chat, refresh, engine } = useApp();
+  const { chat, refresh, engine, stale } = useApp();
   // While it is looked at, nothing said here is also sent as a notification.
   useFocusEffect(
     useCallback(() => {
@@ -152,6 +152,11 @@ export default function Chat() {
           ListFooterComponent={<Asks key={current} />}
         />
         <AsksElsewhere />
+        {stale && (
+          <View style={{ paddingHorizontal: 12, paddingTop: 8 }}>
+            <Button label="Sign in again" icon="user" kind="primary" onPress={() => router.push('/sign-in')} />
+          </View>
+        )}
         <Composer />
       </AboveKeyboard>
     </Screen>
