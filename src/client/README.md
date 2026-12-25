@@ -1,9 +1,5 @@
 # src/client
 
-`types.ts` is the one interface. `sample.ts` is made-up data that follows the bot's rules. `hub.ts` uses the real
-service for what it has (sign-in, account, conversations, usage, sign-out, health) and sample data for the rest; `live`
-says which is which, and screens show a notice for the rest. `bot.ts` is the superbot: it signs and sends jobs, follows
-them, answers their questions and fetches finished files.
-
-Nothing here writes conversations: that could overwrite the
-desktop's.
+`types.ts` holds the shapes. `hub.ts` talks to the Vivianne service: sign-in, account, usage, health, and one renewal
+when a token has run out. `bot.ts` signs and sends jobs to a computer, follows them, answers what they ask and fetches
+finished files. Memory and conversations are in `../core`, on top of the same calls.

@@ -4,7 +4,9 @@
   sends no such flag, so it is judged here and unknown tools count as destructive.
 - `call.ts`: call states, and when the bot may ring (never 22:00 to 08:00).
 - `voiceNote.ts`: hold to record, including letting go before the microphone is ready.
-- `settings.ts`: everything off unless turned on.
+- `ears.ts`: when somebody has stopped talking, from the loudness of the room.
+- `language.ts`: which language a text is in, for the voice. `kept.ts`: reading back saved choices.
+- `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `jobs.ts`: the job shapes shared with the computer, signing, the pairing code, who does a message (a computer that is on,
   then the cloud), the model picker's rail.

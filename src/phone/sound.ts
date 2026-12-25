@@ -1,0 +1,66 @@
+import { type AudioPlayer, createAudioPlayer, type RecordingOptions, RecordingPresets, setAudioModeAsync } from 'expo-audio';
+import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
+
+import type { VoiceNote } from '../client/types';
+import type { Bytes, Sarvam } from '../core/sarvam';
+import { fromBase64 } from '../logic/jobs';
+import { languageOf } from '../logic/language';
+
+/** Speech, small, and on Android in a form that can be cut: Saaras takes 30 seconds at a time. */
+export const RECORDING: RecordingOptions = {
+  ...RecordingPresets.HIGH_QUALITY,
+  directory: 'document',
+  isMeteringEnabled: true,
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 48000,
+  android: { extension: '.aac', outputFormat: 'aac_adts', audioEncoder: 'aac' },
+};
+
+export const recorded = async (note: VoiceNote): Promise<Bytes> =>
+  Platform.OS === 'web' ? new Uint8Array(await (await fetch(note.uri)).arrayBuffer()) : new File(note.uri).bytes();
+
+/** One voice at a time. */
+let playing: { player: AudioPlayer; end(): void } | null = null;
+let turn = 0;
+
+export function hush(): void {
+  turn += 1;
+  playing?.end();
+}
+
+/** Says it with Bulbul, and ends when it is said or stopped. `false`: there was nothing to say, or no voice for it. */
+export async function say(sarvam: Sarvam, text: string, language = languageOf(text)): Promise<boolean> {
+  hush();
+  const mine = turn;
+  const audio = await sarvam.speak(text, language);
+  if (!audio) return false;
+  if (mine !== turn) return true;
+  let uri = `data:audio/mpeg;base64,${audio}`;
+  let file: File | null = null;
+  if (Platform.OS !== 'web') {
+    const folder = new Directory(Paths.cache, 'said');
+    folder.create({ intermediates: true, idempotent: true });
+    file = new File(folder, `${mine}.mp3`);
+    file.create({ overwrite: true });
+    await file.write(fromBase64(audio));
+    uri = file.uri;
+  }
+  await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+  if (mine !== turn) return true;
+  await new Promise<void>((done) => {
+    const player = createAudioPlayer(uri);
+    const end = () => {
+      if (playing?.player !== player) return;
+      playing = null;
+      player.remove();
+      done();
+    };
+    playing = { player, end };
+    player.addListener('playbackStatusUpdate', (now) => now.didJustFinish && end());
+    player.play();
+  });
+  if (file?.exists) file.delete();
+  return true;
+}

@@ -1,0 +1,7 @@
+# src/phone
+
+- `engine.ts`: one assistant for the screens and the background task, with its keys, settings and account.
+- `background.ts`: a look around now and then while the app is closed. Android decides when, at most every 15 minutes.
+- `clerk.ts`: the session of a sign-in inside the app, and where else the account is signed in.
+- `sound.ts`: recording (AAC in ADTS form, 16 kHz) and speaking. `notes.ts`: notifications, reminders and rings.
+- `storage.ts`: keys and codes in the phone's secure store. `disk.ts`: everything else, in the app's own folder.

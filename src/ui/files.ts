@@ -1,13 +1,18 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-import type { FileToSend } from '../client/types';
+import type { FileToSend, KeptFile } from '../client/types';
 
+/** Copies of what was attached go after this long. A question waits for its answer for a day. */
+const KEEP_MS = 2 * 86_400_000;
 const web = Platform.OS === 'web';
 let picks = 0;
 
 /** A name with nothing in it that could lead out of a folder. */
 const plainName = (name: string) => name.replace(/[/\\:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '') || 'file';
+
+/** A file picked earlier. */
+export const keptFile = (kept: KeptFile): FileToSend => ({ ...kept, bytes: () => new File(kept.path).bytes() });
 
 /** Android's own file and photo picker. Empty when the person closed it. */
 export async function pickFiles(): Promise<FileToSend[]> {
@@ -15,7 +20,9 @@ export async function pickFiles(): Promise<FileToSend[]> {
   const picked = await File.pickFileAsync({ multipleFiles: true });
   if (picked.canceled) return [];
   // Android names a picked file by a number. A copy of it gets its real name, and stays readable until it is sent.
-  const into = new Directory(Paths.cache, 'to-send', `${Date.now()}-${++picks}`);
+  const all = new Directory(Paths.document, 'attached');
+  for (const old of all.exists ? all.list() : []) if (Date.now() - parseInt(old.name, 10) > KEEP_MS) old.delete();
+  const into = new Directory(all, `${Date.now()}-${++picks}`);
   into.create({ intermediates: true, idempotent: true });
   const files: FileToSend[] = [];
   for (const [i, file] of picked.result.entries()) {
@@ -24,7 +31,7 @@ export async function pickFiles(): Promise<FileToSend[]> {
     const copy = own.list().find((f): f is File => f instanceof File);
     if (!copy) continue;
     // `name` is already decoded.
-    files.push({ name: copy.name, size: copy.size, bytes: () => copy.bytes(), forget: () => own.delete() });
+    files.push(keptFile({ name: copy.name, size: copy.size, path: copy.uri }));
   }
   return files;
 }

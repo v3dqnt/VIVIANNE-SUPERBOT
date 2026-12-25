@@ -1,21 +1,20 @@
-/** What the person lets this phone and bot do. Everything starts off. */
-export const OFF = { microphone: false, notifications: false, botCalls: false, approve: false };
+/** What the person lets this phone and the bot do. It acts by itself unless they say otherwise. */
+export const DEFAULTS = { auto: true, microphone: true, notifications: true, botCalls: true, approve: true };
 
-export type Settings = typeof OFF;
+export type Settings = typeof DEFAULTS;
 
-/** Missing or damaged data reads as off: only a stored `true` turns something on. */
-export function readSettings(text: string | null): Settings {
-  let stored: Record<string, unknown> = {};
+const parse = (text: string | null): Record<string, unknown> => {
   try {
     const value: unknown = JSON.parse(text ?? '');
-    if (value && typeof value === 'object') stored = value as Record<string, unknown>;
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   } catch {
-    // Nothing readable: all off.
+    return {};
   }
-  return {
-    microphone: stored.microphone === true,
-    notifications: stored.notifications === true,
-    botCalls: stored.botCalls === true,
-    approve: stored.approve === true,
-  };
+};
+
+/** What was turned off stays off. Something stored that is neither yes nor no counts as off. */
+export function readSettings(text: string | null): Settings {
+  const stored = parse(text);
+  const read = (key: keyof Settings) => (key in stored ? stored[key] === true : DEFAULTS[key]);
+  return { auto: read('auto'), microphone: read('microphone'), notifications: read('notifications'), botCalls: read('botCalls'), approve: read('approve') };
 }
