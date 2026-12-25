@@ -16,7 +16,7 @@ function Threads({ over, now, onProblem }: { over: Over[]; now: number; onProble
       key={o.thread}
       icon={o.failed ? 'failed' : o.fresh ? 'done' : 'chat'}
       title={o.title || 'A conversation'}
-      detail={`${o.failed ? 'Did not work' : 'Finished'} on ${o.where}, ${ago(o.at, now)}`}
+      detail={`${o.failed ? 'Did not work' : 'Finished'}, ${o.where}, ${ago(o.at, now)}`}
       tone={o.failed ? 'danger' : 'muted'}
       onPress={() => void bot.open(o.thread).then(() => router.navigate('/'), (e: unknown) => onProblem(e instanceof Error ? e.message : 'This conversation could not be opened.'))}
       action={<Round label={`Nothing more for: ${o.title}`} icon="check" fill="transparent" onPress={() => bot.done(o.thread)} />}

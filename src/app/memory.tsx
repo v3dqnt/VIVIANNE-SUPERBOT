@@ -38,7 +38,7 @@ export default function Memory() {
 
   async function forget(fact: Fact) {
     setKnown((was) => ({ ...was, [part]: was[part] && { count: was[part].count - 1, facts: was[part].facts.filter((f) => f !== fact) } }));
-    const done = await memory!.write(part, [{ do: 'forget', args: { id: fact.id } }]).catch(() => null);
+    const done = await memory!.write(part, [fact.id, ...(fact.same ?? [])].map((id) => ({ do: 'forget', args: { id } }))).catch(() => null);
     if (!done) setProblem('Kept on this phone, and forgotten once your account can be reached.');
   }
 
