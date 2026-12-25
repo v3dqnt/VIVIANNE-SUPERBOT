@@ -24,6 +24,7 @@ Vivianne and its service are older and are not part of this entry.
 - **Needs you**: the conversations in the cloud and on your computers that finished their turn and wait for you.
 - **Activity**: the week, day by day: what you talked about, what got done, and what is still to come.
 - **Uses your apps**: mail, calendar, Slack and many more, through [Composio](https://composio.dev).
+- **Searches the web** for weather, news, prices and whatever else changes, through [Tavily](https://tavily.com).
 - **Works on your computer**: with a coding agent or model you already have there.
 
 ## Sarvam products used

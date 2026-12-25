@@ -26,13 +26,19 @@ export async function mayListen(): Promise<boolean> {
   return (await AudioModule.getRecordingPermissionsAsync()).granted || (await AudioModule.requestRecordingPermissionsAsync()).granted;
 }
 
+/** Letting go of a player does not silence it on Android: it plays on until it is cleaned up. */
+function silence(player: AudioPlayer) {
+  player.pause();
+  player.remove();
+}
+
 /** Rings until it is told to stop. */
 export function ring(): () => void {
   const player = createAudioPlayer(require('../../assets/ring.wav'));
   player.loop = true;
   void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: false }).catch(() => {});
   player.play();
-  return () => player.remove();
+  return () => silence(player);
 }
 
 /** One voice at a time. */
@@ -68,7 +74,7 @@ export async function say(sarvam: Sarvam, text: string, language = languageOf(te
     const end = () => {
       if (playing?.player !== player) return;
       playing = null;
-      player.remove();
+      silence(player);
       done();
     };
     playing = { player, end };

@@ -32,8 +32,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     void alone.ended(id).catch(() => {});
   });
   const hands = makeHands(desk, works);
-  alone = unasked(desk, hands);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
+  alone = unasked(desk, hands, turns);
   let ticking: Promise<void> | null = null;
   let syncing: Promise<boolean> | null = null;
   let pushing: Promise<unknown> = Promise.resolve();
@@ -120,6 +120,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     save: desk.save,
     sync,
     used: () => alone.used(),
+    /** What to say on a call they asked for, once it has been found out. */
+    arrive: (reminder: string) => alone.arrive(reminder),
 
     /** Sends to the assistant, which answers from the phone and gives a computer only what needs one. A conversation of a computer's goes on there. */
     send(said: Said) {

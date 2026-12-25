@@ -6,6 +6,7 @@ import type { FileToSend, KeptFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
 import type { Choice } from '../logic/jobs';
 import type { Composio } from './composio';
+import type { Web } from './web';
 import type { Disk } from './disk';
 import type { MemoryClient } from './memory';
 import type { Bytes, Sarvam } from './sarvam';
@@ -27,6 +28,7 @@ export type Deps = {
   /** The model it thinks with: one of Sarvam's. */
   brain(): string;
   apps(): Composio | null;
+  web(): Web | null;
   computers(): Computers | null;
   /** The model on a computer that does the work, if the person chose one. */
   worker(): Choice | null;
@@ -71,6 +73,7 @@ export async function openDesk(given: Deps, fresh = false) {
     computers: () => (mine() ? given.computers() : null),
     sarvam: () => (closed ? null : given.sarvam()),
     apps: () => (closed ? null : given.apps()),
+    web: () => (closed ? null : given.web()),
     notify: (note) => void (closed || given.notify(note)),
     schedule: (reminders) => void (closed || given.schedule(reminders)),
   };
