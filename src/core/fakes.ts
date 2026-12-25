@@ -43,7 +43,7 @@ export function fakeApps(answer: (right: string, tool: string, args: unknown) =>
       return answer(right, tool, args);
     },
     link: async () => 'https://connect.test/x',
-    apps: async () => [{ slug: 'gmail', name: 'Gmail', connected: true }],
+    apps: async () => [{ slug: 'gmail', name: 'Gmail', connected: true, own: true }],
   } as unknown as Composio;
   return { apps, ran };
 }

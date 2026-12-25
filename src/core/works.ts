@@ -1,5 +1,5 @@
 import type { FileToSend, Tell } from '../client/types';
-import { type Choice, earlierOf, railOf } from '../logic/jobs';
+import { type Choice, earlierOf, railOf, whoRuns } from '../logic/jobs';
 import type { Desk } from './desk';
 
 const why = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
@@ -12,13 +12,18 @@ export function works(desk: Desk, ended: (id: string) => void) {
   const going = new Set<string>();
   const change = (id: string, part: object) => desk.set({ works: desk.world().works.map((w) => (w.id === id ? { ...w, ...part } : w)) });
 
-  /** What the person chose, or a coding agent that is on, or any model that is. */
-  async function worker(): Promise<Choice> {
+  /** What the person chose, or a coding agent that is on, or any model that is. With no computer on, the cloud. */
+  async function worker(chosen = deps.worker()): Promise<Choice> {
     const computers = deps.computers();
     if (!computers) throw new Error('Nobody is signed in, so there is no computer to give this to. They can sign in under Settings.');
-    const chosen = deps.worker();
+    const machines = await computers.machines().catch((error: unknown) => {
+      if (chosen) return null;
+      throw error;
+    });
+    if (chosen && (!machines || whoRuns(machines, chosen).at !== 'nobody')) return chosen;
+    if (!machines!.some((m) => m.live && !m.cloud) && (await computers.cloud())) return { seat: 'sarvam', model: deps.brain(), name: 'Sarvam, in the cloud' };
     if (chosen) return chosen;
-    const all = railOf(await computers.machines()).flatMap((r) => r.models.map((m) => ({ ...m, agent: r.agent })));
+    const all = railOf(machines!).flatMap((r) => r.models.map((m) => ({ ...m, agent: r.agent })));
     const on = all.filter((m) => m.place.at !== 'nobody');
     const found = on.find((m) => m.agent) ?? on[0] ?? all[0];
     if (!found) throw new Error('No computer has listed a model or a coding agent yet. Vivianne must be open there and signed in to the same account.');
@@ -75,7 +80,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
     },
     /** Starts it and comes back at once; the rest happens in the conversation. */
     async start(thread: string, title: string, task: string, files: FileToSend[], by?: Choice): Promise<string> {
-      const choice = by ?? (await worker());
+      const choice = await worker(by);
       const computers = deps.computers()!;
       const said = desk.thread(thread)?.messages ?? [];
       const before = desk.world().works.filter((w) => w.thread === thread && w.job).at(-1);
