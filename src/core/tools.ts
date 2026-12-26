@@ -29,17 +29,22 @@ export const MEMORY: Tool[] = [
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
 ];
 
-export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer, or on a cloud machine when that is off. Only for writing code, working in their projects, and making or changing files. Not for their apps, mail or questions. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents, research, data, converting, making things. When unsure, or when they name a project or a thread, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+  kind: { type: 'string', enum: ['code', 'superbot'] },
   title: text('What it is, in a few words.'),
-  task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
-  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. It keeps its project, its model and what was said in it. Leave it out for something new.'),
+  task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right. Keep their own names for projects and files.'),
+  project: text('The project or thread they named, in their words. Leave it out if they named none.'),
+  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. Leave it out for something new.'),
+  model: text('Only when they ask for a model by name. work_status lists them.'),
+  thinking: { type: 'string', enum: ['off', 'low', 'medium', 'high'], description: 'Only when they say how hard to think.' },
+  place: { type: 'string', enum: ['pc', 'cloud'], description: 'Only when they say where.' },
   call: { type: 'boolean', description: 'true when they ask to be called once it is done.' },
-}, ['title', 'task']);
+}, ['kind', 'title', 'task']);
 export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
   words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
 });
 
-export const WORK: Tool[] = [START_WORK, FIND_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
+export const WORK: Tool[] = [START_WORK, FIND_WORK, tool('work_status', 'What was given to the computer lately, how far it is, which computers are on and what models they have.', {})];
 
 export const FIND_APPS = tool('find_app_tools', "Find tools in the user's apps (mail, calendar, chat, documents, code hosting and many more) for one need. Gives each tool's name and inputs, and whether its app is connected.", {
   need: text('What must be done, in a few words: read unread mail.'),

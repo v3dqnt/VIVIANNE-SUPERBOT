@@ -10,8 +10,13 @@ export type Handover = {
   /** By name, when the person said or was asked. `null`: the computer finds it. */
   project: string | null;
   thread: string | null;
+  /** What else the computer must know for it. */
+  needs?: string[];
 };
 export type Picks = { choice: Choice; mode: Mode; thinking?: Thinking };
+
+/** What `start_work` was asked to do that waits on the start card: all but a plain task for the Superbot section. */
+export const isCode = (args: Record<string, unknown>) => args.kind !== 'superbot' || !!args.thread || !!args.project;
 
 /** From the freest to the most careful. */
 export const MODES: { id: Mode; label: string; says: string }[] = [
@@ -28,15 +33,15 @@ export const THINKING: { id: Thinking; label: string }[] = [
 
 /** What a computer must know before it is given such work. An older one would ignore the mode and just begin. */
 const NEEDS = ['kind', 'mode'];
-const knows = (m: Machine) => NEEDS.every((part) => m.supports?.includes(part));
+const knows = (m: Machine, more: string[]) => [...NEEDS, ...more].every((part) => m.supports?.includes(part));
 
 /** The computers that can take it now, or why there are none. */
-export function takers(machines: Machine[], worker: string | null): { able: Machine[]; why: string | null } {
+export function takers(machines: Machine[], worker: string | null, more: string[] = []): { able: Machine[]; why: string | null } {
   const meant = machines.filter((m) => !m.cloud && (!worker || m.id === worker));
   if (!meant.length) return { able: [], why: worker ? 'The computer this is for is no longer on your account.' : 'No computer is on your account yet. Open Vivianne on one and sign in.' };
   const on = meant.filter((m) => m.live);
   if (!on.length) return { able: [], why: meant.length === 1 ? `${meant[0]!.name} is off. Open Vivianne there to start this.` : 'None of your computers is on. Open Vivianne on one to start this.' };
-  const able = on.filter(knows);
+  const able = on.filter((m) => knows(m, more));
   return able.length ? { able, why: null } : { able, why: `Update Vivianne on ${on[0]!.name} to start this from here.` };
 }
 
@@ -91,4 +96,15 @@ export function fit(able: Machine[], picks: Picks | null): Picks | null {
   if (!mode) return null;
   const level = picks.thinking && thinking.includes(picks.thinking) ? picks.thinking : thinking.includes('medium') ? 'medium' : thinking[0];
   return { choice: picks.choice, mode, ...(level ? { thinking: level } : {}) };
+}
+
+/** The model they named in words: the one with exactly that name, else the only one whose name holds them all. */
+export function named(machines: Machine[], words: string): { choice: Choice } | { close: string[] } {
+  const all = railOf(machines).flatMap((r) => r.models.map((m) => m.choice));
+  const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const want = plain(words);
+  const exact = all.filter((c) => plain(c.name) === want || plain(c.sub ?? c.model) === want);
+  const found = exact.length ? exact : all.filter((c) => want.split(' ').every((w) => plain(`${c.name} ${c.model} ${c.sub ?? ''}`).includes(w)));
+  if (want && new Set(found.map((c) => c.name)).size === 1) return { choice: found[0]! };
+  return { close: [...new Set((found.length ? found : all).map((c) => c.name))].slice(0, 8) };
 }

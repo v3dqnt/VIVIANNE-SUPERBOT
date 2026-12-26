@@ -3,12 +3,10 @@ import { Pressable, View } from 'react-native';
 import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { plain } from '../../logic/approvals';
+import type { Spot } from '../../logic/jobs';
 import { feel } from '../feel';
 import { Icon } from '../Icon';
 import { Button, T, usePalette } from '../kit';
-
-/** Where work could go: a project, and one of its conversations or a new one. */
-export type Spot = { project: string; name: string; thread: string | null; title: string | null };
 
 /** The computer could not tell which project was meant, so nothing was started. One tap sends it on, as it was picked. */
 export function PlaceCard({ title, spots, onPick, onNotNow }: { title: string; spots: Spot[]; onPick: (spot: Spot) => Promise<void>; onNotNow: () => void }) {

@@ -32,7 +32,8 @@ export type Phone = {
 
 type Call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeout?: number) => Promise<T>;
 /** `chat` is the folder on the computer it works in, and `after` the job before it there. */
-export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string } };
+export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string }; /** How and where it is to be done. */ how?: How };
+export type How = Pick<Order, 'kind' | 'find' | 'worker' | 'project' | 'title' | 'mode' | 'thinking' | 'switch_model'>;
 /** A phone that may give the person's computers work. */
 export type Phones = { id: string; name: string; since: number; here: boolean };
 type Known = { job: Job; order: Order; events: JobEvent[] };
@@ -122,14 +123,20 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   function reply(it: Known, cloud?: string): Partial<Message> {
     const { job, events } = it;
     const over = isOver(job.status);
-    const { text, steps, notes, files } = hear(events, over);
+    const { text, steps, notes, files, spots, coding } = hear(events, over);
     const on = nameOf(job.worker);
     const ended =
       job.status === 'failed' ? job.error || 'It did not work, and gave no reason.'
       : job.status === 'cancelled' ? 'Stopped.'
       : '';
+    const next =
+      spots?.length ? 'I am not sure which project this belongs to. Pick one below, and nothing starts until you do.'
+      : coding !== undefined ? 'This turned out to be work on one of your projects. Choose how to run it below.'
+      : '';
     return {
-      text: [text, ...notes, ended].filter(Boolean).join('\n\n') || (over ? 'Done.' : ''),
+      text: [text, ...notes, ended, next].filter(Boolean).join('\n\n') || (over ? 'Done.' : ''),
+      ...(over && spots?.length ? { spots } : {}),
+      ...(over && coding !== undefined ? { coding } : {}),
       steps,
       files: files.map((f) => ({ ...f, job: job.id })),
       ...(on ? { on: on.cloud ? 'the cloud' : on.name } : {}),
@@ -163,7 +170,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         tell(reply(it, cloud.says));
         if (isOver(it.job.status)) return;
         if (!machines.some((m) => m.id === it.job.worker)) await look().catch(() => {});
-        if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && Date.now() >= cloud.next) {
+        if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && !it.order.worker && !it.order.find && Date.now() >= cloud.next) {
           cloud = whoRuns(machines, it.order).at === 'nobody' ? await wake() : { says: '', next: 0 };
         }
       } catch (error) {
@@ -207,7 +214,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     follow,
 
     /** Gives a computer something to do, and tells how it goes until it is over. */
-    async give({ id, chat, text, files, choice, after, earlier, home }: Give, tell: Tell): Promise<void> {
+    async give({ id, chat, text, files, choice, after, earlier, home, how }: Give, tell: Tell): Promise<void> {
       const problem = tooMuch(files);
       if (problem) throw new Error(problem);
       tell({ doing: files.length ? 'Reading your files' : 'Sending' });
@@ -220,6 +227,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         seat: choice.seat,
         model: choice.model,
         ...(choice.sub ? { sub: choice.sub } : {}),
+        ...how,
         ...home,
         ...(after ? { after } : {}),
         earlier,

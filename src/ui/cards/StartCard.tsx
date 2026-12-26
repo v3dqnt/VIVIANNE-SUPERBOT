@@ -41,7 +41,7 @@ export function StartCard({ work, machines, first, may, onStart, onNotNow }: Pro
   // Read by a second tap before React has redrawn.
   const gone = useRef(false);
 
-  const { able, why } = takers(machines ?? [], work.worker);
+  const { able, why } = takers(machines ?? [], work.worker, work.needs);
   const choice = chosen ?? first?.choice;
   const wanted = choice ? { choice, mode: mine.mode ?? first?.mode ?? 'auto', thinking: mine.thinking ?? first?.thinking } : null;
   const picks = fit(able, wanted);

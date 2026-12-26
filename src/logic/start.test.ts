@@ -1,5 +1,5 @@
 import type { Machine } from './jobs';
-import { fit, modelsFor, optionsOf, saysOf, takers } from './start';
+import { fit, isCode, modelsFor, named, optionsOf, saysOf, takers } from './start';
 
 const pc: Machine = {
   id: 'pc', name: 'Studio PC', cloud: false, live: true, seen_at: 0, supports: ['kind', 'mode', 'project', 'thinking'],
@@ -45,4 +45,14 @@ test('picks are made fit, and never into a mode that asks less', () => {
   expect(fit([pc], { choice: { ...big, model: 'gone' }, mode: 'ask' })).toBeNull();
   expect(fit([pc], null)).toBeNull();
   expect(saysOf('ask', { ...coder, sub: 'fast', name: 'Coder, Fast' })).toMatch('allowed in Coder on');
+});
+
+test('a model they named is the exact one or the only one that fits, else the close ones', () => {
+  expect(named([pc], 'big')).toMatchObject({ choice: { seat: 'openai', model: 'big' } });
+  expect(named([pc], 'coder fast')).toMatchObject({ choice: { seat: 'harness', sub: 'fast' } });
+  expect(named([pc], 'gemini')).toEqual({ close: ['Big', 'Plain', 'Coder', 'Coder, Fast'] });
+});
+
+test('anything but a plain task for the Superbot section is code', () => {
+  expect([{ kind: 'code' }, {}, { kind: 'chores' }, { kind: 'superbot', project: 'shop' }, { kind: 'superbot', thread: 't' }, { kind: 'superbot' }].map(isCode)).toEqual([true, true, true, true, true, false]);
 });

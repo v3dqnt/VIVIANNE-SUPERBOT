@@ -1,6 +1,8 @@
 import type { Needs } from '../bot/needs_you';
 import type { Check } from '../bot/watch';
 import type { KeptFile, Message } from '../client/types';
+import type { Spot } from '../logic/jobs';
+import type { Picks } from '../logic/start';
 import { cards } from '../logic/cards/card';
 import type { Disk } from './disk';
 
@@ -43,17 +45,24 @@ export type Work = {
   on?: string;
   /** They asked to be called when it is done. */
   call?: boolean;
+  /** What was sent, kept for when the computer asks where it belongs, or says it is code after all. */
+  sent?: Sent;
   /** Whether the person has looked at how it ended. */
   seen: boolean;
   /** They answered, or said it needs nothing more. */
   closed?: boolean;
 };
 
+/** `picks` and `worker` are set for code only; `earlier` is what had been said when it was asked for. */
+export type Sent = { title: string; task: string; earlier: string; files: KeptFile[]; picks?: Picks; worker?: string; call?: boolean };
+
 /** A question for the person. What waits for a yes is a `Needs` of the bot instead. */
 export type Question = { id: string; thread: string; at: number; text: string } & (
   | { kind: 'asked' }
   | { kind: 'curious'; subject: string }
   | { kind: 'connect'; app: string; url: string }
+  /** The computer could not tell where work belongs. Its id is the work's. */
+  | { kind: 'place'; spots: Spot[] }
 );
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
@@ -73,6 +82,8 @@ export type World = {
   current: string | null;
   works: Work[];
   rang?: Rang;
+  /** How they last started coding work, offered first the next time. */
+  picks?: Picks;
   questions: Question[];
   waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[] })[] };
   curious: { open: string | null; known: Record<string, string | null> };
@@ -146,6 +157,8 @@ export async function load(disk: Disk): Promise<World> {
   if (waiting && typeof waiting.next === 'number' && Array.isArray(waiting.items)) world.waiting = waiting as World['waiting'];
   const curious = fields(saved.curious);
   if (curious && fields(curious.known)) world.curious = { open: typeof curious.open === 'string' ? curious.open : null, known: curious.known as Record<string, string | null> };
+  const picks = fields(saved.picks);
+  if (picks && typeof fields(picks.choice)?.model === 'string' && typeof picks.mode === 'string') world.picks = picks as Picks;
   world.owner = typeof saved.owner === 'string' ? saved.owner : null;
   world.paused = saved.paused === true;
   const rang = fields(saved.rang);

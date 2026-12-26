@@ -8,3 +8,4 @@ What apps gave, under a reply. The shapes and the buttons are decided in `logic/
 - `PlaceCard.tsx`: which project and thread was meant, when the computer could not tell.
 - `MapPicture.tsx`: a still map in the chat, drawn once (`snapshot.ts`), with the pins and the way laid over it. `LiveMap.tsx`: the one that moves, on its own screen. `ground.ts`: where the map comes from, and who is owed.
 - The `.web.tsx` files stand in for the map in the browser build, which is only for looking at screens.
+- `WorkCard.tsx`: the start card for a task that waits: what to offer first, and what Start and Not now do.

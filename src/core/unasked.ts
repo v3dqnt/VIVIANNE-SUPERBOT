@@ -240,7 +240,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   function curious() {
     const world = desk.world();
     const last = Math.max(0, ...world.threads.map((t) => t.at));
-    if (stopped() || !deps.memory() || !last || deps.now() - last < SETTLED_MS || world.questions.some((q) => q.kind !== 'connect')) return;
+    if (stopped() || !deps.memory() || !last || deps.now() - last < SETTLED_MS || world.questions.some((q) => q.kind !== 'connect' && q.kind !== 'place')) return;
     const asking = new Curious(world.curious.open, { ...world.curious.known });
     const next = SUBJECTS.find(([subject]) => !(subject in asking.known));
     if (!next) return;

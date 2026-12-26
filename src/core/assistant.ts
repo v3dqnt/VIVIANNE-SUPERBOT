@@ -2,7 +2,6 @@ import { Curious } from '../bot/curious';
 import type { Json } from '../bot/rust';
 import { slugOf, spoken, WORK } from './apps';
 import { type Deps, openDesk } from './desk';
-import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
@@ -14,6 +13,8 @@ import { outside } from '../bot/prompt';
 import { works as makeWorks } from './works';
 import { timesSaid, unsent } from './threads';
 import type { Message } from '../client/types';
+import type { Spot } from '../logic/jobs';
+import { isCode, type Picks } from '../logic/start';
 import type { Listed, Thread } from './world';
 
 /** What did not reach a computer is said again now, so it does not stay in the way. */
@@ -97,7 +98,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   function settle(id: string, text: string) {
     const last = desk.thread(id)?.messages.filter((m) => m.from === 'bot').at(-1);
     const { questions, curious } = desk.world();
-    const open = questions.filter((q) => q.thread === id && q.kind !== 'connect');
+    // A card they act on stays until they do.
+    const open = questions.filter((q) => q.thread === id && q.kind !== 'connect' && q.kind !== 'place');
     if (!open.length) return;
     desk.set({ questions: questions.filter((q) => !open.includes(q)) });
     const about = open.find((q) => q.kind === 'curious');
@@ -179,7 +181,16 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     done: close,
 
     /** The person says yes to one stored call, once. It runs exactly as it was shown. */
-    async approve(id: number) {
+    async approve(id: number, picks?: Picks) {
+      // Coding work is looked at again before the yes is used up, so that what cannot start keeps its card.
+      const asked = desk.world().waiting.items.find((n) => n.id === id);
+      const coding = asked?.tool === WORK && isCode((asked.args ?? {}) as Record<string, unknown>);
+      let ready: Awaited<ReturnType<typeof works.code>> | undefined;
+      if (coding) {
+        if (!picks) throw new Error('Choose how to run it on its card first.');
+        const a = (asked.args ?? {}) as Record<string, unknown>;
+        ready = await works.code({ title: String(a.title), ...(typeof a.thread === 'string' && a.thread ? { thread: a.thread } : {}) }, picks);
+      }
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
@@ -187,9 +198,11 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       // Written before it runs: a yes counts once even if the app dies now.
       await desk.save();
       if (item.tool === WORK) {
-        const into = typeof args.thread === 'string' ? await workThread(desk, args.thread) : undefined;
-        if (args.thread && !into) throw new Error('That conversation is not in your account any more.');
-        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), into, args.call === true);
+        const said = (name: string) => (typeof args[name] === 'string' ? (args[name] as string) : '');
+        const how = ready ?? (await works.section({ model: said('model'), thinking: said('thinking'), place: said('place') }));
+        if (ready) desk.set({ picks: ready.picks });
+        const earlier = typeof args.earlier === 'string' ? { earlier: args.earlier } : {};
+        works.launch(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), { ...how, ...earlier, call: args.call === true });
         return;
       }
       const apps = deps.apps();
@@ -213,6 +226,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const item = desk.approved(id);
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
+    /** Where work belongs, picked on its card. */
+    place: (question: string, spot: Spot) => works.place(question, spot),
     /** What the person does on a card. */
     act: cardActs.act,
     route: cardActs.route,

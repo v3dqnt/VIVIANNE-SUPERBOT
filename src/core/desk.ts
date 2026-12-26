@@ -4,7 +4,6 @@ import type { Json } from '../bot/rust';
 import type { Bot as Computers } from '../client/bot';
 import type { FileToSend, KeptFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
-import type { Choice } from '../logic/jobs';
 import type { Composio } from './composio';
 import type { Web } from './web';
 import type { Disk } from './disk';
@@ -34,8 +33,6 @@ export type Deps = {
   /** Where the phone is, asked for only when something near them is wanted. `null`: not allowed, or not found. */
   where(): Promise<{ lat: number; lon: number } | null>;
   computers(): Computers | null;
-  /** The model on a computer that does the work, if the person chose one. */
-  worker(): Choice | null;
   memory(): MemoryClient | null;
   account(): AccountThreads | null;
   /** The language it speaks. Empty: the one it is spoken to in. */

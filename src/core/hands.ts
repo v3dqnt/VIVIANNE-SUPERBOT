@@ -3,6 +3,7 @@ import type { Json } from '../bot/rust';
 import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
 import type { Card } from '../logic/cards/card';
+import { isCode } from '../logic/start';
 import { blind, letterCard, replaces, tells } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
@@ -159,6 +160,37 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: 'A Connect button is right here in the conversation. Tell them to press it; go on once it is connected.', step: `Connect ${appName(app)}` };
   }
 
+  /**
+   * Work for their computer. Coding work, and anything that may be, waits on a card where they pick how it is run; a task
+   * for the Superbot section of the computer goes like any other call.
+   */
+  async function work(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+    const [title, task] = [text(args.title) || 'Work', text(args.task)];
+    if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
+    const id = text(args.thread);
+    const project = text(args.project);
+    const into = id ? await workThread(desk, id) : undefined;
+    if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
+    // What they named goes along in their words: the computer looks for it.
+    const whole = project && !into ? `${task}\n(They named: ${project})` : task;
+    const call = args.call === true;
+    const wish = { model: text(args.model), thinking: text(args.thinking), place: text(args.place) };
+    const card = (kind: 'code' | 'superbot', why: string) =>
+      desk.needs(WORK, { title, task: whole, kind, ...wish, ...(id ? { thread: id } : {}), ...(project ? { project } : {}), ...(call ? { call } : {}), earlier: works.earlier(turn.thread, task) }, turn.thread, why, turn.files);
+    // Anything but a plain task for the Superbot section is code.
+    if (isCode(args)) {
+      card('code', `Run this on your computer: ${title}`);
+      return { text: 'Not started. On a card right here in the conversation they pick the model, the mode and how hard it thinks, then start it; their computer finds the project. Say so in one short line.', step: `${title} waits for your pick` };
+    }
+    if (!deps.auto() || turn.outside === 2) {
+      card('superbot', `Give this to your computer: ${title}`);
+      return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
+    }
+    const how = await works.section(wish);
+    works.launch(turn.thread, title, whole, turn.files, { ...how, call });
+    return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to your computer: ${title}` };
+  }
+
   /** Does one call. What goes wrong is told to the model, which can try another way. */
   async function use(turn: Turn, name: string, args: Record<string, unknown> | null): Promise<Done> {
     if (!args) return { text: 'Error: the inputs were not readable JSON.', step: name, failed: true };
@@ -170,20 +202,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         case 'answer':
         case 'forget':
           return await memory(turn, name, args);
-        case 'start_work': {
-          const [title, task] = [text(args.title) || 'Work', text(args.task)];
-          if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
-          const id = text(args.thread);
-          const into = id ? await workThread(desk, id) : undefined;
-          if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
-          const where = into ? `your computer, in ${into.title || 'an earlier conversation'}` : 'your computer';
-          if (!deps.auto() || turn.outside === 2) {
-            desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
-            return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
-          }
-          await works.start(turn.thread, title, task, turn.files, into, args.call === true);
-          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to ${where}: ${title}` };
-        }
+        case 'start_work':
+          return await work(turn, args);
         case 'find_work': {
           const found = await findWork(desk, text(args.words));
           if (turn.outside === 0) turn.outside = 1;

@@ -129,7 +129,6 @@ async function start() {
     places: places(fetch),
     where,
     computers: () => now.service?.computers ?? null,
-    worker: () => now.models.worker,
     memory: () => now.service?.memory ?? null,
     account: () => now.service?.threads ?? null,
     language: () => now.settings.language,
