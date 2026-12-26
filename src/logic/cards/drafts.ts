@@ -86,7 +86,7 @@ function letter(slug: string, args: Fields, seen: Card[] = []): Draft | null {
 export function replaces(slug: string, args: Fields, old: Fields): boolean {
   const key = (a: Fields) => {
     const d = draftOf(slug, a);
-    return d && JSON.stringify([d.to.toSorted(), say(a.thread_id ?? a.thread_ts ?? a.message_id), say(a.issue_number ?? a.pull_number)]);
+    return d && JSON.stringify([[...d.to].sort(), say(a.thread_id ?? a.thread_ts ?? a.message_id), say(a.issue_number ?? a.pull_number)]);
   };
   const now = key(args);
   return !!now && now === key(old);
