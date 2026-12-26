@@ -86,7 +86,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   }
 
   async function think() {
-    for (const news of desk.world().news) {
+    // First what they asked to be called about: it has steps left when the rest waits for tomorrow.
+    for (const news of [...desk.world().news].sort((a, b) => Number(!!b.call) - Number(!!a.call))) {
       const old = deps.now() - news.at > NEWS_MS;
       const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after, news.call);
       // Without a connection the others would not fare better: they wait for the next time.
