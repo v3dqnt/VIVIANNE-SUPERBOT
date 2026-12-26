@@ -69,7 +69,9 @@ live('thirty requests are sorted', async () => {
     const computers = { machines: async () => [PC], cloud: async () => false, give: async () => void (given += 1) } as unknown as Computers;
     const { apps } = fakeApps(() => ({ ok: true, text: 'Nothing new.' }));
     const client = sarvam({ key, fetch: get });
-    const { deps } = fakeDeps([], { sarvam: () => client, computers: () => computers, apps: () => apps });
+    // The phone has these too, and what it can do itself is part of the sorting.
+    const web = async () => 'Sunny, 28 degrees in Pune.';
+    const { deps } = fakeDeps([], { sarvam: () => client, computers: () => computers, apps: () => apps, web: () => web });
     const bot = await assistant(deps);
     let got: Way = 'phone';
     for (const text of said) {

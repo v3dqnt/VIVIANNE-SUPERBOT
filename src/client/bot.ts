@@ -147,14 +147,16 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   }
 
   /** Asks for a cloud machine for a job that nothing that is on can do. Each call takes one step; `next` is when to ask again. */
-  async function wake(): Promise<{ says: string; next: number }> {
+  /** `only`: no computer of theirs may take it, so it is not said to wait for one. */
+  async function wake(only = false): Promise<{ says: string; next: number }> {
     const soon = (ms: number) => Date.now() + ms;
     try {
       const { state, why } = await call<{ state: 'starting' | 'on' | 'off'; why: string }>('POST', '/v1/cloud/wake', undefined, WAKE_TIMEOUT_MS);
       if (state !== 'off') return { says: 'Starting a machine in the cloud', next: soon(everyMs) };
-      return { says: why ? `Waiting for your computer. ${why}` : '', next: soon(30 * everyMs) };
+      const said = only ? `The cloud could not start this.${why ? ` ${why}` : ''}` : why ? `Waiting for your computer. ${why}` : '';
+      return { says: said, next: soon(30 * everyMs) };
     } catch (error) {
-      if (status(error) === 429) return { says: `Waiting for your computer: in the cloud ${(error as Error).message}`, next: soon(100 * everyMs) };
+      if (status(error) === 429) return { says: `${only ? 'The cloud could not start this' : 'Waiting for your computer'}: in the cloud ${(error as Error).message}`, next: soon(100 * everyMs) };
       // No cloud there at all, or it could not be asked now.
       return { says: '', next: passing(error) && status(error) !== 503 ? soon(5 * everyMs) : Infinity };
     }
@@ -171,7 +173,10 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         if (isOver(it.job.status)) return;
         if (!machines.some((m) => m.id === it.job.worker)) await look().catch(() => {});
         if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && !it.order.worker && !it.order.find && Date.now() >= cloud.next) {
-          cloud = whoRuns(machines, it.order).at === 'nobody' ? await wake() : { says: '', next: 0 };
+          // Kept to the cloud, a computer that is on is no help.
+          const only = it.order.place === 'cloud';
+          const needed = only ? !machines.some((m) => m.cloud && m.live) : whoRuns(machines, it.order).at === 'nobody';
+          cloud = needed ? await wake(only) : { says: '', next: 0 };
         }
       } catch (error) {
         if (status(error) === 404) throw new Error('This job is not kept any more.');

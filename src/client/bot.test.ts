@@ -210,3 +210,25 @@ test('a task waiting for one computer does not start a cloud machine', async () 
   await botClient(call as never, {} as never, 1).follow('j', () => {});
   expect(woken).toBe(0);
 });
+
+test('work kept to the cloud starts it though a computer is on, and says so when it cannot', async () => {
+  for (const [state, want] of [['starting', 'Starting a machine in the cloud'], ['off', 'The cloud could not start this. No time left today.']] as const) {
+    let woken = 0;
+    let reads = 0;
+    const pc = { id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats: [{ id: 'sarvam', name: 'Sarvam', kind: 'api', models: [{ id: 'm', name: 'M' }] }] };
+    const call = async (method: string, path: string): Promise<unknown> => {
+      if (path === '/v1/workers') return { workers: [pc] };
+      if (path === '/v1/cloud/wake') {
+        woken += 1;
+        return { state, why: state === 'off' ? 'No time left today.' : '' };
+      }
+      if (method === 'GET') return { id: 'j', chat: 'c', status: ++reads > 3 ? 'done' : 'queued', error: '', worker: '', created_at: 1, updated_at: 1, order: JSON.stringify({ id: 'j', seat: 'sarvam', model: 'm', place: 'cloud', files: [] }), events: [] };
+      return {};
+    };
+    const said: (string | undefined)[] = [];
+    await botClient(call as never, {} as never, 1).follow('j', (now) => said.push(now.doing));
+    expect(woken).toBeGreaterThan(0);
+    expect(said).toContain(want);
+  }
+});
+
