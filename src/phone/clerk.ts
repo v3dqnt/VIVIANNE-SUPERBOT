@@ -40,3 +40,9 @@ export async function clerkDevices(): Promise<Device[]> {
     }))
     .sort((a, b) => Number(b.here) - Number(a.here) || b.at - a.at);
 }
+
+/** What signing in with Vivianne's own form tells of a person. `null` for one who signed in through the browser. */
+export async function clerkPerson(): Promise<{ email: string | null; picture: string | null } | null> {
+  const user = (await clerk())?.user;
+  return user ? { email: user.primaryEmailAddress?.emailAddress ?? null, picture: user.hasImage && user.imageUrl.startsWith('https://') ? user.imageUrl : null } : null;
+}

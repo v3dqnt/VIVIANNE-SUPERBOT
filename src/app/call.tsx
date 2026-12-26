@@ -17,9 +17,9 @@ import { Button, Round, Screen, T, usePalette } from '../ui/kit';
 import { Shards } from '../ui/Shards';
 import { useApp } from '../ui/state';
 
-type Doing = 'listening' | 'thinking' | 'speaking';
-const SHARDS: Record<Doing, ShardState> = { listening: 'resting', thinking: 'thinking', speaking: 'writing' };
-const SAID: Record<Doing, string> = { listening: 'Listening…', thinking: 'Thinking…', speaking: 'Tap to interrupt' };
+type Doing = 'listening' | 'muted' | 'thinking' | 'speaking';
+const SHARDS: Record<Doing, ShardState> = { listening: 'resting', muted: 'resting', thinking: 'thinking', speaking: 'writing' };
+const SAID: Record<Doing, string> = { listening: 'Listening…', muted: 'You are muted', thinking: 'Thinking…', speaking: 'Tap to interrupt' };
 const LISTEN_MS = 100;
 const SILENT_MS = 20_000;
 const HELLO = 'Hi, I am here.';
@@ -48,13 +48,17 @@ function Clock() {
   );
 }
 
-type Talk = { bot: Assistant; sarvam: Sarvam; language: string; first: Opening | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
+type Talk = { bot: Assistant; sarvam: Sarvam; language: string; first: Opening | null; muted: boolean; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
 
 /** Records until they stop talking, thinks, answers aloud, and listens again. It ends when it leaves the screen. */
-function Talking({ bot, sarvam, language, first, doing, setDoing, onStart, onBroken }: Talk) {
+function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart, onBroken }: Talk) {
   const palette = usePalette();
   const recorder = useAudioRecorder(RECORDING);
   const [heard, setHeard] = useState('');
+  const mute = useRef(muted);
+  useEffect(() => {
+    mute.current = muted;
+  }, [muted]);
   // Only what the call began with counts.
   const [begun] = useState({ bot, sarvam, language, first, onStart, onBroken });
 
@@ -63,6 +67,10 @@ function Talking({ bot, sarvam, language, first, doing, setDoing, onStart, onBro
     const { bot: on, sarvam: mind, language: wanted, first: opening, onStart: start, onBroken: broken } = begun;
 
     async function listen(): Promise<{ uri: string; ms: number } | null> {
+      // Muted, the microphone is off, and not only left unheard.
+      if (mute.current) setDoing('muted');
+      while (mute.current && !over) await new Promise((done) => setTimeout(done, LISTEN_MS));
+      if (over) return null;
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       if (over) return null;
@@ -74,7 +82,9 @@ function Talking({ bot, sarvam, language, first, doing, setDoing, onStart, onBro
       while (!over && !silent) {
         await new Promise((done) => setTimeout(done, LISTEN_MS));
         if (over || ear.hear(recorder.getStatus().metering ?? -160, Date.now())) break;
-        silent = !ear.spoke() && Date.now() - from >= SILENT_MS;
+        // What was said before muting is answered.
+        if (mute.current && ear.spoke()) break;
+        silent = !ear.spoke() && (mute.current || Date.now() - from >= SILENT_MS);
       }
       await recorder.stop().catch(() => {});
       // Nobody has spoken: what is sent later need not begin with all that silence.
@@ -154,6 +164,7 @@ export default function CallScreen() {
   const { width, height } = useWindowDimensions();
   const [call, on] = useReducer(next, idle);
   const [doing, setDoing] = useState<Doing | null>(null);
+  const [muted, setMuted] = useState(false);
   const [problem, setProblem] = useState('');
   const [opening, setOpening] = useState<Opening | null>(null);
 
@@ -213,7 +224,10 @@ export default function CallScreen() {
   const talking = call.at === 'connecting' || call.at === 'active';
   useEffect(() => {
     engine.setCalling(talking);
-    return () => engine.setCalling(false);
+    return () => {
+      engine.setCalling(false);
+      setMuted(false);
+    };
   }, [engine, talking]);
   const free = call.at === 'idle' || call.at === 'ended';
   const said = { idle: 'Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
@@ -244,6 +258,7 @@ export default function CallScreen() {
               sarvam={sarvam}
               language={settings.language}
               first={opening}
+              muted={muted}
               doing={doing}
               setDoing={setDoing}
               onStart={() => on('connected')}
@@ -264,7 +279,22 @@ export default function CallScreen() {
       <Animated.View key={free ? 'free' : call.at === 'incoming' ? 'ringing' : 'busy'} entering={FadeIn.duration(180)} style={{ minHeight: 176, justifyContent: 'center', padding: 24, gap: 12 }}>
         {free && <Button label="Call" icon="phone" kind="primary" disabled={!!cannot} onPress={dial} />}
         {!free && (
-          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 72 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: talking ? 40 : 72 }}>
+            {talking && (
+              <Round
+                label="Mute"
+                accessibilityRole="switch"
+                accessibilityState={{ checked: muted }}
+                icon={muted ? 'micOff' : 'mic'}
+                size={76}
+                fill={muted ? palette.ink : palette.surface2}
+                color={muted ? palette.canvas : palette.ink}
+                onPress={() => {
+                  feel('tap');
+                  setMuted(!muted);
+                }}
+              />
+            )}
             <Round
               label={call.at === 'incoming' ? 'Decline' : 'Hang up'}
               icon="phone"

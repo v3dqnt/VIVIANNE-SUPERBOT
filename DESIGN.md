@@ -14,8 +14,21 @@ The desktop app's look, on a phone. Its `DESIGN.md` is the source; this lists wh
   reduced motion.
 - **Colour:** near-black and silver (`src/ui/palette.ts`). Yellow, red and green only for needs you, danger and done.
   Every text colour reads at 4.5:1 or better on every surface, by test.
-- **Type:** Quicksand, one scale (`TYPE` in `src/ui/kit.tsx`), a family per weight. Monospace only for what will run.
+- **Type:** Quicksand, one scale (`TYPE` in `src/ui/kit.tsx`), a family per weight. JetBrains Mono, bundled, only for
+  code and what will run: a phone whose letters were changed has no fixed-width one of its own.
 - **Shape:** 24 on cards, 16 on buttons, round for icon buttons. Touch targets are 48 or more.
 - **Allowing something risky is held, not tapped,** and takes the place of the button that led there. With a screen
   reader one deliberate press does it.
-- From 700 wide the tabs move to the side and the content keeps to 680.
+- **The chat's top** is one line: the small shards, the name (it opens the conversations) with what the bot is doing under
+  it, and New and Call together at the right. The large shards show only in an empty chat. Messages pass under a soft
+  fade, not a line.
+- **A reply** is drawn as what it is: headings, nested and ticked lists, tables that scroll sideways, code with a copy
+  button, quotes, notes, sums, folded parts, footnotes. A file is a card, a picture is itself, and both open in the app.
+- **A file fills its own screen** (`file.tsx`): the name, open elsewhere and save above, the content under. Slides keep
+  their own colours. What cannot be drawn says so and offers the other app.
+- **Settings start with the person:** banner, picture, name, email and bio. Then what the bot is, what it is connected to,
+  what it may do, and last signing out, which asks first.
+- **A switch** is a track that fills when on and a light knob that carries the tick, in both themes. It is never only a
+  change of colour.
+- **The tabs are a pill** that floats over the end of the page, with a smaller pill under the one that is open. From 700
+  wide they move to the side and the content keeps to 680.

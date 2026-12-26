@@ -7,3 +7,11 @@ test.each([['dark', dark], ['light', light]])('%s text reads on every surface', 
     }
   }
 });
+
+test.each([['dark', dark], ['light', light]])('a %s switch shows its knob, on and off', (_, p) => {
+  expect(contrast(p.knob, p.track)).toBeGreaterThanOrEqual(3);
+  for (const row of [p.surface1, p.surface2]) {
+    expect(contrast(p.track, row)).toBeGreaterThanOrEqual(3);
+    expect(contrast(p.subtle, row)).toBeGreaterThanOrEqual(3);
+  }
+});
