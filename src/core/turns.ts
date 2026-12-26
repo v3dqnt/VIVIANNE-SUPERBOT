@@ -9,7 +9,7 @@ import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, WORK } from './tools';
-import { array, asked, EXTRACT, reads, stamp } from './words';
+import { array, asked, EXTRACT, reads, tongue, stamp } from './words';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -131,12 +131,21 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     };
     const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
+    // It goes on in the language of the lines before unless it is told beside the request.
+    const last = talk.at(-1);
+    if (deps.language() && history.length > 1 && last?.role === 'user') talk[talk.length - 1] = { ...last, content: `${last.content}\n\n(${tongue(nameOf(deps.language()), translates(deps.language()))})` };
+    let again = false;
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
+      // Now and then it sends nothing at all. Asked again, it answers.
+      if (!thought.text && !thought.calls.length && left > 0 && !again) {
+        again = true;
+        continue;
+      }
       if (!thought.calls.length || left === 0) {
         const text = thought.text || 'I have nothing to add.';
         const chosen = deps.language();
