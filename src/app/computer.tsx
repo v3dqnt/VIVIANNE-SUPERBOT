@@ -54,7 +54,7 @@ function PhoneRow({ phone, onForget }: { phone: Phones; onForget: () => void }) 
     );
   }
   const detail = phone.here ? 'This phone' : `Added ${ago(phone.since, now)}`;
-  return <Row icon="user" end="close" label={phone.here ? undefined : `Remove ${phone.name}`} title={phone.name} detail={detail} tone={phone.here ? 'success' : 'muted'} onPress={phone.here ? undefined : () => setSure(true)} />;
+  return <Row icon="mobile" end="close" label={phone.here ? undefined : `Remove ${phone.name}`} title={phone.name} detail={detail} tone={phone.here ? 'success' : 'muted'} onPress={phone.here ? undefined : () => setSure(true)} />;
 }
 
 /** Everything that shares this account. Signing in is all that pairs them: the computers that do the work, and the phones that may give it. */
@@ -127,7 +127,7 @@ export default function Computer() {
         {!!devices.length && (
           <Section title="Signed in">
             {devices.map((d) => (
-              <Row key={d.id} icon="user" title={d.name} detail={[d.here ? 'This phone' : `Last here ${ago(d.at)}`, d.where].filter(Boolean).join(', ')} tone={d.here ? 'success' : 'muted'} />
+              <Row key={d.id} icon="mobile" title={d.name} detail={[d.here ? 'This phone' : `Last here ${ago(d.at)}`, d.where].filter(Boolean).join(', ')} tone={d.here ? 'success' : 'muted'} />
             ))}
           </Section>
         )}
