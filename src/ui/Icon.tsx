@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
-// The desktop app's icons (`app/src/ui/icons`): Iconoir's, with some of Lucide's (clock, compose, copy, devices, external, image, key, music, out, phone, save, slides). `LICENSE-ICONOIR`,
+// The desktop app's icons (`app/src/ui/icons`): Iconoir's, with some of Lucide's (clock, commit, compose, copy, cycle, devices, drive, external, image, issue, key, music, out, phone, place, pull, save, slides, walk). `LICENSE-ICONOIR`,
 // `LICENSE-LUCIDE`. Play, pause, stop, apps, table and micOff are drawn here.
 const SHAPES = {
   apps:
@@ -94,6 +94,20 @@ const SHAPES = {
     'M6 9L12 15L18 9',
   stop:
     'M7 6.5h10a.5 .5 0 0 1 .5 .5v10a.5 .5 0 0 1 -.5 .5h-10a.5 .5 0 0 1 -.5 -.5v-10a.5 .5 0 0 1 .5 -.5z',
+  place:
+    'M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0 M9 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+  pull:
+    'M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M13 6h3a2 2 0 0 1 2 2v7 M6 9v12',
+  commit:
+    'M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M3 12h6 M15 12h6',
+  issue:
+    'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0 M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0',
+  walk:
+    'M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z M16 17h4 M4 13h4',
+  cycle:
+    'M15.0 17.5a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0 M2.0 17.5a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0 M14 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M12 17.5V14l-3-3 4-3 2 3h2',
+  drive:
+    'M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2 M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M9 17h6 M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
 } as const;
 
 export type IconName = keyof typeof SHAPES;

@@ -20,10 +20,14 @@ Vivianne and its service are older and are not part of this entry.
 - **Acts by itself**: it watches what you ask it to, reminds you, rings you for what you want rung, and comes back with
   what it noticed. It has a daily limit, and it does not disturb you at night.
 - **Asks in the chat**: a question is a message, and you answer it like one. It wants a yes only before something is
-  deleted, paid for, or done on the word of somebody else's text.
+  deleted, paid for, said to somebody in your name, or done on the word of somebody else's text.
 - **Needs you**: the conversations in the cloud and on your computers that finished their turn and wait for you.
 - **Activity**: the week, day by day: what you talked about, what got done, and what is still to come.
 - **Uses your apps**: mail, calendar, Slack and many more, through [Composio](https://composio.dev).
+- **Shows what it means**: mails, events, pull requests, tasks and files as cards you can answer, archive, approve or merge from. What it writes to somebody is shown first, with Send, Revise and Cancel.
+- **Finds places and the way there**, on a map from OpenStreetMap's data. It asks for your location only when you want something near you.
+  What you look for goes to the map's servers (Photon and FOSSGIS), and for "near me" where you are, to about 100 metres. A way
+  from where you are needs the exact start.
 - **Searches the web** for weather, news, prices and whatever else changes, through [Tavily](https://tavily.com).
 - **Works on your computer**: with a coding agent or model you already have there.
 

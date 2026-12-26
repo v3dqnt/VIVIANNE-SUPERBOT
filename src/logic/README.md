@@ -8,6 +8,7 @@
 - `language.ts`: what the voice speaks, which language a text is in, and when it has to be translated before it is said.
 - `markdown.ts`: a reply as blocks (`marked` reads it): headings, lists, tables, code, notices, footnotes, formulas (`math.ts`), folds. A picture is only its address, never loaded by itself, and HTML stays text but for the few tags that say how words look. `code.ts`: what stands out in code.
 - `documents/`: what is inside a file.
+- `cards/`: what an app gave, as something to look at and act on.
 - `kept.ts`: reading back saved choices.
 - `days.ts`: the last seven days, for Activity.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.

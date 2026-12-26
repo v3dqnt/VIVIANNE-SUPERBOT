@@ -1,15 +1,18 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import type { Approval, CallApproval, JobApproval } from '../client/types';
 import { argRows, destructive, plain, press, type Press, type Step, timeLeft, toolTitle } from '../logic/approvals';
+import { draftOf } from '../logic/cards/drafts';
+import { slugOf } from '../core/apps';
 import type { Say } from '../logic/jobs';
+import { DraftCard } from './cards/DraftCard';
 import { feel } from './feel';
 import { HoldButton } from './HoldButton';
 import { Icon } from './Icon';
 import { Button, T, usePalette } from './kit';
-import { useApp } from './state';
+import { useApp, useWorld } from './state';
 
 type Answered = (said: string) => void;
 
@@ -19,7 +22,14 @@ const PROBLEM = {
 };
 
 export function ApprovalCard({ approval, onAnswered }: { approval: Approval; onAnswered: Answered }) {
-  return approval.kind === 'job' ? <JobCard approval={approval} onAnswered={onAnswered} /> : <CallCard approval={approval} onAnswered={onAnswered} />;
+  return approval.kind === 'job' ? <JobCard approval={approval} onAnswered={onAnswered} /> : <Call approval={approval} onAnswered={onAnswered} />;
+}
+
+/** What speaks to people is shown as they would read it, and any other call as what it is. */
+function Call({ approval, onAnswered }: { approval: CallApproval; onAnswered: Answered }) {
+  const messages = useWorld((w) => w.threads.find((t) => t.id === w.current)?.messages);
+  const draft = useMemo(() => draftOf(slugOf(approval.tool), approval.args, messages?.flatMap((m) => m.cards ?? [])), [approval, messages]);
+  return draft ? <DraftCard approval={approval} draft={draft} onAnswered={onAnswered} /> : <CallCard approval={approval} onAnswered={onAnswered} />;
 }
 
 /** What a job may do for the rest of it, in words. The engine groups a coding agent's requests under one heading. */

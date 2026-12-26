@@ -3,6 +3,7 @@ import { after, deedsOf, filled } from './deeds';
 import { blind, draftOf, letterCard, replaces, tells } from './drafts';
 import { kindOf, toCard } from './kinds';
 import { lean } from './lean';
+import { dayOf, moment, span } from './moments';
 import { parse, when, wordsOf } from './read';
 
 const give = (slug: string, data: unknown, args: Record<string, unknown> = {}) => toCard(slug, args, JSON.stringify(data));
@@ -191,4 +192,15 @@ describe('what goes out is seen as it is', () => {
     expect(read('SLACK_FETCH_CONVERSATION_HISTORY')).toBe('@channel @here @U1 #general the doc (https://x.test) https://y.test a@x.test <literal>');
     expect(read('DISCORDBOT_LIST_MESSAGES')).not.toContain('@channel');
   });
+});
+
+test('days before and after now', () => {
+  const at = (d: number, h = 12, min = 0) => new Date(2026, 11, d, h, min).getTime();
+  const now = at(26);
+  expect([25, 26, 27, 29, 20].map((d) => dayOf(at(d), now))).toEqual(['Yesterday', 'Today', 'Tomorrow', 'Tue', '20 Dec']);
+  expect(dayOf(new Date(2027, 1, 3).getTime(), now)).toBe('3 Feb 2027');
+  expect([moment(at(26, 9, 5), now), moment(at(26, 0), now, true)]).toEqual(['09:05', 'Today']);
+  expect(span({ at: at(27, 10), until: at(27, 10, 30) }, now)).toBe('Tomorrow, 10:00 to 10:30');
+  expect(span({ at: at(27, 23), until: at(28, 1) }, now)).toBe('Tomorrow, 23:00 to Mon, 01:00');
+  expect(span({ at: at(27, 0), until: at(27, 0), day: true }, now)).toBe('Tomorrow, all day');
 });

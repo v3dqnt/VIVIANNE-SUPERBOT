@@ -78,11 +78,26 @@ export function decode(line: string): [lon: number, lat: number][] {
   return out;
 }
 
-/** The corners of a map that holds all of them, with room around. */
-export function around(points: [lon: number, lat: number][]): [west: number, south: number, east: number, north: number] {
-  const [lons, lats] = [points.map((p) => p[0]), points.map((p) => p[1])];
-  const [west, south, east, north] = [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
-  // About 300 metres at the least, so that one place is not shown from its doorstep.
-  const room = Math.max(0.003, (north - south) * 0.12, (east - west) * 0.12);
-  return [west - room, south - room, east + room, north + room];
+const TILE = 512;
+/** Where a point is on the whole world drawn as a square, 0 to 1. */
+const flat = (lon: number, lat: number): [number, number] => {
+  const s = Math.sin(rad(Math.min(85, Math.max(-85, lat))));
+  return [(lon + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
+};
+
+/** A view that holds all of them with room around, and where each point is in it. One place is not shown from its doorstep. */
+export function frame(points: [lon: number, lat: number][], width: number, height: number, room = 36) {
+  const all = points.map(([lon, lat]) => flat(lon, lat));
+  const [xs, ys] = [all.map((p) => p[0]), all.map((p) => p[1])];
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const wide = Math.log2((width - 2 * room) / (TILE * (right - left || 1e-9)));
+  const high = Math.log2((height - 2 * room) / (TILE * (bottom - top || 1e-9)));
+  const zoom = Math.max(1, Math.min(15, wide, high));
+  const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+  const size = TILE * 2 ** zoom;
+  const center: [number, number] = [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI];
+  return { center, zoom, spot: ([lon, lat]: [number, number]): [number, number] => {
+    const [px, py] = flat(lon, lat);
+    return [width / 2 + (px - x) * size, height / 2 + (py - y) * size];
+  } };
 }

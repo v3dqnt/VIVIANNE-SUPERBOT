@@ -64,7 +64,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         // Written again, it takes the place of the one before it.
         const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
         for (const n of old) desk.approved(n.id);
-        desk.needs(ruled(slug), args as Json, turn.thread, `It wrote this in ${spoken(slug).split(':')[0]}.`);
+        desk.needs(ruled(slug), args as Json, turn.thread, '');
         return { text: `Not sent yet: they see it on a card here, with Send, Revise and Cancel. Say in one short line that it is ready${turn.aloud ? ', who it is for and what it says in short' : ', and do not repeat it'}.`, step: `${spoken(slug)} is ready for you to send` };
       }
       desk.needs(ruled(slug), args as Json, turn.thread, `It wants to do this in ${spoken(slug).split(':')[0]}.`);
