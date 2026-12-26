@@ -10,7 +10,10 @@ export type Shape = { x: number; y: number; w: number; h: number; turn?: number 
   | { kind: 'text'; lines: Line[]; fill?: string; edge?: string; round?: number; anchor: 'flex-start' | 'center' | 'flex-end'; inset: number }
   | { kind: 'picture'; data: string }
   | { kind: 'table'; rows: string[][]; size: number }
+  | { kind: 'chart'; chart: Chart; colors: string[] }
 );
+/** `rows` holds the numbers as a table: names on top and in front. */
+export type Chart = { as: 'columns' | 'bars' | 'line' | 'pie'; rows: string[][] };
 export type Slide = { background: string; picture?: string; shapes: Shape[]; blocks: Block[]; notes: string };
 export type Deck = { width: number; height: number; slides: Slide[] };
 
@@ -69,6 +72,7 @@ export function slides(from: Archive): Deck {
       });
       return `#${rgb.join('')}${alpha === undefined ? '' : Math.round(alpha * 255).toString(16).padStart(2, '0')}`;
     }
+    const scheme = (val: string) => color({ tag: '', at: {}, kids: [{ tag: 'schemeClr', at: { val }, kids: [] }] });
     /** One colour for a fill. A run of colours is shown as its first. */
     function filled(parent: Node | undefined): string | undefined {
       const solid = child(parent, 'solidFill');
@@ -130,7 +134,7 @@ export function slides(from: Archive): Deck {
           return [{
             text: words(child(r, 't')),
             size: (Number(look?.at.sz ?? def((d) => d.at.sz) ?? 1800) / 100) * scale,
-            color: filled(look) ?? def(filled) ?? color({ tag: '', at: {}, kids: [{ tag: 'schemeClr', at: { val: 'tx1' }, kids: [] }] }),
+            color: filled(look) ?? def(filled) ?? scheme('tx1'),
             ...(is('b') ? { strong: true as const } : {}),
             ...(is('i') ? { em: true as const } : {}),
             ...((look?.at.u ?? 'none') !== 'none' ? { under: true as const } : {}),
@@ -176,13 +180,16 @@ export function slides(from: Archive): Deck {
           const data = within(n, 'graphic', 'graphicData');
           const table = child(data, 'tbl');
           const chart = child(data, 'chart');
+          const drawn = chart && from.xml(of?.links[chart.at['r:id'] ?? ''] ?? '');
+          const numbers = drawn && charted(drawn);
           const rows = table
             ? children(table, 'tr').map((r) => children(r, 'tc').map((c) => all(c, 'p').map((p) => all(p, 't').map(words).join('')).join('\n')))
-            : chart ? charted(from.xml(of?.links[chart.at['r:id'] ?? ''] ?? '')) : [];
+            : numbers ? numbers.rows : [];
           if (!own || !rows.length) continue;
           const at = place(own);
-          const sz = Number(all(table, 'rPr').find((r) => r.at.sz)?.at.sz ?? 1400) / 100;
-          out.push({ ...at, kind: 'table', rows, size: Math.min(sz, (at.h / rows.length) * 0.62) });
+          const sz = Number(all(table, 'rPr').find((r) => r.at.sz)?.at.sz ?? 1800) / 100;
+          if (numbers?.as) out.push({ ...at, kind: 'chart', chart: { as: numbers.as, rows }, colors: [1, 2, 3, 4, 5, 6].map((i) => scheme(`accent${i}`) ?? '#6b7280') });
+          else out.push({ ...at, kind: 'table', rows, size: Math.min(sz, (at.h / rows.length) * 0.62) });
           const [head = [], ...rest] = rows.map((r) => r.map((c): Span[] => [{ text: c }]));
           blocks.push({ x: at.x, y: at.y, blocks: [{ kind: 'table', head, rows: rest }] });
           continue;
@@ -241,14 +248,18 @@ export function slides(from: Archive): Deck {
 
 const frameAnchor = (sp: Node) => within(sp, 'txBody', 'bodyPr')?.at.anchor;
 
-/** The numbers behind a chart, as a table. */
-function charted(root: Node | undefined): string[][] {
+/** The numbers behind a chart, and how they are drawn, when that is one of the common ways. */
+function charted(root: Node | undefined): { as?: Chart['as']; rows: string[][] } {
+  const has = (tag: string) => all(root, tag)[0];
+  const bars = has('barChart') ?? has('bar3DChart');
+  const as = bars ? (child(bars, 'barDir')?.at.val === 'bar' ? 'bars' : 'columns') : (has('lineChart') ?? has('areaChart')) ? 'line' : (has('pieChart') ?? has('doughnutChart')) ? 'pie' : undefined;
   const series = all(root, 'ser');
   const values = (n: Node | undefined) => all(n, 'pt').map((p) => words(child(p, 'v')));
   const names = values(child(series[0], 'cat'));
-  if (!series.length) return [];
-  return [
+  if (!series.length) return { rows: [] };
+  const rows = [
     ['', ...series.map((s) => values(child(s, 'tx'))[0] ?? '')],
     ...Array.from({ length: Math.max(names.length, ...series.map((s) => values(child(s, 'val')).length)) }, (_, i) => [names[i] ?? '', ...series.map((s) => values(child(s, 'val'))[i] ?? '')]),
   ];
+  return { as, rows };
 }

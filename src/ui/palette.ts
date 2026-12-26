@@ -14,6 +14,9 @@ export type Palette = {
   success: string;
   warning: string;
   danger: string;
+  /** A switch that is on: what it runs in, and the knob. */
+  track: string;
+  knob: string;
 };
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -60,6 +63,8 @@ export const dark: Palette = {
   success: '#6fbf8e',
   warning: '#f2c94c',
   danger: '#e5687a',
+  track: '#74777c',
+  knob: '#f4f5f6',
 };
 
 function lightPalette(): Palette {
@@ -85,6 +90,8 @@ function lightPalette(): Palette {
     success: status('#30d158'),
     warning: status('#ff9f0a'),
     danger: status('#ff453a'),
+    track: '#5b5f66',
+    knob: '#ffffff',
   };
 }
 

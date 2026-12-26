@@ -1,18 +1,19 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { memo, useCallback, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Pressable, View } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import type { ChatFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
+import { called } from '../logic/documents/open';
 import { sizeOf } from '../logic/jobs';
 import { clock, day, length } from '../logic/when';
 import { hush, say } from '../phone/sound';
-import { openFile, saveFile } from './files';
-import { Icon } from './Icon';
-import { Button, Round, T, usePalette } from './kit';
-import { Markdown } from './Markdown';
+import { Icon, type IconName } from './Icon';
+import { Round, T, usePalette } from './kit';
+import { Copy, Markdown } from './Markdown';
 import { useApp } from './state';
+import { view } from './viewing';
 
 /** Messages this far apart get the time between them. */
 const GAP_MS = 60 * 60_000;
@@ -46,53 +47,45 @@ function Voice({ note }: { note: VoiceNote }) {
   );
 }
 
-/** A file in the chat. A finished one is fetched when it is opened or saved. */
+const LOOKS: Record<string, IconName> = { Spreadsheet: 'table', Presentation: 'slides', Archive: 'folder', Picture: 'image', Drawing: 'image', Sound: 'music', Video: 'play', Book: 'memory', Text: 'code' };
+
+/** A file in the chat. It opens here; a finished one is fetched then. A picture that was sent shows itself. */
 function FileCard({ file }: { file: ChatFile }) {
   const palette = usePalette();
-  const { service } = useApp();
-  const [said, setSaid] = useState('');
-  const [busy, setBusy] = useState(false);
-  const { job } = file;
-
-  async function get(then: typeof openFile, otherwise: string) {
-    if (!job) return;
-    if (!service) return setSaid('Sign in to fetch this file.');
-    setBusy(true);
-    setSaid('');
-    try {
-      if (!(await then(file.name, await service.computers.fetchFile(job, file)))) setSaid(otherwise);
-    } catch (error) {
-      setSaid(error instanceof Error ? error.message : 'This file could not be fetched.');
-    } finally {
-      setBusy(false);
-    }
+  const what = called(file.name);
+  const [gone, setGone] = useState(false);
+  const open = () => view(file);
+  const [shape, setShape] = useState(4 / 3);
+  if (what === 'Picture' && file.path && !gone) {
+    return (
+      <Pressable accessibilityRole="imagebutton" accessibilityLabel={file.name} onPress={open} style={({ pressed }) => ({ borderRadius: 18, overflow: 'hidden', opacity: pressed ? 0.85 : 1 })}>
+        <Image source={{ uri: file.path }} resizeMode="cover" onLoad={({ nativeEvent: { source } }) => source?.height && setShape(Math.min(2, Math.max(0.7, source.width / source.height)))} onError={() => setGone(true)} style={{ width: shape < 1 ? 180 : 240, aspectRatio: shape, backgroundColor: palette.surface3 }} />
+      </Pressable>
+    );
   }
-
+  const opens = !!file.job || !!file.path;
   return (
-    <View style={{ borderRadius: 18, padding: job ? 14 : 10, gap: 12, backgroundColor: job ? palette.surface1 : palette.surface3 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Icon name="file" size={20} color={palette.muted} />
-        <View style={{ flexShrink: 1 }}>
-          <T type={job ? 'strong' : 'small'} numberOfLines={2}>
-            {file.name}
-          </T>
-          <T type="label" tone="muted" accessibilityLiveRegion="polite">
-            {busy ? 'Fetching…' : sizeOf(file.size)}
-          </T>
-        </View>
+    <Pressable
+      accessible
+      accessibilityRole={opens ? 'button' : undefined}
+      accessibilityLabel={`${file.name}, ${what}, ${sizeOf(file.size)}`}
+      disabled={!opens}
+      onPress={open}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 240, maxWidth: '100%', borderRadius: 18, padding: 10, paddingRight: 14, backgroundColor: pressed ? palette.surface2 : palette.surface1 })}
+    >
+      <View style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.surface3 }}>
+        <Icon name={LOOKS[what] ?? 'file'} size={22} color={palette.ink} />
       </View>
-      {job && (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button label="Open" disabled={busy} style={{ flex: 1 }} onPress={() => void get(openFile, 'No app here opens this kind of file. Save it instead.')} />
-          <Button label="Save" disabled={busy} style={{ flex: 1 }} onPress={() => void get(saveFile, '')} />
-        </View>
-      )}
-      {!!said && (
-        <T type="small" tone="warning" accessibilityLiveRegion="polite">
-          {said}
+      <View style={{ flexShrink: 1, flexGrow: 1 }}>
+        <T type="small" numberOfLines={1} ellipsizeMode="middle" style={{ fontFamily: 'Quicksand-SemiBold' }}>
+          {file.name}
         </T>
-      )}
-    </View>
+        <T type="label" tone="muted">
+          {what}, {sizeOf(file.size)}
+        </T>
+      </View>
+      {opens && <Icon name="next" size={18} color={palette.subtle} />}
+    </Pressable>
   );
 }
 
@@ -171,20 +164,14 @@ function Listen({ message }: { message: Message }) {
     setState(said ? '' : 'problem');
   }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={state === 'saying' ? 'Stop' : 'Listen'}
-      hitSlop={10}
-      onPress={() => void press()}
-      style={({ pressed }) => ({ flexDirection: 'row', alignSelf: 'flex-start', alignItems: 'center', gap: 6, minHeight: 32, paddingTop: 4, opacity: pressed ? 0.6 : 1 })}
-    >
-      <Icon name={state === 'saying' ? 'stop' : 'voice'} size={16} color={palette.subtle} />
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Round label={state === 'saying' ? 'Stop' : 'Listen'} icon={state === 'saying' ? 'stop' : 'voice'} size={40} hitSlop={4} fill="transparent" color={state === 'saying' ? palette.ink : palette.subtle} onPress={() => void press()} />
       {state === 'problem' && (
-        <T type="label" tone="warning">
+        <T type="label" tone="warning" accessibilityLiveRegion="polite">
           Could not say it. Try again.
         </T>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -199,13 +186,22 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
   const before = store.before(id);
   // Only a message sent just now arrives; one scrolled back to is simply there.
   const arriving = now - message.at < 400 ? FadeInDown.duration(240) : undefined;
+  // What was sent stands above the words, not in their bubble.
+  const files = !!message.files?.length && (
+    <View style={{ gap: 6, alignItems: mine ? 'flex-end' : 'stretch', ...(mine ? { paddingBottom: 6 } : { paddingTop: 12, paddingBottom: 4 }) }}>
+      {message.files.map((file) => (
+        <FileCard key={file.index} file={file} />
+      ))}
+    </View>
+  );
   return (
-    <View style={{ paddingHorizontal: 20, paddingTop: before?.from === message.from ? 6 : 16 }}>
+    <View style={{ paddingHorizontal: 20, paddingTop: before?.from === message.from ? 6 : 20 }}>
       {(!before || message.at - before.at > GAP_MS) && (
         <T type="label" tone="subtle" style={{ textAlign: 'center', paddingTop: 8, paddingBottom: 16 }}>
           {day(message.at, now)}, {clock(message.at)}
         </T>
       )}
+      {mine && files}
       <Animated.View
         key={id}
         entering={arriving}
@@ -220,7 +216,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
                 paddingHorizontal: 16,
                 paddingVertical: 10,
               }
-            : { paddingRight: message.files?.length ? 0 : 24 }
+            : undefined
         }
       >
         {!!message.steps?.length && <Steps steps={message.steps} streaming={message.streaming} />}
@@ -241,15 +237,14 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
             {message.text || (message.streaming ? 'Thinking…' : 'No reply.')}
           </T>
         )}
-        {!!message.files?.length && (
-          <View style={{ gap: 8, paddingTop: 10, paddingBottom: 4 }}>
-            {message.files.map((file) => (
-              <FileCard key={file.index} file={file} />
-            ))}
+        {!mine && files}
+        {message.streaming && message.doing && <Doing message={message} />}
+        {!mine && !message.streaming && !message.failed && !!message.text && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -11, marginTop: 2 }}>
+            <Copy text={message.text} label="Copy" size={40} />
+            <Listen message={message} />
           </View>
         )}
-        {message.streaming && message.doing && <Doing message={message} />}
-        {!mine && !message.streaming && !message.failed && !!message.text && <Listen message={message} />}
       </Animated.View>
     </View>
   );

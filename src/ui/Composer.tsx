@@ -1,12 +1,13 @@
 import { setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
-import { AccessibilityInfo, AppState, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { AccessibilityInfo, AppState, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { FileToSend, VoiceNote } from '../client/types';
 import { BRAIN } from '../core/sarvam';
 import type { Said } from '../core/turns';
+import { kindOf } from '../logic/documents/open';
 import { sizeOf, tooMuch } from '../logic/jobs';
 import { voiceRecording, type VoiceState } from '../logic/voiceNote';
 import { length } from '../logic/when';
@@ -56,24 +57,17 @@ function ModelChip() {
       accessibilityRole="button"
       accessibilityLabel={where ? `Model: ${name}. ${where}` : `Model: ${name}`}
       onPress={() => router.push(home ? '/computer' : '/model')}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 10, borderRadius: 16, opacity: pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 8, borderRadius: 24, opacity: pressed ? 0.7 : 1 })}
     >
       {home ? (
         <Mark seat={home.seat} id={home.seat === 'harness' ? home.model : home.seat} name={name} size={22} />
       ) : (
         <Mark seat="sarvam" id="sarvam" name="Sarvam" size={22} />
       )}
-      <View style={{ flexShrink: 1 }}>
-        <T type="small" tone="muted" numberOfLines={1}>
-          {name}
-        </T>
-        {off && (
-          <T type="label" tone="warning" numberOfLines={2}>
-            {where}
-          </T>
-        )}
-      </View>
-      <Icon name="down" size={18} color={palette.subtle} />
+      <T type="small" tone={where ? 'warning' : 'muted'} numberOfLines={where ? 2 : 1} style={{ flexShrink: 1 }}>
+        {where || name}
+      </T>
+      <Icon name="down" size={16} color={palette.subtle} />
     </Pressable>
   );
 }
@@ -81,10 +75,14 @@ function ModelChip() {
 function Attached({ files, onRemove }: { files: FileToSend[]; onRemove: (file: FileToSend) => void }) {
   const palette = usePalette();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }} keyboardShouldPersistTaps="handled">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 8, paddingTop: 8 }} keyboardShouldPersistTaps="handled">
       {files.map((file, i) => (
-        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, borderRadius: 16, backgroundColor: palette.surface2 }}>
-          <Icon name="file" size={18} color={palette.muted} />
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 8, borderRadius: 16, backgroundColor: palette.surface3 }}>
+          {file.path && kindOf(file.name) === 'picture' ? (
+            <Image source={{ uri: file.path }} style={{ width: 36, height: 36, borderRadius: 8 }} />
+          ) : (
+            <Icon name="file" size={20} color={palette.muted} />
+          )}
           <View style={{ maxWidth: 160 }}>
             <T type="small" numberOfLines={1}>
               {file.name}
@@ -216,13 +214,9 @@ export function Composer() {
           {problem}
         </T>
       )}
-      <ModelChip />
-      {!!files.length && <Attached files={files} onRemove={(file) => setFiles(files.filter((f) => f !== file))} />}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', borderRadius: 30, padding: 6, backgroundColor: palette.surface1 }}>
-        {!recording && <Round label="Attach files" icon="plus" fill="transparent" onPress={() => void attach()} />}
-        {recording ? (
-          <Recording how={tapToRecord ? 'Tap to finish.' : 'Release to send.'} />
-        ) : (
+      <View style={{ borderRadius: 28, padding: 6, backgroundColor: palette.surface1 }}>
+        {!!files.length && <Attached files={files} onRemove={(file) => setFiles(files.filter((f) => f !== file))} />}
+        {!recording && (
           <TextInput
             accessibilityLabel="Message to Superbot"
             placeholder="Message"
@@ -234,33 +228,43 @@ export function Composer() {
               setProblem('');
             }}
             multiline
-            style={[TYPE.body, { flex: 1, minHeight: 48, maxHeight: 160, paddingHorizontal: 6, paddingVertical: 12, color: palette.ink }]}
+            style={[TYPE.body, { minHeight: 48, maxHeight: 168, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6, color: palette.ink }]}
           />
         )}
-        {(text.trim() || files.length) && !recording ? (
-          <Round
-            label="Send"
-            icon="send"
-            {...filled}
-            onPress={submit}
-          />
-        ) : tapToRecord ? (
-          <Round
-            label={recording ? 'Stop recording' : 'Record voice note'}
-            icon={recording ? 'check' : 'mic'}
-            {...(recording ? filled : { fill: palette.surface3 })}
-            onPress={() => (recording ? void voice.release() : record())}
-          />
-        ) : (
-          <Round
-            label="Hold to talk"
-            accessibilityHint="Hold to record a voice note"
-            icon="mic"
-            {...(recording ? filled : { fill: palette.surface3 })}
-            onPressIn={record}
-            onPressOut={() => void voice.release()}
-          />
-        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {recording ? (
+            <Recording how={tapToRecord ? 'Tap to finish.' : 'Release to send.'} />
+          ) : (
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+              <Round label="Attach files" icon="plus" fill="transparent" color={palette.muted} onPress={() => void attach()} />
+              <ModelChip />
+            </View>
+          )}
+          {(text.trim() || files.length) && !recording ? (
+            <Round
+              label="Send"
+              icon="send"
+              {...filled}
+              onPress={submit}
+            />
+          ) : tapToRecord ? (
+            <Round
+              label={recording ? 'Stop recording' : 'Record voice note'}
+              icon={recording ? 'check' : 'mic'}
+              {...(recording ? filled : { fill: palette.surface3 })}
+              onPress={() => (recording ? void voice.release() : record())}
+            />
+          ) : (
+            <Round
+              label="Hold to talk"
+              accessibilityHint="Hold to record a voice note"
+              icon="mic"
+              {...(recording ? filled : { fill: palette.surface3 })}
+              onPressIn={record}
+              onPressOut={() => void voice.release()}
+            />
+          )}
+        </View>
       </View>
     </View>
   );

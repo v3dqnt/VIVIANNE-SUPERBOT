@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 
 import type { Block } from '../markdown';
+import { ownDrawing } from './drawing';
 import { called, documentText, kindOf, openDocument, rich } from './open';
 import { page } from './page';
 import { column, letters, separated, shown } from './sheets';
@@ -54,7 +55,7 @@ test('a presentation: slides where things stand, and the same as words', () => {
   expect(second!.notes).toBe('Pause here.');
   expect(third!.shapes.map((s) => s.kind)).toEqual(['text', 'table', 'text', 'picture']);
   expect(third!.shapes[2]).toMatchObject({ fill: '#e9b44c', anchor: 'center' });
-  expect(fourth!.shapes[0]).toMatchObject({ kind: 'table', rows: [['', 'Units'], ['Q1', '120'], ['Q2', '180']] });
+  expect(fourth!.shapes[0]).toMatchObject({ kind: 'chart', chart: { as: 'columns', rows: [['', 'Units'], ['Q1', '120'], ['Q2', '180']] } });
   expect(documentText(doc)).toContain('# Slide 2\n\n## Why now\n\n- Bills rose 18% in a year\n  - Most of it at midday');
 });
 
@@ -123,4 +124,11 @@ test('damaged and hostile files do not hold the app up', () => {
   const bomb = zipSync({ 'word/document.xml': new Uint8Array(60 * 1024 * 1024) });
   expect(openDocument('b.docx', bomb)).toEqual({ kind: 'blocks', blocks: [] });
   expect(Date.now() - from).toBeLessThan(6000);
+});
+
+test('a drawing that reaches outside itself is not drawn', () => {
+  const svg = (inside: string) => `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg">${inside}</svg>`;
+  for (const good of ['<path d="M0 0"/>', '<use href="#a"/>', '<image href="data:image/png;base64,AA"/>', '<rect fill="url(#g)"/>']) expect(ownDrawing(svg(good))).toMatch(/^<svg/);
+  for (const bad of ['<image href="https://a.co/x"/>', "<image xlink:href='http://a.co'/>", '<image href="&#104;ttps://a.co"/>', '<script>1</script>', '<rect style="fill:url(https://a.co)"/>', '<style>@import "https://a.co"</style>', '<foreignObject/>']) expect(ownDrawing(svg(bad))).toBeNull();
+  expect(ownDrawing('no')).toBeNull();
 });

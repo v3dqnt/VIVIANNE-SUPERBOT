@@ -1,18 +1,18 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
-import type { Account } from '../../client/types';
 import { BRAIN } from '../../core/sarvam';
+import { nameOf } from '../../logic/language';
 import type { Switch } from '../../logic/settings';
-import type { Service } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
 import { KeyBox } from '../../ui/KeyBox';
-import { AboveKeyboard, Button, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
+import { AboveKeyboard, Button, Fade, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
+import { Profile } from '../../ui/Profile';
 import { useApp } from '../../ui/state';
 
 const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: IconName }[] = [
-  { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying.', icon: 'check' },
+  { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying.', icon: 'done' },
   { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell' },
   { key: 'botCalls', label: 'Calls from Superbot', hint: 'When it is urgent, or you asked for it. At night only if you asked.', icon: 'phone' },
   { key: 'microphone', label: 'Microphone', hint: 'For voice notes and calls. Android asks too.', icon: 'mic' },
@@ -22,10 +22,10 @@ const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: Ico
 function Leave() {
   const { engine } = useApp();
   const [step, setStep] = useState<'' | 'sure' | 'busy'>('');
-  if (step === 'busy') return <T tone="muted">Signing out…</T>;
-  if (!step) return <Button label="Sign out" onPress={() => setStep('sure')} />;
+  if (step === 'busy') return <T tone="muted" style={{ padding: 20 }}>Signing out…</T>;
+  if (!step) return <Row icon="out" title="Sign out" end="next" onPress={() => setStep('sure')} />;
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ padding: 20, gap: 14 }}>
       <T type="small" tone="muted">
         Removes your conversations, keys and reminders from this phone. Your account keeps its copy.
       </T>
@@ -46,28 +46,27 @@ function Leave() {
 }
 
 export default function SettingsScreen() {
-  const { engine, sarvam, shared, apps, settings, person, stale, service, models, machines } = useApp();
-  const [loaded, setLoaded] = useState<{ of: Service; account: Account | null } | null>(null);
-  useEffect(() => {
-    if (service) service.hub.account().then((account) => setLoaded({ of: service, account }), () => setLoaded({ of: service, account: null }));
-  }, [service]);
-  const now = loaded?.of === service ? loaded : null;
+  const { engine, sarvam, shared, apps, settings, person, service, models, machines } = useApp();
   const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
 
   return (
     <Screen>
       <Title>Settings</Title>
       <AboveKeyboard>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
-          <Section title="Model">
-            <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
-            {(sarvam || service) && <Row label="Choose a model" detail={models.worker ? `Coding work: ${models.worker.name}` : undefined} title={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
+        <Fade to="up" height={12} />
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 32, gap: 28 }}>
+          <Profile />
+
+          <Section title="Superbot">
+            {(sarvam || service) && <Row icon="chat" title="Model" value={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
+            <Row icon="globe" title="Reply language" detail="When it speaks." value={nameOf(settings.language) || 'Automatic'} onPress={() => router.push('/language')} />
+            <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} removal={person ? 'This removes it from all your devices. Superbot cannot think or speak without one.' : 'Superbot cannot think or speak without a key.'} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
           </Section>
 
           <Section title="Connected">
-            <Row icon="activity" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
-            {person && <Row icon="eye" title="Memory" onPress={() => router.push('/memory')} />}
-            {person && <Row icon="user" title="Devices" detail={on ? `${on} on` : undefined} onPress={() => router.push('/computer')} />}
+            <Row icon="apps" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
+            {person && <Row icon="memory" title="Memory" onPress={() => router.push('/memory')} />}
+            {person && <Row icon="devices" title="Devices" detail={on ? `${on} on` : undefined} onPress={() => router.push('/computer')} />}
           </Section>
 
           <Section title="Permissions">
@@ -76,26 +75,11 @@ export default function SettingsScreen() {
             ))}
           </Section>
 
-          <Section title="Account">
-            <View style={{ padding: 20, gap: 12 }}>
-              {person ? (
-                <>
-                  <View>
-                    <T type="strong">{person.name ?? 'Signed in'}</T>
-                    {(stale || (now && !now.account)) && (
-                      <T type="small" tone="warning" accessibilityLiveRegion="polite">
-                        {stale ? 'Sign in again to keep syncing.' : 'Your account could not be reached. Changes are sent later.'}
-                      </T>
-                    )}
-                  </View>
-                  {stale && <Button label="Sign in again" kind="primary" onPress={() => router.push('/sign-in')} />}
-                  <Leave />
-                </>
-              ) : (
-                <Button label="Sign in" kind="primary" icon="user" onPress={() => router.push('/sign-in')} />
-              )}
-            </View>
-          </Section>
+          {person && (
+            <Section title="Account">
+              <Leave />
+            </Section>
+          )}
         </ScrollView>
       </AboveKeyboard>
     </Screen>

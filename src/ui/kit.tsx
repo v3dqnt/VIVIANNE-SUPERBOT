@@ -1,12 +1,11 @@
 import { router } from 'expo-router';
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from 'react';
 import {
   AccessibilityInfo,
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
   type PressableProps,
-  Switch,
   Text,
   TextInput,
   type TextInputProps,
@@ -14,7 +13,9 @@ import {
   useColorScheme,
   View,
 } from 'react-native';
+import Animated, { interpolateColor, useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Icon, type IconName } from './Icon';
 import { dark, light, type Palette } from './palette';
@@ -26,17 +27,24 @@ export const FONTS = {
   'Quicksand-Medium': require('../../assets/fonts/Quicksand-Medium.otf'),
   'Quicksand-SemiBold': require('../../assets/fonts/Quicksand-SemiBold.otf'),
   'Quicksand-Bold': require('../../assets/fonts/Quicksand-Bold.otf'),
+  'JetBrainsMono-Regular': require('../../assets/fonts/JetBrainsMono-Regular.ttf'),
+  'JetBrainsMono-Bold': require('../../assets/fonts/JetBrainsMono-Bold.ttf'),
 };
 
 /** The type scale. Nothing else sets a size. */
 export const TYPE = {
   title: { fontFamily: 'Quicksand-Bold', fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
+  large: { fontFamily: 'Quicksand-Bold', fontSize: 23, lineHeight: 30, letterSpacing: -0.2 },
   heading: { fontFamily: 'Quicksand-Bold', fontSize: 20, lineHeight: 26 },
+  minor: { fontFamily: 'Quicksand-Bold', fontSize: 17, lineHeight: 24 },
+  /** The name of a row: read easily, and quieter than a heading. */
+  row: { fontFamily: 'Quicksand-SemiBold', fontSize: 16, lineHeight: 22 },
   body: { fontFamily: 'Quicksand-Medium', fontSize: 16, lineHeight: 24 },
   strong: { fontFamily: 'Quicksand-Bold', fontSize: 16, lineHeight: 24 },
   small: { fontFamily: 'Quicksand-Medium', fontSize: 14, lineHeight: 20 },
   label: { fontFamily: 'Quicksand-SemiBold', fontSize: 12, lineHeight: 16 },
-  code: { fontFamily: 'monospace', fontSize: 13, lineHeight: 19 },
+  /** Its own file: a phone whose letters were changed has no `monospace`. */
+  code: { fontFamily: 'JetBrainsMono-Regular', fontSize: 13, lineHeight: 20 },
 } as const;
 
 /** Lines stay readable on a tablet. */
@@ -155,6 +163,25 @@ export function Round({
   );
 }
 
+/** On: a light knob with a check, in a grey track. Off: a small knob in an outline. Neither depends on colour alone. */
+function Knob({ on }: { on: boolean }) {
+  const { track, knob, subtle } = usePalette();
+  const still = useAccessibilityFlag('reduceMotion');
+  const at = useDerivedValue(() => withTiming(on ? 1 : 0, { duration: still ? 0 : 180 }));
+  const run = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(at.value, [0, 1], [`${track}00`, track]), borderColor: interpolateColor(at.value, [0, 1], [subtle, track]) }));
+  const dot = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(at.value, [0, 1], [subtle, knob]), transform: [{ translateX: at.value * 20 }, { scale: 0.64 + at.value * 0.36 }] }));
+  const mark = useAnimatedStyle(() => ({ opacity: at.value }));
+  return (
+    <Animated.View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[{ width: 52, height: 32, borderRadius: 16, borderWidth: 2, justifyContent: 'center', paddingLeft: 2 }, run]}>
+      <Animated.View style={[{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, dot]}>
+        <Animated.View style={mark}>
+          <Icon name="check" size={16} color={track} />
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
 /** The whole row is the switch: one large target, read once. */
 export function Toggle({
   label,
@@ -192,24 +219,16 @@ export function Toggle({
         backgroundColor: pressed ? palette.surface2 : 'transparent',
       })}
     >
-      <Icon name={icon} size={22} color={value ? palette.ink : palette.subtle} />
+      <Icon name={icon} size={22} color={palette.muted} />
       <View style={{ flex: 1 }}>
-        <T type="strong">{label}</T>
+        <T type="row">{label}</T>
         {explain && (
           <T type="small" tone="muted">
             {hint}
           </T>
         )}
       </View>
-      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden>
-        <Switch
-          value={value}
-          focusable={false}
-          trackColor={{ false: palette.surface3, true: palette.ink }}
-          thumbColor={value ? palette.canvas : palette.subtle}
-          {...{ activeThumbColor: palette.canvas }}
-        />
-      </View>
+      <Knob on={value} />
     </Pressable>
   );
 }
@@ -220,6 +239,25 @@ export function Screen({ children }: { children: ReactNode }) {
     <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: palette.canvas }}>
       <View style={[COLUMN, { flex: 1 }]}>{children}</View>
     </SafeAreaView>
+  );
+}
+
+/** Where a list goes under what stands above or below it: it fades out, instead of being cut. */
+export function Fade({ to, height = 20 }: { to: 'up' | 'down'; height?: number }) {
+  const { canvas } = usePalette();
+  const id = useId();
+  return (
+    <View aria-hidden pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, height, zIndex: 1, ...(to === 'up' ? { top: 0 } : { bottom: 0 }) }}>
+      <Svg width="100%" height={height}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={canvas} stopOpacity={to === 'up' ? 1 : 0} />
+            <Stop offset="1" stopColor={canvas} stopOpacity={to === 'up' ? 0 : 1} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height={height} fill={`url(#${id})`} />
+      </Svg>
+    </View>
   );
 }
 
@@ -258,7 +296,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
   const palette = usePalette();
   return (
     <View style={{ gap: 10 }}>
-      <T type="heading" style={{ paddingHorizontal: 8 }}>
+      <T type="small" tone="muted" accessibilityRole="header" style={{ paddingHorizontal: 20 }}>
         {title}
       </T>
       <View style={{ backgroundColor: palette.surface1, borderRadius: 24, overflow: 'hidden' }}>{children}</View>
@@ -267,7 +305,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** A row that leads somewhere, or does one thing. */
-export function Row({ title, detail, tone = 'muted', icon, mark, end = 'next', label, onPress, action }: { title: string; /** What pressing it does, when the title does not say. */ label?: string; end?: IconName; detail?: string; tone?: Tone; icon?: IconName; mark?: ReactNode; onPress?: () => void; action?: ReactNode }) {
+export function Row({ title, detail, value, tone = 'muted', icon, mark, end = 'next', label, onPress, action }: { title: string; /** What pressing it does, when the title does not say. */ label?: string; end?: IconName; detail?: string; /** What is chosen now, at its end. */ value?: string; tone?: Tone; icon?: IconName; mark?: ReactNode; onPress?: () => void; action?: ReactNode }) {
   const palette = usePalette();
   return (
     <Pressable
@@ -280,7 +318,7 @@ export function Row({ title, detail, tone = 'muted', icon, mark, end = 'next', l
     >
       {mark ?? (icon && <Icon name={icon} size={22} color={palette.muted} />)}
       <View style={{ flex: 1, gap: 2 }}>
-        <T type="strong" numberOfLines={3}>
+        <T type="row" numberOfLines={3}>
           {title}
         </T>
         {!!detail && (
@@ -289,6 +327,11 @@ export function Row({ title, detail, tone = 'muted', icon, mark, end = 'next', l
           </T>
         )}
       </View>
+      {!!value && (
+        <T type="small" tone="muted" numberOfLines={1} style={{ maxWidth: '45%' }}>
+          {value}
+        </T>
+      )}
       {action ?? (onPress && <Icon name={end} size={20} color={palette.subtle} />)}
     </Pressable>
   );
@@ -313,13 +356,14 @@ export function ago(at: number, now = Date.now()): string {
 }
 
 /** The top of a screen that was opened from another. */
-export function Back({ title }: { title: string }) {
+export function Back({ title, children }: { title: string; /** What can be done here. */ children?: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 12 }}>
       <Round label="Back" icon="back" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <T type="heading" numberOfLines={1} accessibilityRole="header" style={{ flex: 1 }}>
         {title}
       </T>
+      {children}
     </View>
   );
 }
