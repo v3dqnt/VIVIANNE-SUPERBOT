@@ -1,24 +1,16 @@
 import * as Clipboard from 'expo-clipboard';
-import * as WebBrowser from 'expo-web-browser';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, type TextStyle, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, type TextStyle, useWindowDimensions, View } from 'react-native';
 
 import { type Piece, pieces } from '../logic/code';
 import { type Block, markdown, type Span } from '../logic/markdown';
 import { feel } from './feel';
 import { Icon, type IconName } from './Icon';
 import { Round, T, type Tone, TYPE, usePalette } from './kit';
+import { openLink } from './links';
 import { Picture } from './viewer/Picture';
 
 type Of<K extends Block['kind']> = Extract<Block, { kind: K }>;
-
-/** The words of a link can say anything, so the address itself is shown before it is opened. */
-function openLink(link: string) {
-  Alert.alert('Open this link?', link, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Open', onPress: () => void WebBrowser.openBrowserAsync(link).catch(() => Alert.alert('This link could not be opened.')) },
-  ]);
-}
 
 function Spans({ spans }: { spans: Span[] }) {
   const palette = usePalette();

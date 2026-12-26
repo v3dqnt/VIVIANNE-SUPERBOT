@@ -24,6 +24,12 @@ The desktop app's look, on a phone. Its `DESIGN.md` is the source; this lists wh
   fade, not a line.
 - **A reply** is drawn as what it is: headings, nested and ticked lists, tables that scroll sideways, code with a copy
   button, quotes, notes, sums, folded parts, footnotes. A file is a card, a picture is itself, and both open in the app.
+- **What apps gave is a card** under the reply: the app's mark in the colour of the words, then the things, three at most
+  before "Show all". One thing is open to read, several are there to choose from. Its buttons are small and equal; a tap
+  is the person's yes, and what cannot be taken back is held. Once done, the card says so.
+- **A draft looks like the letter it is,** with "Not sent yet" in yellow, everybody who gets it, and Send as the one light
+  button. Anything else that would go out with it is listed under it.
+- **A map in the chat is a picture** with light pins, so that the chat stays quick. Pressed, it opens as a map that moves.
 - **A file fills its own screen** (`file.tsx`): the name, open elsewhere and save above, the content under. Slides keep
   their own colours. What cannot be drawn says so and offers the other app.
 - **Settings start with the person:** banner, picture, name, email and bio. Then what the bot is, what it is connected to,

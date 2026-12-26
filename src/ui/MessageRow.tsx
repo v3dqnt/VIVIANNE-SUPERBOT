@@ -9,6 +9,7 @@ import { called } from '../logic/documents/open';
 import { sizeOf } from '../logic/jobs';
 import { clock, day, length } from '../logic/when';
 import { hush, say } from '../phone/sound';
+import { Cards } from './cards/Cards';
 import { Icon, type IconName } from './Icon';
 import { Round, T, usePalette } from './kit';
 import { Copy, Markdown } from './Markdown';
@@ -238,6 +239,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
           </T>
         )}
         {!mine && files}
+        {!!message.cards?.length && <Cards cards={message.cards} reply={message.text} message={id} />}
         {message.streaming && message.doing && <Doing message={message} />}
         {!mine && !message.streaming && !message.failed && !!message.text && (
           <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: -11, marginTop: 2 }}>

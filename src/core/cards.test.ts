@@ -1,4 +1,4 @@
-import { decode, metres, tagOf } from '../logic/cards/places';
+import { decode, frame, metres, tagOf } from '../logic/cards/places';
 import { assistant } from './assistant';
 import { fakeApps, fakeDeps, type Step } from './fakes';
 import { places } from './places';
@@ -178,4 +178,17 @@ test('memory is in the account, and hears nothing of a card', async () => {
   await bot.send({ text: 'and now?' });
   expect(heard.join()).toContain('One mail.');
   expect(heard.join()).not.toMatch(/Lease|asha@|m1|outside/);
+});
+
+test('a map holds every place, with north at the top', () => {
+  const view = frame([[73.85, 18.52], [73.87, 18.53]], 320, 180);
+  const [a, b] = [view.spot([73.85, 18.52]), view.spot([73.87, 18.53])];
+  expect(a[0]).toBeCloseTo(320 - b[0], 5);
+  expect(a[0]).toBeGreaterThanOrEqual(36 - 1e-6);
+  expect(a[1]).toBeGreaterThan(b[1]);
+  expect(b[1]).toBeGreaterThanOrEqual(36 - 1e-6);
+  expect(view.center[0]).toBeCloseTo(73.86, 6);
+  expect(view.center[1]).toBeCloseTo(18.525, 4);
+  const one = frame([[73.85, 18.52]], 320, 180);
+  expect([one.zoom, ...one.spot([73.85, 18.52])]).toEqual([15, 160, 90]);
 });
