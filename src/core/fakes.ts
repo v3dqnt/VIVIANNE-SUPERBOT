@@ -3,6 +3,7 @@ import type { Composio, Ran } from './composio';
 import type { Deps, Note } from './desk';
 import type { Disk } from './disk';
 import type { Call as ToolCall, Sarvam, Thought, Tool, Turn } from './sarvam';
+import { places } from './places';
 import { chatStore } from '../logic/chatStore';
 
 export function fakeDisk(files = new Map<string, string>()): Disk & { files: Map<string, string> } {
@@ -58,7 +59,7 @@ export function fakeDeps(script: Step[], more: Partial<Deps> = {}) {
   let n = 0;
   const deps: Deps = {
     user: () => 'u1', disk: fakeDisk(), uuid: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, now: () => clock.now, chat: chatStore([], (run) => run()),
-    sarvam: () => sarvam, brain: () => 'sarvam-105b', apps: () => null, web: () => null, computers: () => null, worker: () => null, memory: () => null, account: () => null,
+    sarvam: () => sarvam, brain: () => 'sarvam-105b', apps: () => null, web: () => null, places: places(async () => new Response('{"features":[]}')), where: async () => null, computers: () => null, worker: () => null, memory: () => null, account: () => null,
     auto: () => true, language: () => '', steps: () => 40, sound: async () => new Uint8Array(0), file: (kept) => ({ ...kept, bytes: async () => new Uint8Array([1]) }), notify: (note) => void notes.push(note), schedule: () => {}, looking: () => null, ...more,
   };
   return { deps, asked, notes, clock };

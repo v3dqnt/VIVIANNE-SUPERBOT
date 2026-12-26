@@ -9,6 +9,7 @@ import type { Composio } from './composio';
 import type { Web } from './web';
 import type { Disk } from './disk';
 import type { MemoryClient } from './memory';
+import type { Places } from './places';
 import type { Bytes, Sarvam } from './sarvam';
 import { type AccountThreads, unsent } from './threads';
 import { empty, type Entry, load, MOST_MESSAGES, MOST_THREADS, type Reminder, saver, type Thread, type World } from './world';
@@ -29,14 +30,17 @@ export type Deps = {
   brain(): string;
   apps(): Composio | null;
   web(): Web | null;
+  places: Places;
+  /** Where the phone is, asked for only when something near them is wanted. `null`: not allowed, or not found. */
+  where(): Promise<{ lat: number; lon: number } | null>;
   computers(): Computers | null;
   /** The model on a computer that does the work, if the person chose one. */
   worker(): Choice | null;
   memory(): MemoryClient | null;
   account(): AccountThreads | null;
-  /** Whether it acts without asking in turns the person started. */
   /** The language it speaks. Empty: the one it is spoken to in. */
   language(): string;
+  /** Whether it acts without asking in turns the person started. */
   auto(): boolean;
   /** How many model requests it may spend unasked in a day. */
   steps(): number;

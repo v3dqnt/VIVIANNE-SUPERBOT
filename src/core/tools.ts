@@ -65,6 +65,18 @@ export const SEARCH = tool('web_search', 'Search the web. Use it for whatever ma
   news: { type: 'boolean', description: 'true for what happened lately, from the press.' },
 }, ['query']);
 
+export const PLACES: Tool[] = [
+  tool('find_places', 'Find places on the map: a kind of place near somewhere (cafe, pharmacy, ATM), or one by its name. They see a map with them.', {
+    what: text('The kind of place, or its name.'),
+    near: text('The area or town, or me for where they are. Leave it out for a place known by its name alone.'),
+  }, ['what']),
+  tool('directions', 'The way to a place, with how far and how long. They see it on a map. Not for buses and trains.', {
+    to: text('The place, with its town.'),
+    from: text('Where from. Leave it out for where they are.'),
+    by: { type: 'string', enum: ['walk', 'cycle', 'drive'] },
+  }, ['to', 'by']),
+];
+
 export const PLANS: Tool[] = [
   tool('remind', 'Remind the user of something at a time.', {
     text: text('What it is about, in full: at that time you only have this. For something to find out then, write what: the weather in Pune.'),

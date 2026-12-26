@@ -5,6 +5,7 @@ import { type Bot as Computers, botClient } from '../client/bot';
 import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
 import { entered, type KeyNote, NO_NOTE, readNote, syncKey } from '../core/accountKey';
 import { type Assistant, assistant } from '../core/assistant';
+import { places } from '../core/places';
 import { web } from '../core/web';
 import { composio, type Composio } from '../core/composio';
 import type { Deps, Note } from '../core/desk';
@@ -23,6 +24,7 @@ import { disk, forgetFiles } from './disk';
 import { askToNotify, type Carried, forgetNotes, notify, plan } from './notes';
 import { hush, recorded } from './sound';
 import { forgetOldKeys, store } from './storage';
+import { where } from './where';
 
 /** Test builds may talk to a stand-in on the developer's machine. */
 const SARVAM = __DEV__ ? process.env.EXPO_PUBLIC_SARVAM_URL : undefined;
@@ -122,6 +124,8 @@ async function start() {
     brain: () => now.models.brain,
     apps: () => now.apps,
     web: () => (now.service ? web(now.service.hub.call) : null),
+    places: places(fetch),
+    where,
     computers: () => now.service?.computers ?? null,
     worker: () => now.models.worker,
     memory: () => now.service?.memory ?? null,

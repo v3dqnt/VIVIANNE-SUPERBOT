@@ -60,7 +60,15 @@
           "sounds": ["./assets/ring.wav"]
         }
       ],
-      "expo-video"
+      "expo-video",
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Vivianne looks up where you are only when you ask for something near you.",
+          "isAndroidBackgroundLocationEnabled": false
+        }
+      ]
     ],
     "scheme": "vivianne",
     "experiments": {

@@ -1,6 +1,7 @@
 import type { Needs } from '../bot/needs_you';
 import type { Check } from '../bot/watch';
 import type { KeptFile, Message } from '../client/types';
+import { cards } from '../logic/cards/card';
 import type { Disk } from './disk';
 
 export type Thread = {
@@ -126,7 +127,7 @@ function thread(text: string | null): Thread | null {
     at: Number(saved.at) || 0,
     rev: Number(saved.rev) || 0,
     // A turn that was under way when the app closed did not finish. A job goes on without the phone.
-    messages: messages.map((m) => (m.streaming && !m.job ? { ...m, streaming: false, doing: undefined, failed: true, text: m.text || 'The app closed before I finished.' } : m)),
+    messages: messages.map(({ cards: had, ...m }): Message => (had ? { ...m, cards: cards(had) } : m)).map((m) => (m.streaming && !m.job ? { ...m, streaming: false, doing: undefined, failed: true, text: m.text || 'The app closed before I finished.' } : m)),
   };
 }
 
