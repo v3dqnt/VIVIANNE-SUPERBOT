@@ -92,14 +92,14 @@ export default function ModelPicker() {
     if (sarvam) sarvam.brains().then((all) => all.length && setBrains(all), () => {});
   }, [sarvam]);
   const { brain, worker } = models;
-  const { task, worker: at } = useLocalSearchParams<{ task?: string; worker?: string }>();
+  const { task, worker: at, needs } = useLocalSearchParams<{ task?: string; worker?: string; needs?: string }>();
   const forTask = usePicked(task ?? '');
   const isChosen = (c: Choice) => (task ? !!forTask && same(forTask, c) : c.seat === SARVAM ? c.model === brain : same(worker, c));
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
-  const rails = useMemo(() => (task ? modelsFor(machines.data ?? [], at ?? null) : pickerRails(brains, machines.data ?? [])), [task, at, brains, machines.data]);
+  const rails = useMemo(() => (task ? modelsFor(machines.data ?? [], at ?? null, needs?.split(',')) : pickerRails(brains, machines.data ?? [])), [task, at, needs, brains, machines.data]);
   const rail = rails.find((r) => r.key === picked) ?? rails[0];
   const looking = query.trim().toLowerCase();
   const rows = useMemo(() => {

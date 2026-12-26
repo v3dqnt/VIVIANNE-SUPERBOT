@@ -41,6 +41,8 @@ export type Order = {
   thinking?: Thinking;
   /** The conversation is to go on with this model and not its own. */
   switch_model?: boolean;
+  /** Where it must be done, when that was said. */
+  place?: 'pc' | 'cloud';
   after?: string;
   earlier: string;
   files: OrderFile[];

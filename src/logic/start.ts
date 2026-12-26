@@ -65,9 +65,9 @@ const modesOf = (on: Machine, choice: Choice): Mode[] => {
 };
 
 /** Every model of their computers. What cannot take this work now is there too, and says why. */
-export function modelsFor(machines: Machine[], worker: string | null): Rail[] {
+export function modelsFor(machines: Machine[], worker: string | null, more: string[] = []): Rail[] {
   const own = machines.filter((m) => !m.cloud);
-  const { able } = takers(own, worker);
+  const { able } = takers(own, worker, more);
   return railOf(own).map((rail) => ({
     ...rail,
     models: rail.models.map((m) => {
@@ -102,9 +102,13 @@ export function fit(able: Machine[], picks: Picks | null): Picks | null {
 export function named(machines: Machine[], words: string): { choice: Choice } | { close: string[] } {
   const all = railOf(machines).flatMap((r) => r.models.map((m) => m.choice));
   const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  // Two places may offer a model of one name; which is meant is then asked.
+  const where = (c: Choice) => machines.flatMap((m) => m.seats).find((s) => s.id === c.seat)?.name ?? c.seat;
   const want = plain(words);
   const exact = all.filter((c) => plain(c.name) === want || plain(c.sub ?? c.model) === want);
-  const found = exact.length ? exact : all.filter((c) => want.split(' ').every((w) => plain(`${c.name} ${c.model} ${c.sub ?? ''}`).includes(w)));
-  if (want && new Set(found.map((c) => c.name)).size === 1) return { choice: found[0]! };
-  return { close: [...new Set((found.length ? found : all).map((c) => c.name))].slice(0, 8) };
+  const found = exact.length ? exact : all.filter((c) => want.split(' ').every((w) => plain(`${c.name} ${c.model} ${c.sub ?? ''} ${where(c)}`).includes(w)));
+  if (want && new Set(found.map((c) => `${c.seat}/${c.model}/${c.sub ?? ''}`)).size === 1) return { choice: found[0]! };
+  const list = found.length ? found : all;
+  const twice = (c: Choice) => list.filter((o) => o.name === c.name).length > 1;
+  return { close: [...new Set(list.map((c) => (twice(c) ? `${c.name} (${where(c)})` : c.name)))].slice(0, 8) };
 }

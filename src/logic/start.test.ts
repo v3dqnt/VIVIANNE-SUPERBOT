@@ -56,3 +56,9 @@ test('a model they named is the exact one or the only one that fits, else the cl
 test('anything but a plain task for the Superbot section is code', () => {
   expect([{ kind: 'code' }, {}, { kind: 'chores' }, { kind: 'superbot', project: 'shop' }, { kind: 'superbot', thread: 't' }, { kind: 'superbot' }].map(isCode)).toEqual([true, true, true, true, true, false]);
 });
+
+test('one name in two places is asked about, and the place settles it', () => {
+  const two: Machine = { ...pc, seats: [...pc.seats, { id: 'router', name: 'OpenRouter', kind: 'key', models: [{ id: 'openai/big', name: 'Big' }] }] };
+  expect(named([two], 'big')).toEqual({ close: ['Big (OpenAI)', 'Big (OpenRouter)'] });
+  expect(named([two], 'big openrouter')).toMatchObject({ choice: { seat: 'router' } });
+});

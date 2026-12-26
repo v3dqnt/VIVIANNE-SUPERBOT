@@ -85,7 +85,7 @@ export type World = {
   /** How they last started coding work, offered first the next time. */
   picks?: Picks;
   questions: Question[];
-  waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[] })[] };
+  waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[]; earlier?: string })[] };
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
   watches: Watch[];

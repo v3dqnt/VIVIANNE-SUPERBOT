@@ -104,7 +104,7 @@ export function StartCard({ work, machines, first, may, onStart, onNotNow }: Pro
               accessibilityRole="button"
               accessibilityLabel={picks ? `Model: ${picks.choice.name}. Change it.` : 'Choose a model'}
               disabled={sending}
-              onPress={() => router.push({ pathname: '/model', params: { task: work.id, ...(work.worker ? { worker: work.worker } : {}) } })}
+              onPress={() => router.push({ pathname: '/model', params: { task: work.id, ...(work.worker ? { worker: work.worker } : {}), ...(work.needs?.length ? { needs: work.needs.join(',') } : {}) } })}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 12, borderRadius: 16, backgroundColor: palette.recess, opacity: pressed ? 0.7 : 1 })}
             >
               {mark && <Mark seat={mark.seat} id={mark.id} name={picks.choice.name} size={32} />}

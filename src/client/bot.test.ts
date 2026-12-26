@@ -156,3 +156,57 @@ test('a signature is the one the computer checks', () => {
   // `work/secrets.rs` in the desktop's repository holds itself to the same one.
   expect(mac('viv-job\n{"id":"a"}')).toBe('p.d02124ae3e2ed7770610bff63d3d37a6a0c60f88c5cda8c6b33e4a41ae23a084e537f1533c67ff7d8a3b4886f71b783503bb50bb3dcee2e7f2c26cc3bf8f2a0b');
 });
+
+/** Coding work and tasks as the phone signs them. The hub's own tests hold these exact fields to its rules. */
+test('each way of handing work over is signed with the fields the computer reads, and no others', async () => {
+  const code = { kind: 'code' as const, worker: 'w', mode: 'ask' as const, title: 'Login' };
+  const sends = [
+    { how: { ...code, find: true } },
+    { how: { ...code, switch_model: true }, home: { thread: 't', worker: 'w' } },
+    { how: { ...code, project: 'p' } },
+    { how: { ...code, project: 'p', switch_model: true }, home: { thread: 't', worker: 'w' } },
+    { how: { kind: 'superbot' as const, worker: 'w' } },
+    { how: { place: 'cloud' as const } },
+  ];
+  const written: object[] = [];
+  for (const send of sends) {
+    const { bot, at } = service();
+    const over = bot.give({ ...order, ...send }, () => {});
+    await until(() => at.status === 'running');
+    const { at: when, ...rest } = JSON.parse(at.written) as Order;
+    expect(typeof when).toBe('number');
+    written.push(rest);
+    at.status = 'done';
+    await over;
+  }
+  const base = { id: 'id-1', chat: 'c', text: 'x', seat: 'openai', model: 'gpt', earlier: '', files: [] };
+  expect(written).toStrictEqual(sends.map((send) => ({ ...base, ...send.how, ...send.home })));
+});
+
+test('where work belongs, and that it is code after all, come through the reply', async () => {
+  const spot = { project: 'p', name: 'shop', thread: null, title: null };
+  for (const [kind, body, want] of [['place', { spots: [spot] }, { spots: [spot] }], ['coding', { why: 'it changes the app' }, { coding: 'it changes the app' }]] as const) {
+    const { bot, at, say } = service();
+    let shown: Partial<Message> = {};
+    const over = bot.give(order, (now) => (shown = { ...shown, ...now }));
+    await until(() => at.status === 'running');
+    say(kind, body);
+    at.status = 'done';
+    await over;
+    expect(shown).toMatchObject({ ...want, failed: false });
+    expect(shown.text).not.toBe('Done.');
+  }
+});
+
+test('a task waiting for one computer does not start a cloud machine', async () => {
+  let woken = 0;
+  let reads = 0;
+  const call = async (method: string, path: string): Promise<unknown> => {
+    if (path === '/v1/workers') return { workers: [] };
+    if (path === '/v1/cloud/wake') woken += 1;
+    if (method === 'GET') return { id: 'j', chat: 'c', status: ++reads > 3 ? 'done' : 'queued', error: '', worker: '', created_at: 1, updated_at: 1, order: JSON.stringify({ id: 'j', seat: 'sarvam', model: 'm', worker: 'w', kind: 'superbot', files: [] }), events: [] };
+    return {};
+  };
+  await botClient(call as never, {} as never, 1).follow('j', () => {});
+  expect(woken).toBe(0);
+});

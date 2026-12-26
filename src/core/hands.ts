@@ -171,12 +171,12 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const project = text(args.project);
     const into = id ? await workThread(desk, id) : undefined;
     if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
-    // What they named goes along in their words: the computer looks for it.
-    const whole = project && !into ? `${task}\n(They named: ${project})` : task;
     const call = args.call === true;
     const wish = { model: text(args.model), thinking: text(args.thinking), place: text(args.place) };
+    // Only what was said, so that a card shows nothing empty.
+    const said = Object.fromEntries(Object.entries({ ...wish, thread: id, project }).filter(([, value]) => value));
     const card = (kind: 'code' | 'superbot', why: string) =>
-      desk.needs(WORK, { title, task: whole, kind, ...wish, ...(id ? { thread: id } : {}), ...(project ? { project } : {}), ...(call ? { call } : {}), earlier: works.earlier(turn.thread, task) }, turn.thread, why, turn.files);
+      desk.needs(WORK, { title, task, kind, ...said, ...(call ? { call } : {}) }, turn.thread, why, turn.files, works.earlier(turn.thread, task));
     // Anything but a plain task for the Superbot section is code.
     if (isCode(args)) {
       card('code', `Run this on your computer: ${title}`);
@@ -187,7 +187,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
       return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
     }
     const how = await works.section(wish);
-    works.launch(turn.thread, title, whole, turn.files, { ...how, call });
+    works.launch(turn.thread, title, task, turn.files, { ...how, call });
     return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to your computer: ${title}` };
   }
 

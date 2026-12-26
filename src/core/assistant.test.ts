@@ -396,7 +396,7 @@ test('a task for the Superbot section goes to the cloud when every computer is o
       expect(give).not.toHaveBeenCalled();
       expect(JSON.stringify(asked[1]!.talk.at(-1))).toContain('No computer of theirs is on');
     } else {
-      expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ choice: { model: 'sarvam-105b' }, how: { kind: 'superbot', ...(want ? { worker: want } : {}) } });
+      expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ choice: { model: 'sarvam-105b' }, how: want ? { kind: 'superbot', worker: want } : { place: 'cloud' } });
     }
   }
 });
@@ -411,6 +411,33 @@ test('a computer without the model the chat answers with is said so, and nothing
     expect((give.mock.calls as unknown[][]).map((c) => (c[0] as { choice: { model: string } }).choice.model)).toEqual(gets ? [gets] : []);
     expect(JSON.stringify(asked[1]!.talk.at(-1))).toContain(says);
   }
+});
+
+test('a yes that cannot be acted on keeps its card, and the cloud is said by name', async () => {
+  let live = false;
+  let cloud = false;
+  const give = jest.fn(async () => {});
+  const computers = { machines: async () => [{ ...PC, live }], cloud: async () => cloud, give } as unknown as Computers;
+  const { bot } = await start([chore(), 'Waiting.', 'NOTHING'], { computers: () => computers, auto: () => false });
+  await bot.send({ text: 'Make a report' });
+  const card = () => bot.world().waiting.items[0]!;
+  expect(card().args).toEqual({ title: 'x', task: 'Fix it', kind: 'superbot' });
+  await expect(bot.approve(card().id)).rejects.toThrow('No computer of theirs is on');
+  expect(bot.world().waiting.items).toHaveLength(1);
+  cloud = true;
+  live = true;
+  await bot.approve(card().id);
+  expect(bot.world().waiting.items).toHaveLength(0);
+});
+
+test('what they asked to run in the cloud says so on the order, and does not run on the computer', async () => {
+  const give = jest.fn(async () => {});
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const { bot } = await start([chore({ place: 'cloud' }), 'On it.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Do it in the cloud' });
+  await settle();
+  expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ how: { place: 'cloud' }, choice: { seat: 'sarvam' } });
+  expect((give.mock.calls as unknown[][])[0]![0]).not.toHaveProperty('how.kind');
 });
 
 test('coding work waits on a card, then the computer finds the place; asked where, the same picks go there', async () => {

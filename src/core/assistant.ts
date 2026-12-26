@@ -191,6 +191,12 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         const a = (asked.args ?? {}) as Record<string, unknown>;
         ready = await works.code({ title: String(a.title), ...(typeof a.thread === 'string' && a.thread ? { thread: a.thread } : {}) }, picks);
       }
+      // Likewise a task for the Superbot section: where it can go is found out before the yes is used up.
+      let found: Awaited<ReturnType<typeof works.section>> | undefined;
+      if (asked?.tool === WORK && !coding) {
+        const a = (asked.args ?? {}) as Record<string, string | undefined>;
+        found = await works.section({ model: a.model, thinking: a.thinking, place: a.place });
+      }
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
@@ -198,11 +204,11 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       // Written before it runs: a yes counts once even if the app dies now.
       await desk.save();
       if (item.tool === WORK) {
-        const said = (name: string) => (typeof args[name] === 'string' ? (args[name] as string) : '');
-        const how = ready ?? (await works.section({ model: said('model'), thinking: said('thinking'), place: said('place') }));
         if (ready) desk.set({ picks: ready.picks });
-        const earlier = typeof args.earlier === 'string' ? { earlier: args.earlier } : {};
-        works.launch(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), { ...how, ...earlier, call: args.call === true });
+        // What they named goes along in their words: the computer looks for it.
+        const task = ready && !ready.into && typeof args.project === 'string' && args.project ? `${String(args.task)}\n(They named: ${args.project})` : String(args.task);
+        const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
+        works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
         return;
       }
       const apps = deps.apps();

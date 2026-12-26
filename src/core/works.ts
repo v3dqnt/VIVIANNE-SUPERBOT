@@ -1,7 +1,7 @@
 import type { How } from '../client/bot';
 import type { FileToSend, Tell } from '../client/types';
 import { type Choice, earlierOf, type Spot, type Thinking } from '../logic/jobs';
-import { doer, fit, named, type Picks, takers } from '../logic/start';
+import { doer, fit, named, optionsOf, type Picks, takers } from '../logic/start';
 import { WORK } from './apps';
 import type { Desk } from './desk';
 import { workThread } from './finds';
@@ -45,11 +45,14 @@ export function works(desk: Desk, ended: (id: string) => void) {
     const able = on.filter((m) => m.supports?.includes('kind'));
     const one = wish.place === 'cloud' ? undefined : able.find((m) => doer([m], choice));
     if (one) {
-      const level = one.supports?.includes('thinking') && ['off', 'low', 'medium', 'high'].includes(wish.thinking ?? '') ? { thinking: wish.thinking as Thinking } : {};
+      const asked = wish.thinking as Thinking;
+      const level = one.supports?.includes('thinking') && optionsOf([one], choice).thinking.includes(asked) ? { thinking: asked } : {};
       return { choice, how: { kind: 'superbot', worker: one.id, ...level } };
     }
-    if (wish.place !== 'pc' && (wish.place === 'cloud' || !on.length) && choice.seat === 'sarvam' && (await computers().cloud())) {
-      return { choice: { ...choice, name: 'Sarvam, in the cloud' }, how: { kind: 'superbot' } };
+    // A cloud machine is given an order as it always was, and kept to it: one that does not know `kind` would never take it.
+    if (wish.place !== 'pc' && (wish.place === 'cloud' || !on.length)) {
+      if (choice.seat === 'sarvam' && (await computers().cloud())) return { choice: { ...choice, name: 'Sarvam, in the cloud' }, how: { place: 'cloud' } };
+      if (wish.place === 'cloud') throw new Error(choice.seat === 'sarvam' ? 'There is no cloud machine to run this on. It can run on one of their computers.' : `A cloud machine runs only Sarvam's models, not ${choice.name}.`);
     }
     const first = on[0];
     if (!first) throw new Error('No computer of theirs is on. Open Vivianne on one, signed in to the same account.');
@@ -118,7 +121,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
         desk.set({ questions: [...desk.world().questions.filter((q) => q.id !== id), { kind: 'place', id, thread: work.thread, at: deps.now(), text: sent.title, spots }] });
         if (!looking) deps.notify({ title: 'Superbot needs a yes', body: `Where does this belong: ${sent.title}`, thread: work.thread });
       } else if (!desk.world().waiting.items.some((n) => (n.args as { from?: string } | null)?.from === id)) {
-        desk.needs(WORK, { title: sent.title, task: sent.task, kind: 'code', earlier: sent.earlier, from: id }, work.thread, `Run this on your computer: ${sent.title}`, sent.files.map(deps.file));
+        desk.needs(WORK, { title: sent.title, task: sent.task, kind: 'code', ...(work.call ? { call: true } : {}), from: id }, work.thread, `Run this on your computer: ${sent.title}`, sent.files.map(deps.file), sent.earlier);
       }
       await desk.save().catch(() => {});
       return;

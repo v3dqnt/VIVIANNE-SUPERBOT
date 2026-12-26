@@ -33,7 +33,7 @@ export type Phone = {
 type Call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeout?: number) => Promise<T>;
 /** `chat` is the folder on the computer it works in, and `after` the job before it there. */
 export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string }; /** How and where it is to be done. */ how?: How };
-export type How = Pick<Order, 'kind' | 'find' | 'worker' | 'project' | 'title' | 'mode' | 'thinking' | 'switch_model'>;
+export type How = Pick<Order, 'kind' | 'find' | 'worker' | 'project' | 'title' | 'mode' | 'thinking' | 'switch_model' | 'place'>;
 /** A phone that may give the person's computers work. */
 export type Phones = { id: string; name: string; since: number; here: boolean };
 type Known = { job: Job; order: Order; events: JobEvent[] };
