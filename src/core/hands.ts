@@ -186,7 +186,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
       card('superbot', `Give this to your computer: ${title}`);
       return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
     }
-    const how = await works.section(wish);
+    const how = await works.section({ ...wish, title });
     works.launch(turn.thread, title, task, turn.files, { ...how, call });
     return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to your computer: ${title}` };
   }

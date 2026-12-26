@@ -195,7 +195,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       let found: Awaited<ReturnType<typeof works.section>> | undefined;
       if (asked?.tool === WORK && !coding) {
         const a = (asked.args ?? {}) as Record<string, string | undefined>;
-        found = await works.section({ model: a.model, thinking: a.thinking, place: a.place });
+        found = await works.section({ model: a.model, thinking: a.thinking, place: a.place, title: a.title });
       }
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');

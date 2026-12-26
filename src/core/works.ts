@@ -33,7 +33,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
    * Who does a task for the Superbot section: the model the chat answers with, or the one they named, on a computer that is
    * on, else the cloud. Never another model unsaid.
    */
-  async function section(wish: { model?: string; thinking?: string; place?: string }): Promise<{ choice: Choice; how: How }> {
+  async function section(wish: { model?: string; thinking?: string; place?: string; title?: string }): Promise<{ choice: Choice; how: How }> {
     const machines = await computers().machines();
     let choice: Choice = { seat: 'sarvam', model: deps.brain(), name: 'Sarvam' };
     if (wish.model) {
@@ -47,7 +47,8 @@ export function works(desk: Desk, ended: (id: string) => void) {
     if (one) {
       const asked = wish.thinking as Thinking;
       const level = one.supports?.includes('thinking') && optionsOf([one], choice).thinking.includes(asked) ? { thinking: asked } : {};
-      return { choice, how: { kind: 'superbot', worker: one.id, ...level } };
+      const titled = wish.title && one.supports?.includes('title') ? { title: wish.title } : {};
+      return { choice, how: { kind: 'superbot', worker: one.id, ...level, ...titled } };
     }
     // A cloud machine is given an order as it always was, and kept to it: one that does not know `kind` would never take it.
     if (wish.place !== 'pc' && (wish.place === 'cloud' || !on.length)) {
