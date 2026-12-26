@@ -3,7 +3,11 @@ import type { Json } from '../bot/rust';
 import { slugOf, spoken, WORK } from './apps';
 import { type Deps, openDesk } from './desk';
 import { workThread } from './finds';
+import { letterCard } from '../logic/cards/drafts';
+import { toCard } from '../logic/cards/kinds';
+import { acts } from './acts';
 import { hands as makeHands } from './hands';
+import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
 import { outside } from '../bot/prompt';
@@ -31,7 +35,9 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     void push(desk.world().works.find((w) => w.id === id)?.thread ?? '');
     void alone.ended(id).catch(() => {});
   });
-  const hands = makeHands(desk, works);
+  const maps = makeMaps(desk);
+  const cardActs = acts(desk, maps);
+  const hands = makeHands(desk, works, maps);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
   alone = unasked(desk, hands, turns);
   let ticking: Promise<void> | null = null;
@@ -190,13 +196,26 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (!apps) throw new Error('Sign in again to use your apps.');
       const slug = slugOf(item.tool);
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
+      const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
-      void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2);
+      void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2, undefined, card ? [card] : undefined);
+    },
+    /** Not as it is: it writes the letter again, with what the person wants changed. What was written is gone, so it cannot be sent any more. */
+    revise(id: number, wish: string) {
+      const item = desk.approved(id);
+      if (!item) throw new Error('That draft is no longer open.');
+      const slug = slugOf(item.tool);
+      desk.log(spoken(slug), 'You asked for changes.', 'done', item.thread);
+      const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
+      void turns.goOn(thread, `(They want this changed before it is sent: ${wish}\nNothing was sent. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it.)`, 2);
     },
     refuse(id: number) {
       const item = desk.approved(id);
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
+    /** What the person does on a card. */
+    act: cardActs.act,
+    route: cardActs.route,
     /** Not now, and not again. */
     dismiss(question: string) {
       const { questions, curious } = desk.world();

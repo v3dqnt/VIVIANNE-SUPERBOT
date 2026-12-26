@@ -2,10 +2,16 @@ import { outside } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
+import type { Card } from '../logic/cards/card';
+import { blind, letterCard, replaces, tells } from '../logic/cards/drafts';
+import { toCard } from '../logic/cards/kinds';
+import { lean } from '../logic/cards/lean';
+import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
 import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
+import type { By } from './places';
 import type { Works } from './works';
 
 /** One turn, as its tools see it. */
@@ -19,11 +25,15 @@ export type Turn = {
    * which the computer has anyway; 2, an app's.
    */
   outside: 0 | Outside;
+  /** They listen, and may not be looking. */
+  aloud?: boolean;
 };
-export type Done = { text: string; /** What the person sees it did. */ step: string; failed?: boolean };
+export type Done = { text: string; /** What the person sees it did. */ step: string; failed?: boolean; card?: Card };
 
 /** The step of a turn in which something was forgotten. */
 export const FORGOT = 'Forgot something';
+/** Goes with what is also shown, so that it is not said twice. */
+const SEEN = '\n(They see this as a card under your reply. Say what matters in a line or two, by name, and do not list it again.)';
 const MOST_WATCHES = 20;
 const NO_APPS = 'No apps are connected: the person has to sign in under Settings first.';
 const NO_WEB = 'Searching the web goes through the account, and nobody is signed in. They can sign in under Settings.';
@@ -32,7 +42,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const fields = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 /** What the tools do in a turn the person started. */
-export function hands(desk: Desk, works: Works) {
+export function hands(desk: Desk, works: Works, maps: Maps) {
   const { deps } = desk;
 
   /** Kept sorted, so that a check may use it and a run unasked knows which only read. */
@@ -43,15 +53,25 @@ export function hands(desk: Desk, works: Works) {
     desk.set({ tools: onlyReads ? { read: [...read, tool], act: act.filter((t) => t !== tool) } : { read: read.filter((t) => t !== tool), act: [...act, tool] } });
   }
 
-  async function runApp(turn: Turn, slug: string, args: Record<string, unknown>): Promise<Done> {
+  async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };
+    if (blind(slug)) return { text: 'Not sent: by its number alone, they could not see what is in it. Use the tool that sends a new one, with all of its text and who it goes to. They see it before it goes.', step: `${spoken(slug)} was not used`, failed: true };
+    const args = lean(slug, given);
+    const letter = tells(slug);
     const wait = (): Done => {
+      if (letter) {
+        // Written again, it takes the place of the one before it.
+        const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
+        for (const n of old) desk.approved(n.id);
+        desk.needs(ruled(slug), args as Json, turn.thread, `It wrote this in ${spoken(slug).split(':')[0]}.`);
+        return { text: `Not sent yet: they see it on a card here, with Send, Revise and Cancel. Say in one short line that it is ready${turn.aloud ? ', who it is for and what it says in short' : ', and do not repeat it'}.`, step: `${spoken(slug)} is ready for you to send` };
+      }
       desk.needs(ruled(slug), args as Json, turn.thread, `It wants to do this in ${spoken(slug).split(':')[0]}.`);
       return { text: 'Not done yet: this one waits for the person to say yes, on a card right here in the conversation. Tell them so, and what it is.', step: `${spoken(slug)} waits for your yes` };
     };
     let only = reads(slug) && !desk.world().tools.act.includes(ruled(slug));
-    if (!only && (grave(slug) || !deps.auto() || (turn.outside && outward(slug, args)))) return wait();
+    if (!only && (letter || grave(slug) || !deps.auto() || (turn.outside && outward(slug, args)))) return wait();
     if (only && turn.outside && leads(args)) return wait();
     let ran = await apps.run(only ? 'look' : 'act', slug, args);
     if (!ran.ok && ran.refused && only) {
@@ -64,7 +84,8 @@ export function hands(desk: Desk, works: Works) {
     if (!ran.ok && ran.refused) return wait();
     if (ran.ok) met(slug, only);
     turn.outside = 2;
-    return { text: outside(slug, ran.text), step: spoken(slug), failed: !ran.ok };
+    const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
+    return { text: outside(slug, ran.text) + (card && !turn.aloud ? SEEN : ''), step: spoken(slug), failed: !ran.ok, ...(card ? { card } : {}) };
   }
 
   async function memory(turn: Turn, name: 'remember' | 'recall' | 'answer' | 'forget', args: Record<string, unknown>): Promise<Done> {
@@ -176,6 +197,15 @@ export function hands(desk: Desk, works: Works) {
           const found = await web(query, args.news === true);
           turn.outside = 2;
           return { text: outside('the web', found), step: `Searched the web: ${query}` };
+        }
+        case 'find_places':
+        case 'directions': {
+          const by = ['walk', 'cycle'].includes(text(args.by)) ? (text(args.by) as By) : 'drive';
+          const found = name === 'find_places' ? await maps.find(text(args.what), text(args.near)) : await maps.way(text(args.from), text(args.to), by);
+          const step = name === 'find_places' ? `Looked on the map: ${text(args.what)}` : `Looked for the way to ${text(args.to)}`;
+          if (found.failed) return { text: found.text, step, failed: true };
+          turn.outside = 2;
+          return { text: outside('the map', found.text) + (found.card && !turn.aloud ? SEEN : ''), step, ...(found.card ? { card: found.card } : {}) };
         }
         case 'find_app_tools': {
           const apps = deps.apps();

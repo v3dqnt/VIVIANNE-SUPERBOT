@@ -36,7 +36,7 @@ test('a message is thought over with tools, and what memory holds goes beside it
   expect(last(bot)).toMatchObject({ from: 'bot', text: 'I will remind you tomorrow at 9.', streaming: false, failed: false });
   expect(last(bot).steps).toEqual([{ text: 'Remembered something', failed: false }, { text: 'Reminder: Call Priya', failed: false }]);
   expect(asked[0]!.talk[0]!.content).toContain('Asha is vegetarian.');
-  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'remind', 'stop_keeping', 'ask_person']);
+  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'find_places', 'directions', 'remind', 'stop_keeping', 'ask_person']);
   // What the person typed is what makes a fact theirs.
   expect(memory.wrote[0]).toMatchObject({ do: 'remember', heard: { lines: ['Remind me to call my sister Priya tomorrow at 9'] } });
   expect(bot.world().reminders).toMatchObject([{ text: 'Call Priya', at: new Date(2026, 11, 26, 9).getTime() }]);
@@ -66,11 +66,11 @@ test('without a key it says so, and what goes wrong is shown as it is', async ()
 test('in auto mode it acts, but taking away always waits for a yes, which counts once', async () => {
   const { apps, ran } = fakeApps(() => ({ ok: true, text: '{}' }));
   const { bot } = await start(
-    [{ calls: [['use_app', { tool: 'GMAIL_SEND_EMAIL', args: { to: 'a@b.co' } }], ['use_app', { tool: 'GMAIL_DELETE_MESSAGE', args: { id: '7' } }]] }, 'Sent. The delete waits for you.', 'Deleted.'],
+    [{ calls: [['use_app', { tool: 'TODOIST_CREATE_TASK', args: { content: 'Milk' } }], ['use_app', { tool: 'GMAIL_DELETE_MESSAGE', args: { id: '7' } }]] }, 'Added. The delete waits for you.', 'Deleted.'],
     { apps: () => apps },
   );
-  await bot.send({ text: 'Send it and delete the draft' });
-  expect(ran).toEqual([['act', 'GMAIL_SEND_EMAIL', { to: 'a@b.co' }]]);
+  await bot.send({ text: 'Add milk and delete the draft' });
+  expect(ran).toEqual([['act', 'TODOIST_CREATE_TASK', { content: 'Milk' }]]);
   const [item] = bot.world().waiting.items;
   expect(item).toMatchObject({ tool: 'mcp__gmail__GMAIL_DELETE_MESSAGE', args: { id: '7' } });
   await bot.approve(item!.id);
@@ -92,7 +92,7 @@ test('after reading what others wrote, nothing leaves the phone without a yes', 
     { apps: () => apps, computers: () => computers },
   );
   await bot.send({ text: 'What is in my mail?' });
-  expect(ran).toEqual([['look', 'GMAIL_FETCH_EMAILS', {}]]);
+  expect(ran).toEqual([['look', 'GMAIL_FETCH_EMAILS', { include_payload: false, max_results: 5 }]]);
   expect(bot.world().waiting.items.map((i) => i.tool)).toEqual(['mcp__gmail__GMAIL_FORWARD_MESSAGE', 'mcp__notion__NOTION_CREATE_PAGE', 'mcp__superbot__start_work']);
   expect(computers.give).not.toHaveBeenCalled();
   const read = asked[1]!.talk.at(-1)!.content!;

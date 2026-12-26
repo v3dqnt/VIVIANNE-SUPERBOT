@@ -1,11 +1,12 @@
 import type { FileToSend, Message, VoiceNote } from '../client/types';
+import { type Card, settle } from '../logic/cards/card';
 import { nameOf } from '../logic/language';
 import { hearAll } from './adts';
 import type { Desk } from './desk';
 import { readFile } from './files';
-import { FORGOT, type Hands, type Turn } from './hands';
+import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
-import { APPS, MEMORY, PLANS, SEARCH, WORK } from './tools';
+import { APPS, MEMORY, PLACES, PLANS, SEARCH, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
 
 const MOST_THINKING = 10;
@@ -17,12 +18,22 @@ const WORTH = 24;
 
 export type Said = { text: string; files?: FileToSend[]; voice?: VoiceNote; /** They are on a call, or sent their voice. */ aloud?: boolean };
 
+const MOST_PICTURED = 1500;
+/** What cards showed, so that "the second one" means something, and what the person did on them. Names only of the latest. */
+function pictured(cards: Card[], names: boolean): string {
+  const items = cards.flatMap((c) => c.items.map((i, n) => ({ c, i, n })));
+  const did = items.filter(({ i }) => i.did).map(({ i }) => `[On the card, they did this to "${i.title}": ${i.did}]`);
+  const list = names ? items.map(({ c, i, n }) => `[Card ${c.app} ${n + 1}: ${i.title}${i.from ? `, ${i.from}` : ''} ${JSON.stringify(i.ids)}]`) : [];
+  return [...did, ...list].join('\n').slice(0, MOST_PICTURED);
+}
+
 /** The conversation as a model takes it: taking turns, and starting with the person. */
 export function lines(messages: Message[]): Line[] {
   const out: { role: 'user' | 'assistant'; content: string }[] = [];
+  const latest = messages.findLast((m) => m.cards?.length);
   for (const m of messages.filter((x) => !x.streaming && (x.text || x.read)).slice(-HISTORY)) {
     const role = m.from === 'you' ? 'user' : 'assistant';
-    const content = [m.title && `[Work on the computer: ${m.title}]`, m.text, m.read].filter(Boolean).join('\n\n').slice(0, LONGEST);
+    const content = [m.title && `[Work on the computer: ${m.title}]`, m.text, m.read, m.cards && pictured(m.cards, m === latest)].filter(Boolean).join('\n\n').slice(0, LONGEST);
     const last = out.at(-1);
     if (last?.role === role) last.content += `\n\n${content}`;
     else out.push({ role, content });
@@ -30,7 +41,8 @@ export function lines(messages: Message[]): Line[] {
   return out[0]?.role === 'assistant' ? [{ role: 'user', content: '(You wrote first.)' }, ...out] : out;
 }
 
-type Hidden = { text: string; outside: Turn['outside'] };
+type Hidden = { text: string; outside: Turn['outside']; /** To be seen under the reply. */ cards?: Card[] };
+type Reply = { text: string; outside: Turn['outside']; cards?: Card[] };
 /** Whose words a message in the conversation may carry. */
 const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === 'bot' && m.job) ? 1 : 0);
 
@@ -52,11 +64,11 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), ...PLANS];
+    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), ...PLACES, ...PLANS];
   }
 
   /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */
-  async function answer(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden): Promise<{ text: string; outside: Turn['outside'] }> {
+  async function answer(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden): Promise<Reply> {
     const sarvam = deps.sarvam();
     if (!sarvam) throw new Error('Add your Sarvam key in Settings first. It is what I think with.');
     const thread = desk.thread(id);
@@ -75,21 +87,27 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       heard: { lines: mine.slice(-5).map((m) => m.text).filter(Boolean), answered: thread.asked ?? [] },
       files,
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
+      aloud: !!aloud,
     };
     const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     const steps: NonNullable<Message['steps']> = [];
+    const cards: Card[] = [...(hidden?.cards ?? [])];
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
-      if (!thought.calls.length || left === 0) return { text: thought.text || 'I have nothing to add.', outside: turn.outside };
+      if (!thought.calls.length || left === 0) {
+        const text = thought.text || 'I have nothing to add.';
+        return { text, outside: turn.outside, cards: settle(cards, text) };
+      }
       if (thought.text) desk.patch(id, reply, { text: thought.text });
       talk.push(thought.turn);
       // One after another: what a call may do depends on what the one before it read.
       for (const call of thought.calls) {
-        const done = stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
+        const done: Done = stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
         steps.push({ text: done.step, failed: !!done.failed });
+        if (done.card) cards.push(done.card);
         desk.patch(id, reply, { steps: [...steps] });
         talk.push({ role: 'tool', tool_call_id: call.id, content: done.text });
       }
@@ -114,15 +132,16 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   async function run(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden) {
     let text: string;
     let outside: Turn['outside'] = 0;
+    let cards: Card[] | undefined;
     let failed = false;
     try {
-      ({ text, outside } = await answer(id, reply, aloud, files, hidden));
+      ({ text, outside, cards } = await answer(id, reply, aloud, files, hidden));
     } catch (error) {
       failed = true;
       text = error instanceof Error ? error.message : 'Something went wrong.';
     }
     stopped.delete(reply);
-    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(aloud && !failed ? { aloud: deps.language() || aloud } : {}) });
+    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(cards?.length ? { cards } : {}), ...(aloud && !failed ? { aloud: deps.language() || aloud } : {}) });
     if (!failed && deps.looking() !== id) deps.notify({ title: 'Superbot', body: text, thread: id });
     await desk.save().catch(() => {});
     after(id);
@@ -189,9 +208,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       return queue(() => take(id, mine.id, reply.id, said));
     },
     /** Goes on after something happened that the person agreed to. */
-    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string) {
+    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string, cards?: Card[]) {
       const reply = desk.say(id, '', { streaming: true });
-      return queue(() => run(id, reply.id, aloud, [], { text, outside }));
+      return queue(() => run(id, reply.id, aloud, [], { text, outside, ...(cards ? { cards } : {}) }));
     },
     stop: (reply: string) => void stopped.add(reply),
   };

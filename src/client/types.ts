@@ -1,3 +1,4 @@
+import type { Card } from '../logic/cards/card';
 import type { Ask, Sent } from '../logic/jobs';
 
 export type VoiceNote = { uri: string; ms: number };
@@ -22,6 +23,8 @@ export type Message = {
   failed?: boolean;
   voice?: VoiceNote;
   files?: ChatFile[];
+  /** What it found or did in apps and on the map, to look at. Stays on the phone. */
+  cards?: Card[];
   /** What the bot did on the way to its reply. */
   steps?: { text: string; failed: boolean }[];
   /** The job behind a reply, and where it is while it runs. */
