@@ -55,9 +55,10 @@ export const APPS: Tool[] = [
   tool('watch', 'Keep an eye on something in an app: this reading tool is run again and again, and you are woken when what it returns has changed. Try it with use_app first. Leave out inputs that differ every time, such as the time now.', {
     tool: text('A tool that only reads, exactly as find_app_tools gave it.'),
     args: { type: 'object', description: 'Its inputs, always the same.' },
-    every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things.' },
-    why: text('What the user cares about in it: a mail from Priya about the lease.'),
-  }),
+    every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things, 5 what they want to be called about.' },
+    why: text('What the user cares about in it, no narrower than they said it: a mail from Priya about the lease.'),
+    call: { type: 'boolean', description: 'true when they ask to be called about it.' },
+  }, ['tool', 'args', 'every_minutes', 'why']),
 ];
 
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {

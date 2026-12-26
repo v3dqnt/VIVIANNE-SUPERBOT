@@ -442,6 +442,63 @@ test('something urgent rings, a few times a day at most, and never at night unas
   expect(rung()).toEqual(['The server is down.', 'The bank wants an answer.', 'Fire alarm.']);
 });
 
+const watching = (why: string, more: object = {}): [string, Record<string, unknown>] => ['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, why, ...more }];
+
+test('what they asked to be called about rings, whatever it said unasked that day, and at night', async () => {
+  let mails = 0;
+  const run = jest.fn(async () => ({ ok: true, text: `${mails} mails` }));
+  const chatter = ['One.', 'Two.', 'Three.', 'CALL: Four.', 'CALL: Five.'];
+  const { bot, notes, clock, asked } = await start(
+    [{ calls: [watching('mail')] }, 'Ok.', 'NOTHING', ...chatter, { calls: [watching('trouble with our servers', { call: true })] }, 'I will call.', 'CALL: The servers are down.', 'CALL: They are still down.'],
+    { apps: () => ({ run }) as never },
+  );
+  const next = async (after: number) => {
+    mails += 1;
+    clock.now += after;
+    await bot.tick();
+    await settle();
+  };
+  await bot.send({ text: 'Watch my mail' });
+  await settle();
+  for (let i = 0; i < chatter.length; i++) await next(16 * 60_000);
+  bot.stopKeeping(bot.world().watches[0]!.id);
+  await bot.send({ text: 'Watch our servers and call me' });
+  expect(bot.world().watches).toMatchObject([{ call: true, every_minutes: 5 }]);
+  notes.length = 0;
+  await next(6 * 60_000);
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+  expect(JSON.stringify(asked.at(-1)!.talk)).toContain('They asked you to call them about this');
+  clock.now = new Date(2026, 11, 25, 23, 30).getTime();
+  await next(0);
+  expect(notes.map((n) => n.body)).toEqual(['The servers are down.', 'They are still down.']);
+  expect(bot.world().held).toEqual([]);
+});
+
+test('two things watched with the same look are both thought about when it changes', async () => {
+  let inbox = 'a';
+  const { bot, notes, clock, asked } = await start(
+    [{ calls: [watching('mail from Priya', { every_minutes: 5 }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', 'CALL: The servers are down.'],
+    { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never },
+  );
+  await bot.send({ text: 'Watch for Priya, and call me about our servers' });
+  await bot.tick();
+  notes.length = 0;
+  inbox = 'b';
+  clock.now += 6 * 60_000;
+  await bot.tick();
+  const told = JSON.stringify(asked.at(-1)!.talk);
+  expect([told.includes('mail from Priya'), told.includes('our servers')]).toEqual([true, true]);
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+  expect(asked).toHaveLength(4);
+});
+
+test('a call kept back for longer than a night is told and does not ring', async () => {
+  const disk = fakeDisk(new Map([['world.json', JSON.stringify({ threads: [], held: [{ thread: '', text: 'CALL: The servers are down.' }] })]]));
+  const { bot, notes } = await start(['NOTHING'], { disk });
+  await bot.tick();
+  expect(notes.map((n) => [n.body, n.call])).toEqual([['The servers are down.', undefined]]);
+});
+
 test('asked to call when work is done, it rings, also when they look at the conversation', async () => {
   const give = jest.fn(async (_job: unknown, tell: (now: object) => void) => tell({ text: 'Fixed.', job: 'j' }));
   const seats = [{ id: 's', name: 'S', kind: 'api', models: [{ id: 'm', name: 'M' }] }];

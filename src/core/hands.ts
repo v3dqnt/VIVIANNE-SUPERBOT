@@ -134,7 +134,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!first.ok) return { text: outside(slug, first.text), step, failed: true };
     met(slug, true);
     const id = deps.uuid().slice(0, 8);
-    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15) };
+    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || (args.call === true ? SOONEST_MINUTES : 15)), ...(args.call === true ? { call: true } : {}) };
     desk.set({ watches: [...desk.world().watches, check] });
     desk.limits((ledger) => ledger.saw(check, first.text, deps.now()));
     return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step };

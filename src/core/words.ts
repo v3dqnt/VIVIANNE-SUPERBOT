@@ -42,8 +42,10 @@ export const withoutCall = (text: string) => text.replace(CALL, '').trim();
 const RING = 'If they would lose something by hearing it an hour later, or they asked to be called about it, begin with CALL: and say it in one or two sentences, to be read aloud to them.';
 const QUIET = `If none of it is worth hearing now, reply with only ${NOTHING}.`;
 
-export const changed = (why: string, before: string, after: string) =>
-  `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${RING} ${QUIET}`;
+const ASKED_RING = 'They asked you to call them about this. If it has happened now, begin with CALL: and say it in one or two sentences, to be read aloud to them.';
+
+export const changed = (why: string, before: string, after: string, call = false) =>
+  `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${call ? ASKED_RING : RING} ${QUIET}`;
 export const finished = (title: string, result: string) =>
   `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
 export const due = (what: string, call: boolean) =>

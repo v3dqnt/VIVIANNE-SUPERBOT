@@ -57,13 +57,14 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 );
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
-export type Watch = Check & { id: string; why: string; thread: string };
+/** `call`: they asked to be called about it. */
+export type Watch = Check & { id: string; why: string; thread: string; call?: boolean };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
-export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
-export type Held = { thread: string; text: string };
-/** How often it has called them on a day without being asked to. */
-export type Rang = { day: number; times: number };
+export type News = { key: string; at: number; thread: string; about: string; title: string; call?: boolean } & ({ before: string; after: string } | { trigger: string });
+export type Held = { thread: string; text: string; at?: number };
+/** How often it has called them on a day: `times` without being asked to, `asked` about what they told it to watch. */
+export type Rang = { day: number; times: number; asked?: number };
 
 export type World = {
   /** Whose this is. `null` while nobody has signed in. */
@@ -149,7 +150,7 @@ export async function load(disk: Disk): Promise<World> {
   world.owner = typeof saved.owner === 'string' ? saved.owner : null;
   world.paused = saved.paused === true;
   const rang = fields(saved.rang);
-  if (rang) world.rang = { day: Number(rang.day) || 0, times: Number(rang.times) || 0 };
+  if (rang) world.rang = { day: Number(rang.day) || 0, times: Number(rang.times) || 0, asked: Number(rang.asked) || 0 };
   world.morning = Number(saved.morning) || 0;
   world.since = Number(saved.since) || 0;
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
