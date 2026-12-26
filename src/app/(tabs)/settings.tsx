@@ -48,6 +48,8 @@ function Leave() {
 export default function SettingsScreen() {
   const { engine, sarvam, shared, apps, settings, person, service, models, machines } = useApp();
   const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
+  // Not said before the first look is back.
+  const off = machines.data?.length && (!machines.old || machines.failed) ? machines.data.map((m) => m.name).join(', ') : '';
 
   return (
     <Screen>
@@ -66,7 +68,7 @@ export default function SettingsScreen() {
           <Section title="Connected">
             <Row icon="apps" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
             {person && <Row icon="memory" title="Memory" onPress={() => router.push('/memory')} />}
-            {person && <Row icon="devices" title="Devices" detail={on ? `${on} on` : undefined} onPress={() => router.push('/computer')} />}
+            {person && <Row icon="devices" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}
           </Section>
 
           <Section title="Permissions">

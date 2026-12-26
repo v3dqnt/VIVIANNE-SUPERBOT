@@ -14,6 +14,7 @@ import { BRAIN, type Brain, type Sarvam, sarvam } from '../core/sarvam';
 import { accountThreads, type AccountThreads } from '../core/threads';
 import { mayRing } from '../logic/call';
 import { chatStore, type ChatStore } from '../logic/chatStore';
+import { knownDevices } from '../logic/devices';
 import type { Choice } from '../logic/jobs';
 import { type Models, readModels, readPerson, type Person } from '../logic/kept';
 import { readSettings, type Settings, type Switch } from '../logic/settings';
@@ -73,6 +74,7 @@ async function start() {
   let mindKey = sarvamKey;
   let keyNote = readNote(note, !!sarvamKey);
 
+  const known = knownDevices(disk, () => who?.user ?? null);
   const minds = (key: string | null) => (key ? sarvam({ key, base: SARVAM }) : null);
   const hands = (service: Service | null) => (service ? composio(service.hub.call) : null);
 
@@ -200,6 +202,7 @@ async function start() {
     if (who && who.user !== user) {
       await now.service?.memory.close();
       await store.device.forget();
+      await known.forget();
       // It was on a computer of theirs.
       choose({ worker: null });
     }
@@ -226,6 +229,7 @@ async function start() {
     who = null;
     mindKey = null;
     keyNote = NO_NOTE;
+    await known.forget().catch(() => {});
     await bot.close();
     await service?.memory.close();
     await Promise.all(Object.values(store).filter((s) => s !== store.settings).map((s) => s.forget().catch(() => {})));
@@ -243,6 +247,8 @@ async function start() {
 
   return {
     now: () => now,
+    /** Their devices as last heard of. */
+    known,
     subscribe(run: () => void) {
       listeners.add(run);
       return () => void listeners.delete(run);

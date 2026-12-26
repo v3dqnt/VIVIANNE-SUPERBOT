@@ -381,6 +381,17 @@ test('with every computer off the cloud does it, unless the account has none', a
   }
 });
 
+test('with nothing chosen, a computer that is off is not picked', async () => {
+  const give = jest.fn(async () => {});
+  const seats = [{ id: 'harness', name: 'Agents', kind: 'agent', models: [{ id: 'claude', name: 'Claude' }] }];
+  const computers = { machines: async () => [{ id: 'w', name: 'PC', cloud: false, live: false, seen_at: 0, seats }], cloud: async () => false, give } as unknown as Computers;
+  const { bot, asked } = await start([{ calls: [['start_work', { title: 'x', task: 'Fix it' }]] }, 'Your computer is off.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Fix this' });
+  await settle();
+  expect(give).not.toHaveBeenCalled();
+  expect(JSON.stringify(asked[1]!.talk.at(-1))).toContain('No computer of theirs is on');
+});
+
 test('the phone uses the apps itself, whatever model was picked for the work on a computer', async () => {
   const give = jest.fn(async () => {});
   const run = jest.fn(async () => ({ ok: true, text: 'Two unread mails' }));

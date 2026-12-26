@@ -1,11 +1,12 @@
 import { getClerkInstance } from '@clerk/expo';
 import { tokenCache } from '@clerk/expo/token-cache';
 
+import type { Session } from '../logic/devices';
+
 /** Public by design: it only says which Clerk application the sign-in page belongs to. */
 export const CLERK_KEY = /^pk_(test|live)_/.test(process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '') ? process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY! : null;
 export { tokenCache };
 
-export type Device = { id: string; name: string; where: string; at: number; here: boolean };
 
 /** Clerk outside React as well: the background task has no screen. */
 async function clerk() {
@@ -25,9 +26,11 @@ export async function clerkSignOut(): Promise<void> {
 }
 
 /** Where else this account is signed in. */
-export async function clerkDevices(): Promise<Device[]> {
+export async function clerkDevices(): Promise<Session[]> {
   const instance = await clerk();
-  const all = (await instance?.user?.getSessions()) ?? [];
+  // Not known is not the same as none: what was shown before stays.
+  if (!instance?.user) throw new Error('Clerk has nobody to ask about.');
+  const all = await instance.user.getSessions();
   return all
     .filter((s) => s.status === 'active')
     .map(({ id, latestActivity: a, lastActiveAt }) => ({

@@ -28,7 +28,8 @@ export function works(desk: Desk, ended: (id: string) => void) {
     // Only a choice some computer still has is worth waiting for.
     if (chosen && all.some((m) => m.choice.seat === chosen.seat && m.choice.model === chosen.model)) return chosen;
     const on = all.filter((m) => m.place.at !== 'nobody');
-    const found = on.find((m) => m.agent) ?? on[0] ?? all[0];
+    // Nothing that is off is picked for them.
+    const found = on.find((m) => m.agent) ?? on[0];
     if (!found) throw new Error('No computer of theirs is on, and there is no cloud machine. This needs one: Vivianne open on a computer, signed in to the same account.');
     return found.choice;
   }

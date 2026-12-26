@@ -8,13 +8,10 @@ import { turnsOver } from '../core/waiting';
 import type { Question, World } from '../core/world';
 import { OPEN_MS } from '../logic/approvals';
 import { answer, type Outcome } from '../logic/answer';
+import { answered, type Loaded, NOTHING, recalled, shown } from '../logic/devices';
 import type { Machine, Say } from '../logic/jobs';
 import { REDIRECT, type SignInFlow, signInFlow } from '../logic/signIn';
 import { base, type Engine, engine, type Now } from '../phone/engine';
-
-/** `data` is `null` until it first arrives; `failed` says the last try did not work. */
-export type Loaded<T> = { data: T | null; failed: boolean };
-const NOTHING = { data: null, failed: false };
 
 type State = Now & {
   engine: Engine;
@@ -26,6 +23,8 @@ type State = Now & {
   asks: Loaded<JobApproval[]>;
   /** Looks at the computers and what they ask. */
   refresh(): Promise<void>;
+  /** Removes a computer from the account, and at once from what is remembered. */
+  forgetMachine(id: string): Promise<void>;
   decide(id: string, say: Say): Promise<Outcome>;
 };
 
@@ -43,8 +42,6 @@ export function useWorld<T>(pick: (world: World) => T): T {
   const read = () => pick(bot.world());
   return useSyncExternalStore(bot.subscribe, read, read);
 }
-
-const keep = <T,>(data: T | null) => (was: Loaded<T>): Loaded<T> => (data ? { data, failed: false } : { ...was, failed: true });
 
 const browser = (on: Engine): SignInFlow | null =>
   !base ? null : signInFlow({
@@ -67,25 +64,43 @@ function Running({ on, children }: { on: Engine; children: ReactNode }) {
   const [seen, setSeen] = useState<Seen>({ of: null, machines: NOTHING, asks: NOTHING });
   const mine = seen.of === service ? seen : null;
 
+  const user = now.person?.user ?? null;
+  const change = useCallback(
+    (part: (was: Seen) => Partial<Seen>) =>
+      setSeen((was) => {
+        const old = was.of === service ? was : { of: service, machines: NOTHING, asks: NOTHING };
+        return { ...old, ...part(old) };
+      }),
+    [service],
+  );
+  useEffect(() => {
+    if (service && user) void on.known.read(user).then(({ machines }) => change((was) => ({ machines: recalled(machines)(was.machines) })));
+  }, [on, service, user, change]);
+
   const refresh = useCallback(async () => {
     const computers = service?.computers;
     if (!computers) return;
     const [machines, asks] = await Promise.all([computers.machines().catch(() => null), computers.approvals().catch(() => null)]);
-    setSeen((was) => {
-      const old = was.of === service ? was : { machines: NOTHING, asks: NOTHING };
-      return { of: service, machines: keep(machines)(old.machines), asks: keep(asks)(old.asks) };
-    });
-  }, [service]);
+    change((was) => ({ machines: answered(machines)(was.machines), asks: answered(asks)(was.asks) }));
+    if (machines && user) void on.known.keep(user, (had) => ({ ...had, machines })).catch(() => {});
+  }, [on, service, user, change]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- it sets what the service answered, later
   useEffect(() => void refresh(), [refresh]);
 
+  const machines = useMemo(() => shown(mine?.machines ?? NOTHING), [mine?.machines]);
   const value: State = {
     ...now,
     engine: on,
     signIn,
-    machines: mine?.machines ?? NOTHING,
+    machines,
     asks: mine?.asks ?? NOTHING,
     refresh,
+    async forgetMachine(id) {
+      if (!service) return;
+      await service.computers.forgetMachine(id);
+      change((was) => ({ machines: { ...was.machines, data: was.machines.data?.filter((m) => m.id !== id) ?? null } }));
+      if (user) await on.known.keep(user, (had) => ({ ...had, machines: had.machines?.filter((m) => m.id !== id) })).catch(() => {});
+    },
     async decide(id, say) {
       if (!service) return 'failed';
       const { outcome, open } = await answer(service.computers, id, say);
