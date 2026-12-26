@@ -4,6 +4,7 @@ import { Pressable, ScrollView, type TextStyle, useWindowDimensions, View } from
 
 import { type Piece, pieces } from '../logic/code';
 import { type Block, markdown, type Span } from '../logic/markdown';
+import { directed } from './direction';
 import { feel } from './feel';
 import { Icon, type IconName } from './Icon';
 import { Round, T, type Tone, TYPE, usePalette } from './kit';
@@ -11,6 +12,10 @@ import { openLink } from './links';
 import { Picture } from './viewer/Picture';
 
 type Of<K extends Block['kind']> = Extract<Block, { kind: K }>;
+
+const plain = (spans: Span[]) => spans.map((s) => s.text).join('');
+/** The words of blocks, without their code: code always runs from left to right. */
+const wordsIn = (blocks: Block[]): string => blocks.map((b) => (b.kind === 'text' ? plain(b.spans) : b.kind === 'quote' ? wordsIn(b.blocks) : b.kind === 'list' ? b.items.map((i) => wordsIn(i.blocks)).join(' ') : '')).join(' ');
 
 function Spans({ spans }: { spans: Span[] }) {
   const palette = usePalette();
@@ -96,17 +101,23 @@ function Table({ block: { head, rows, sides } }: { block: Of<'table'> }) {
   // A narrow table takes the whole width, so its edge is the edge of the words around it.
   const by = Math.max(1, room / wanted.reduce((a, b) => a + b, 0));
   const widths = wanted.map((w) => w * by);
+  // The first column of a right-to-left table is the one on the right.
+  const way = directed(all.flat().map(plain).join(' '));
   return (
     <View style={{ borderRadius: 16, backgroundColor: palette.surface1, overflow: 'hidden' }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}>
         <View>
           {all.map((row, r) => (
-            <View key={r} style={{ flexDirection: 'row', borderTopWidth: r ? 1 : 0, borderColor: palette.surface3, backgroundColor: r ? undefined : palette.surface2 }}>
-              {widths.map((width, c) => (
-                <T key={c} selectable type="small" style={{ width, paddingVertical: 10, paddingHorizontal: 14, textAlign: sides?.[c] ?? 'left', ...(r ? {} : { fontFamily: TYPE.strong.fontFamily }), ...(sides?.[c] === 'right' ? { fontVariant: ['tabular-nums'] } : {}) }}>
-                  <Spans spans={row[c] ?? []} />
-                </T>
-              ))}
+            <View key={r} style={{ flexDirection: way.row, borderTopWidth: r ? 1 : 0, borderColor: palette.surface3, backgroundColor: r ? undefined : palette.surface2 }}>
+              {widths.map((width, c) => {
+                const cell = directed(plain(row[c] ?? []));
+                return (
+                  <T key={c} selectable type="small" style={{ width, paddingVertical: 10, paddingHorizontal: 14, textAlign: sides?.[c] ?? (cell.rtl ? 'right' : 'left'), ...(r ? {} : { fontFamily: TYPE.strong.fontFamily }), ...(sides?.[c] === 'right' ? { fontVariant: ['tabular-nums'] } : {}) }}>
+                    {cell.mark}
+                    <Spans spans={row[c] ?? []} />
+                  </T>
+                );
+              })}
             </View>
           ))}
         </View>
@@ -127,7 +138,7 @@ function Quote({ block }: { block: Of<'quote'> }) {
   const palette = usePalette();
   if (!block.note) {
     return (
-      <View style={{ flexDirection: 'row', gap: 14 }}>
+      <View style={{ flexDirection: directed(wordsIn(block.blocks)).row, gap: 14 }}>
         <View style={{ width: 2, backgroundColor: palette.surface3 }} />
         <View style={{ flex: 1, gap: 8 }}>
           <Blocks blocks={block.blocks} />
@@ -155,7 +166,8 @@ function Fold({ block }: { block: Of<'fold'> }) {
   return (
     <View style={{ borderRadius: 16, backgroundColor: palette.surface1, overflow: 'hidden' }}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: pressed ? palette.surface2 : 'transparent' })}>
-        <T type="row" style={{ flex: 1 }}>
+        <T type="row" style={[{ flex: 1 }, directed(plain(block.title)).text]}>
+          {directed(plain(block.title)).mark}
           <Spans spans={block.title} />
         </T>
         <Icon name="down" size={18} color={palette.subtle} turn={open ? 180 : 0} />
@@ -202,7 +214,7 @@ function List({ block, depth }: { block: Of<'list'>; depth: number }) {
   return (
     <View style={{ gap: 6 }}>
       {block.items.map((item, i) => (
-        <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
+        <View key={i} style={{ flexDirection: directed(wordsIn(item.blocks)).row, gap: 8 }}>
           {item.checked !== undefined ? (
             <View accessible accessibilityLabel={item.checked ? 'Done' : 'Open'} style={{ width: 20, height: 20, marginTop: 2, borderRadius: 6, borderWidth: item.checked ? 0 : 1.5, borderColor: palette.subtle, backgroundColor: item.checked ? palette.track : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {item.checked && <Icon name="check" size={14} color={palette.knob} />}
@@ -232,8 +244,10 @@ const Shown = memo(
     switch (block.kind) {
       case 'text': {
         const { level } = block;
+        const way = directed(plain(block.spans));
         return (
-          <T selectable type={level ? HEADINGS[level - 1] : 'body'} tone={level && level > 4 ? 'muted' : 'ink'} accessibilityRole={level ? 'header' : undefined} style={level && !first ? { paddingTop: level < 3 ? 14 : 8 } : undefined}>
+          <T selectable type={level ? HEADINGS[level - 1] : 'body'} tone={level && level > 4 ? 'muted' : 'ink'} accessibilityRole={level ? 'header' : undefined} style={[level && !first ? { paddingTop: level < 3 ? 14 : 8 } : undefined, way.text]}>
+            {way.mark}
             <Spans spans={block.spans} />
           </T>
         );

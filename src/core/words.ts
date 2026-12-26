@@ -20,9 +20,12 @@ export function stamp(at: number): string {
 }
 export const today = (at: number) => `It is ${DAYS[new Date(at).getDay()]}, ${stamp(at)} where they are.`;
 
-export function reads(spoken: boolean, language = ''): string {
-  const tongue = language ? ` Reply in ${language}, in its own script, whatever language they speak or write: they chose it in Settings.` : '';
-  return spoken ? `They are talking to you and will hear your reply: at most three short sentences, nothing that cannot be said aloud.${tongue}` : '';
+/** `language`: the one they chose in Settings. `translated`: the model does not write it, so what it writes is translated. */
+export function reads(spoken: boolean, language = '', translated = false): string {
+  const tongue = !language ? ''
+    : translated ? `Reply in English, whatever language they speak or write: your reply is translated into ${language}, which they chose in Settings.`
+    : `Reply in ${language}, in its own script, whatever language they speak or write: they chose it in Settings.`;
+  return [spoken && 'They are talking to you and will hear your reply: at most three short sentences, nothing that cannot be said aloud.', tongue].filter(Boolean).join(' ');
 }
 
 export function asked(name: string, at: number, parts: string[]): string {

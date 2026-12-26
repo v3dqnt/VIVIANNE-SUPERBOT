@@ -61,7 +61,7 @@ export default function SettingsScreen() {
 
           <Section title="Superbot">
             {(sarvam || service) && <Row icon="chat" title="Model" value={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
-            <Row icon="globe" title="Reply language" detail="When it speaks." value={nameOf(settings.language) || 'Automatic'} onPress={() => router.push('/language')} />
+            <Row icon="globe" title="Reply language" detail="When it writes and speaks." value={nameOf(settings.language) || 'Automatic'} onPress={() => router.push('/language')} />
             <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} removal={person ? 'This removes it from all your devices. Superbot cannot think or speak without one.' : 'Superbot cannot think or speak without a key.'} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
           </Section>
 

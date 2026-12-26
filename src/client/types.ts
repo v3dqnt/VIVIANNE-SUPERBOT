@@ -36,7 +36,7 @@ export type Message = {
   title?: string;
   /** What was in the files, as the model got it. Stays on the phone. */
   read?: string;
-  /** The language of a reply that is also said aloud. */
+  /** The language a reply was written in, when it was spoken to or a language is chosen. */
   aloud?: string;
   /** Words of someone else's went into it: 1, from the person's files or a computer; 2, from an app. */
   outside?: Outside;
