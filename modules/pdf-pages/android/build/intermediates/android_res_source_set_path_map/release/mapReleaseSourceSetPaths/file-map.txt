@@ -1,9 +1,0 @@
-xyz.ninesi.pdfpages.pdf-pages-pngs-0 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\build\generated\res\pngs\release
-xyz.ninesi.pdfpages.pdf-pages-updated_navigation_xml-1 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\build\generated\updated_navigation_xml\release
-xyz.ninesi.pdfpages.pdf-pages-mergeReleaseResources-2 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\build\intermediates\incremental\release\mergeReleaseResources\merged.dir
-xyz.ninesi.pdfpages.pdf-pages-mergeReleaseResources-3 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\build\intermediates\incremental\release\mergeReleaseResources\stripped.dir
-xyz.ninesi.pdfpages.pdf-pages-release-4 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\build\intermediates\merged_res\release\mergeReleaseResources
-xyz.ninesi.pdfpages.pdf-pages-release-5 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\build\intermediates\packaged_res\release\packageReleaseResources
-xyz.ninesi.pdfpages.pdf-pages-main-6 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\src\main\res
-xyz.ninesi.pdfpages.pdf-pages-release-7 C:\Users\v3dqn\Work\0901\VIVIANNE-SUPERBOT\modules\pdf-pages\android\src\release\res
-gradleHome-0 C:\Users\v3dqn\.gradle

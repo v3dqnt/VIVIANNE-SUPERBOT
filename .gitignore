@@ -43,3 +43,6 @@ yarn-error.*
 # secrets
 .env
 !.env.example
+
+# What Gradle makes of the app's own modules
+/modules/*/android/build/
