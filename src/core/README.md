@@ -18,3 +18,4 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
 - `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes.
 - `live.test.ts` runs against a real service when `HUB_URL` and `HUB_TOKEN` are set, and is skipped otherwise.
   `live_work.test.ts` also needs a `viv work` running, and `DESK_THREAD`, a conversation it has synced.
+- `live_sort.test.ts` sorts thirty requests with the real chat model, when `SORT_SARVAM_KEY` is set.
