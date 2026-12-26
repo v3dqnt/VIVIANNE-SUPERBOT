@@ -128,10 +128,10 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
       const said = await upload('/speech-to-text', { model: 'saaras:v4', mode: 'transcribe', language_code: 'unknown' }, audio);
       return { text: String(said.transcript ?? '').trim(), language: String(said.language_code ?? 'en-IN') };
     },
-    /** The same in another language, as it is said and not as it is written in a letter. */
+    /** The same in another language. `formal` is the one that stays in it: the colloquial ones leave half in English, or add to it. */
     async translate(text: string, to: string): Promise<string> {
       const parts = await Promise.all(portions(text, MOST_TRANSLATED).map((input) =>
-        post('/translate', { input, source_language_code: 'auto', target_language_code: to, model: 'mayura:v1', mode: 'modern-colloquial' }, 30_000)));
+        post('/translate', { input, source_language_code: 'auto', target_language_code: to, model: 'mayura:v1', mode: 'formal' }, 30_000)));
       const said = parts.map((p) => String(p.translated_text ?? '').trim()).filter(Boolean).join(' ');
       if (!said) throw new SarvamError('The translation came back empty.', 502);
       return said;
