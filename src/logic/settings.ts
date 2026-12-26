@@ -1,7 +1,12 @@
-/** What the person lets this phone and the bot do. It acts by itself unless they say otherwise. */
-export const DEFAULTS = { auto: true, microphone: true, notifications: true, botCalls: true, approve: true };
+import { SPOKEN } from './language';
 
-export type Settings = typeof DEFAULTS;
+/** What the person lets this phone and the bot do. It acts by itself unless they say otherwise. */
+export const SWITCHES = { auto: true, microphone: true, notifications: true, botCalls: true, approve: true };
+export type Switch = keyof typeof SWITCHES;
+
+/** `language` is the one it speaks, whatever it hears. Empty: the one it is spoken to in. */
+export type Settings = typeof SWITCHES & { language: string };
+export const DEFAULTS: Settings = { ...SWITCHES, language: '' };
 
 const parse = (text: string | null): Record<string, unknown> => {
   try {
@@ -15,6 +20,7 @@ const parse = (text: string | null): Record<string, unknown> => {
 /** What was turned off stays off. Something stored that is neither yes nor no counts as off. */
 export function readSettings(text: string | null): Settings {
   const stored = parse(text);
-  const read = (key: keyof Settings) => (key in stored ? stored[key] === true : DEFAULTS[key]);
-  return { auto: read('auto'), microphone: read('microphone'), notifications: read('notifications'), botCalls: read('botCalls'), approve: read('approve') };
+  const read = (key: Switch) => (key in stored ? stored[key] === true : SWITCHES[key]);
+  const language = SPOKEN.find((l) => l.code === stored.language)?.code ?? '';
+  return { language, auto: read('auto'), microphone: read('microphone'), notifications: read('notifications'), botCalls: read('botCalls'), approve: read('approve') };
 }

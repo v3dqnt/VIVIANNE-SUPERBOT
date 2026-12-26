@@ -20,8 +20,9 @@ export function stamp(at: number): string {
 }
 export const today = (at: number) => `It is ${DAYS[new Date(at).getDay()]}, ${stamp(at)} where they are.`;
 
-export function reads(spoken: boolean): string {
-  return spoken ? 'They are talking to you and will hear your reply: at most three short sentences, nothing that cannot be said aloud.' : '';
+export function reads(spoken: boolean, language = ''): string {
+  const tongue = language ? ` Reply in ${language}, in its own script, whatever language they speak or write: they chose it in Settings.` : '';
+  return spoken ? `They are talking to you and will hear your reply: at most three short sentences, nothing that cannot be said aloud.${tongue}` : '';
 }
 
 export function asked(name: string, at: number, parts: string[]): string {

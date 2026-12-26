@@ -8,7 +8,8 @@ export type FileToSend = { name: string; size: number; path?: string; bytes(): P
 export type KeptFile = { name: string; size: number; path: string };
 
 /** A file in the chat. With `job` it is a finished one that can be fetched. */
-export type ChatFile = Sent & { job?: string };
+/** `path` is the phone's own copy of one the person sent. It stays on the phone, and goes after a while. */
+export type ChatFile = Sent & { job?: string; path?: string };
 
 export type Outside = 1 | 2;
 
@@ -63,4 +64,4 @@ export type CallApproval = {
 
 export type Approval = JobApproval | CallApproval;
 
-export type Account = { user: string; name: string | null; /** `null`: could not be read. */ requests: number | null };
+export type Account = { user: string; name: string | null; bio: string; /** Addresses of their pictures. */ picture: string | null; banner: string | null; /** `null`: could not be read. */ requests: number | null };

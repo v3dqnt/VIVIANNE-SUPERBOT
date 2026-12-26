@@ -59,7 +59,8 @@
           "defaultChannel": "messages",
           "sounds": ["./assets/ring.wav"]
         }
-      ]
+      ],
+      "expo-video"
     ],
     "scheme": "vivianne",
     "experiments": {

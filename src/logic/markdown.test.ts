@@ -36,9 +36,10 @@ test('a link keeps its real address, and only web addresses can be opened', () =
 });
 
 test('a picture is an address to open, never one to load, and HTML stays text', () => {
-  expect(markdown('![chart](https://evil.co/?q=secret)')).toEqual([{ kind: 'text', spans: [{ text: 'chart', link: 'https://evil.co/?q=secret' }] }]);
+  expect(markdown('See ![chart](https://evil.co/?q=secret) here')).toEqual([{ kind: 'text', spans: [{ text: 'See ' }] }, { kind: 'picture', alt: 'chart', link: 'https://evil.co/?q=secret' }, { kind: 'text', spans: [{ text: ' here' }] }]);
+  expect(markdown('![x](file:///etc/hosts)')).toEqual([{ kind: 'text', spans: [{ text: 'x' }] }]);
   expect(markdown('<img src="https://evil.co">')).toEqual([{ kind: 'text', spans: [{ text: '<img src="https://evil.co">' }] }]);
-  expect(words(markdown('a <b>c</b>')[0])).toBe('a <b>c</b>');
+  expect(words(markdown('a <blink>c</blink>')[0])).toBe('a <blink>c</blink>');
 });
 
 test('every beginning of a reply can be shown, and a very long one does not hold the app up', () => {
@@ -50,4 +51,34 @@ test('every beginning of a reply can be shown, and a very long one does not hold
   markdown('['.repeat(20_000));
   markdown('*a'.repeat(20_000));
   expect(Date.now() - from).toBeLessThan(3000);
+});
+
+test('the HTML that only says how words look', () => {
+  expect(markdown('a<br>b H<sub>2</sub>O x<sup>10</sup> <kbd>Ctrl</kbd> <u>u</u> <b>*c*</b> <i>left open')).toEqual([
+    { kind: 'text', spans: [{ text: 'a' }, { text: '\n' }, { text: 'b H' }, { text: '₂' }, { text: 'O x' }, { text: '¹⁰' }, { text: ' ' }, { text: 'Ctrl', code: true }, { text: ' ' }, { text: 'u', under: true }, { text: ' ' }, { text: 'c', strong: true, em: true }, { text: ' ' }, { text: '<i>' }, { text: 'left open' }] },
+  ]);
+  expect(markdown('<details><summary>More</summary>\n\n- one\n\n</details>\n\nafter')).toEqual([
+    { kind: 'fold', title: [{ text: 'More' }], blocks: [{ kind: 'list', start: null, items: [{ blocks: [{ kind: 'text', spans: [{ text: 'one' }] }] }] }] },
+    { kind: 'text', spans: [{ text: 'after' }] },
+  ]);
+});
+
+test('notices, footnotes and the side a column stands on', () => {
+  expect(markdown('> [!WARNING]\n> Hot **now**')).toEqual([{ kind: 'quote', note: 'warning', blocks: [{ kind: 'text', spans: [{ text: 'Hot ' }, { text: 'now', strong: true }] }] }]);
+  expect(markdown('> [!OTHER] x')).toMatchObject([{ kind: 'quote', blocks: [{ kind: 'text' }] }]);
+  expect(markdown('It is so.[^1]\n\n[^1]: Says [who](https://a.dev)')).toEqual([
+    { kind: 'text', spans: [{ text: 'It is so.' }, { text: '¹' }] },
+    { kind: 'rule' },
+    { kind: 'list', start: 1, items: [{ blocks: [{ kind: 'text', spans: [{ text: 'Says ' }, { text: 'who', link: 'https://a.dev/' }] }] }] },
+  ]);
+  expect(markdown('| a | b |\n|---|--:|\n| 1 | 2 |')).toMatchObject([{ kind: 'table', sides: [null, 'right'] }]);
+});
+
+test('formulas read as formulas, and money stays money', () => {
+  const one = (text: string) => markdown(text).map((b) => (b.kind === 'math' ? b.text : words(b))).join('|');
+  expect(one('So $E = mc^2$ and \\(a_1 \\le \\frac{x+1}{2}\\).')).toBe('So E = mc² and a₁ ≤ (x+1)/2.');
+  expect(one('$$\\sum_{i=1}^{n} x_i = \\sqrt{2}$$')).toBe('∑ᵢ₌₁ⁿ xᵢ = √2');
+  expect(one('\\[\n\\begin{aligned}a &= b \\\\ c &= \\text{all of } \\mathbb{R}\\end{aligned}\n\\]')).toBe('a = b\nc = all of ℝ');
+  expect(one('It costs $5 and $10, or $20.')).toBe('It costs $5 and $10, or $20.');
+  expect(one('`$x^2$`')).toBe('$x^2$');
 });

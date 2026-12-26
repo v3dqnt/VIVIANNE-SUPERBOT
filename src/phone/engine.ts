@@ -15,7 +15,7 @@ import { mayRing } from '../logic/call';
 import { chatStore, type ChatStore } from '../logic/chatStore';
 import type { Choice } from '../logic/jobs';
 import { type Models, readModels, readPerson, type Person } from '../logic/kept';
-import { readSettings, type Settings } from '../logic/settings';
+import { readSettings, type Settings, type Switch } from '../logic/settings';
 import { keptFile } from '../ui/files';
 import { clerkSignOut, clerkToken } from './clerk';
 import { signer } from './device';
@@ -126,6 +126,7 @@ async function start() {
     worker: () => now.models.worker,
     memory: () => now.service?.memory ?? null,
     account: () => now.service?.threads ?? null,
+    language: () => now.settings.language,
     auto: () => now.settings.auto,
     steps: () => STEPS,
     sound: recorded,
@@ -275,7 +276,11 @@ async function start() {
       await keep({ key: null, note: { ...keyNote, todo: who ? 'remove' : '' } });
       void shareKey().catch(() => {});
     },
-    setSetting(key: keyof Settings, on: boolean) {
+    speakIn(language: string) {
+      set({ settings: { ...now.settings, language } });
+      void store.settings.save(JSON.stringify(now.settings)).catch(() => {});
+    },
+    setSetting(key: Switch, on: boolean) {
       set({ settings: { ...now.settings, [key]: on } });
       void store.settings.save(JSON.stringify(now.settings)).catch(() => {});
       if (key === 'notifications' || key === 'botCalls') {

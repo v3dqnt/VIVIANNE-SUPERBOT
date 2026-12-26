@@ -3,9 +3,9 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import type { VoiceNote } from '../client/types';
-import type { Bytes, Sarvam } from '../core/sarvam';
+import { type Bytes, type Sarvam, sayable } from '../core/sarvam';
 import { fromBase64 } from '../logic/jobs';
-import { languageOf } from '../logic/language';
+import { needsTranslation, voiceFor } from '../logic/language';
 
 /** Speech, small, and on Android in a form that can be cut: Saaras takes 30 seconds at a time. */
 export const RECORDING: RecordingOptions = {
@@ -50,11 +50,32 @@ export function hush(): void {
   playing?.end();
 }
 
+/** What was put into another language lately: a greeting is said again and again, and so is a message listened to twice. */
+const translated = new Map<string, string>();
+const MOST_TRANSLATED = 30;
+
+/** The words and their language, in the one the person chose. Without a connection to the translator, as they are. */
+async function inLanguage(sarvam: Sarvam, text: string, wanted: string, known?: string): Promise<[text: string, language: string]> {
+  const words = sayable(text);
+  if (!needsTranslation(words, wanted, known)) return [words, wanted || voiceFor(words, known)];
+  const key = `${wanted} ${words}`;
+  const had = translated.get(key) ?? (await sarvam.translate(words, wanted).catch(() => null));
+  if (!had) return [words, voiceFor(words, known)];
+  translated.set(key, had);
+  if (translated.size > MOST_TRANSLATED) translated.delete(translated.keys().next().value!);
+  return [had, wanted];
+}
+
+/** `wanted` is the language chosen in Settings, or empty. `known` is the one the text was written in, when that is known. */
+export type Tongue = { wanted: string; known?: string };
+
 /** Says it with Bulbul, and ends when it is said or stopped. `false`: there was nothing to say, or no voice for it. */
-export async function say(sarvam: Sarvam, text: string, language = languageOf(text)): Promise<boolean> {
+export async function say(sarvam: Sarvam, text: string, { wanted, known }: Tongue): Promise<boolean> {
   hush();
   const mine = turn;
-  const audio = await sarvam.speak(text, language);
+  const [words, language] = await inLanguage(sarvam, text, wanted, known);
+  if (mine !== turn) return true;
+  const audio = await sarvam.speak(words, language);
   if (!audio) return false;
   if (mine !== turn) return true;
   let uri = `data:audio/mpeg;base64,${audio}`;

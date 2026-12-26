@@ -1,29 +1,21 @@
-import { strFromU8 } from 'fflate';
-
 import { outside } from '../bot/prompt';
 import type { FileToSend } from '../client/types';
 import { toBase64 } from '../logic/jobs';
+import { documentText, openDocument } from '../logic/documents/open';
 import type { Sarvam } from './sarvam';
 
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
 /** What Sarvam Vision reads. */
 const PAGES: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 const MOST_PICTURE = 8 * 1024 * 1024;
-const MOST_PLAIN = 512 * 1024;
+const MOST_DOCUMENT = 25 * 1024 * 1024;
 export const MOST_READ = 24_000;
 
 const ending = (name: string) => name.toLowerCase().split('.').pop() ?? '';
 export const isPicture = (name: string) => ending(name) in PICTURES;
 
-/** Text, if that is what the bytes are. */
-function plain(bytes: Uint8Array): string | null {
-  if (bytes.length > MOST_PLAIN || bytes.subarray(0, 4096).includes(0)) return null;
-  const text = strFromU8(bytes);
-  return text.includes('\ufffd') ? null : text;
-}
-
 /**
- * What is in a file, as text the model gets as data. Pictures are looked at by a Token Factory model; pages, and
+ * What is in a file, as text the model gets as data. Office files, tables, books and text are read on the phone. Pictures are looked at by a Token Factory model; pages, and
  * pictures of pages, are read by Sarvam Vision.
  */
 export async function readFile(sarvam: Sarvam, file: FileToSend, question: string): Promise<string> {
@@ -39,6 +31,12 @@ export async function readFile(sarvam: Sarvam, file: FileToSend, question: strin
     return told((await page().catch(() => '')) || seen);
   }
   if (kind in PAGES) return told(await page());
-  const text = plain(bytes);
+  let doc = null;
+  try {
+    doc = bytes.length > MOST_DOCUMENT ? null : openDocument(file.name, bytes);
+  } catch {
+    // Damaged: said below as what cannot be read.
+  }
+  const text = doc && documentText(doc);
   return text === null ? `[${file.name} cannot be read on the phone. start_work can hand it to the computer.]` : told(text);
 }

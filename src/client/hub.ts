@@ -22,6 +22,15 @@ export function hubAddress(raw: string | undefined, testing = false): string | n
   return /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[\w./-]*)?$/i.test(text) ? text : null;
 }
 
+/** The public folder of profile pictures (`cloud/hub/src/pictures.rs` in Vivianne). The service gives only the path in it. */
+const PICTURES = 'https://qlanrjfdgqeqxnznebnq.supabase.co/storage/v1/object/public/profiles/';
+
+/** Where a person's picture is, if the path is one the service lets them have. */
+export function pictureOf(user: string, which: 'avatar' | 'banner', path: unknown): string | null {
+  if (typeof path !== 'string' || !path.startsWith(`${user}/${which}-`)) return null;
+  return /^\d{1,16}\.(png|jpe?g|webp|gif)$/.test(path.slice(user.length + which.length + 2)) ? PICTURES + path.split('/').map(encodeURIComponent).join('/') : null;
+}
+
 type Fetch = typeof fetch;
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 type Asked = { method?: Method; token?: string | null; body?: unknown; timeout?: number };
@@ -115,10 +124,10 @@ export function hubClient({ base, token, renew, onRefused, fetch: get = fetch }:
     async account(): Promise<Account> {
       // Who it is matters; the rest may fail without making the person look signed out.
       const [me, usage] = await Promise.all([
-        call<{ user: string; name: string | null }>('GET', '/v1/me'),
+        call<{ user: string; name: string | null; bio?: unknown; avatar?: unknown; banner?: unknown }>('GET', '/v1/me'),
         call<{ rows: { requests: number }[] }>('GET', '/v1/usage').catch(() => null),
       ]);
-      return { user: me.user, name: me.name, requests: usage && usage.rows.reduce((sum, row) => sum + row.requests, 0) };
+      return { user: me.user, name: me.name, bio: typeof me.bio === 'string' ? me.bio : '', picture: pictureOf(me.user, 'avatar', me.avatar), banner: pictureOf(me.user, 'banner', me.banner), requests: usage && usage.rows.reduce((sum, row) => sum + row.requests, 0) };
     },
     /** The token is forgotten here even when the service cannot be told. */
     async signOut(): Promise<void> {
