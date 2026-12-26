@@ -20,11 +20,23 @@ const WORTH = 24;
 export type Said = { text: string; files?: FileToSend[]; voice?: VoiceNote; /** They are on a call, or sent their voice. */ aloud?: boolean };
 
 const MOST_PICTURED = 1500;
-const MOST_NAMED = 700;
+const MOST_DONE = 30;
+const MOST_IDS = 600;
+/** One line, cut by how long it is inside the mark, where each `<` is written as four characters. */
+function fit(text: string, most: number): string {
+  let out = '';
+  let used = 0;
+  for (const c of text.replace(/\s+/g, ' ')) {
+    used += c === '<' ? 4 : c.length;
+    if (used > most) return `${out}…`;
+    out += c;
+  }
+  return out;
+}
 /**
  * What cards showed, so that "the second one" means something, and what the person did on them. Names, senders and ids are
  * strangers' text, so they stay inside the mark for outside data; what was done is said outside it, by app and number only.
- * What was done on is always named; the rest only for the latest cards.
+ * What was done on is always named, shortly if need be; the rest only for the latest cards, and only while there is room.
  */
 function pictured(cards: Card[], names: boolean): string {
   const count = new Map<string, number>();
@@ -33,21 +45,20 @@ function pictured(cards: Card[], names: boolean): string {
     count.set(c.app, n);
     return { i, at: `${c.app} item ${n}` };
   }));
-  const listed: string[] = [];
-  const did: string[] = [];
-  let out = '';
-  for (const { i, at } of [...items.filter((x) => x.i.did), ...(names ? items.filter((x) => !x.i.did) : [])]) {
-    listed.push(`${at}: ${i.title}${i.from ? `, ${i.from}` : ''} ${JSON.stringify(i.ids)}`.replace(/\s+/g, ' ').slice(0, MOST_NAMED));
-    if (i.did) did.push(`[On the card, they did this to ${at}: ${i.did}]`);
-    // Whole entries only: a cut through the finished text could lose the closing mark.
-    const next = [outside('cards', listed.join('\n')), ...did].join('\n');
-    if (next.length <= MOST_PICTURED) out = next;
-    else {
-      listed.pop();
-      if (i.did) did.pop();
-    }
+  const acted = items.filter((x) => x.i.did).slice(-MOST_DONE);
+  const listed = new Map(acted.map((x) => [x, `${x.at}: ${fit(x.i.title, 60)}`]));
+  const did = acted.map((x) => `[On the card, they did this to ${x.at}: ${x.i.did}]`);
+  const written = () => [outside('cards', [...listed.values()].join('\n')), ...did].join('\n');
+  for (const x of [...acted, ...(names ? items.filter((y) => !y.i.did) : [])]) {
+    const had = listed.get(x);
+    // An id is whole or left out: half of one would be used as if it were right.
+    const ids = JSON.stringify(x.i.ids);
+    listed.set(x, `${x.at}: ${fit(x.i.title, 200)}${x.i.from ? `, ${fit(x.i.from, 120)}` : ''}${ids.replaceAll('<', '&lt;').length <= MOST_IDS ? ` ${ids}` : ''}`);
+    if (written().length <= MOST_PICTURED) continue;
+    if (had === undefined) listed.delete(x);
+    else listed.set(x, had);
   }
-  return out;
+  return listed.size ? written() : '';
 }
 
 /** The conversation as a model takes it: taking turns, and starting with the person. */
@@ -103,7 +114,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const mine = said.filter((m) => m.from === 'you');
     const request = hidden?.text ?? mine.at(-1)?.text ?? '';
     const history = lines(said);
-    const beside = await deps.memory()?.beside({ request: request.slice(0, 2000), history: history.slice(-8).map((l) => l.content).join('\n').slice(-6000), thread: id, begins: mine.length <= 1 });
+    // Memory is in the account, and cards stay on the phone.
+    const bare = lines(said.map((m) => ({ ...m, cards: undefined })));
+    const beside = await deps.memory()?.beside({ request: request.slice(0, 2000), history: bare.slice(-8).map((l) => l.content).join('\n').slice(-6000), thread: id, begins: mine.length <= 1 });
     if (beside?.asks) {
       const asks = beside.asks;
       desk.change(id, (t) => ({ ...t, asked: [...new Set([...(t.asked ?? []), asks])].slice(-20) }));
