@@ -492,6 +492,41 @@ test('two things watched with the same look are both thought about when it chang
   expect(asked).toHaveLength(4);
 });
 
+test('the app closing while it thinks costs a few steps, not the day, and the call still comes', async () => {
+  let inbox = 'a';
+  const disk = fakeDisk();
+  const apps = () => ({ run: async () => ({ ok: true, text: inbox }) }) as never;
+  const first = await start([{ calls: [watching('our servers', { call: true })] }, 'I will call.', 'NOTHING'], { apps, disk });
+  await first.bot.send({ text: 'Call me about our servers' });
+  await first.bot.tick();
+  await first.bot.save();
+  const stuck = { think: () => new Promise(() => {}) } as never;
+  const second = await start([], { apps, disk, sarvam: () => stuck });
+  second.clock.now += 6 * 60_000;
+  inbox = 'b';
+  void second.bot.tick();
+  await settle();
+  const third = await start(['CALL: The servers are down.'], { apps, disk });
+  third.clock.now += 7 * 60_000;
+  expect(third.bot.used()).toBeLessThanOrEqual(13);
+  await third.bot.tick();
+  expect(third.notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+});
+
+test('with the steps of the day used up, what they asked to be called about still rings', async () => {
+  let inbox = 'a';
+  let steps = 40;
+  const { bot, notes, clock } = await start([{ calls: [watching('our servers', { call: true })] }, 'I will call.', 'NOTHING', 'CALL: The servers are down.'], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps });
+  await bot.send({ text: 'Call me about our servers' });
+  await bot.tick();
+  steps = 1;
+  notes.length = 0;
+  inbox = 'b';
+  clock.now += 6 * 60_000;
+  await bot.tick();
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+});
+
 test('a call kept back for longer than a night is told and does not ring', async () => {
   const disk = fakeDisk(new Map([['world.json', JSON.stringify({ threads: [], held: [{ thread: '', text: 'CALL: The servers are down.' }] })]]));
   const { bot, notes } = await start(['NOTHING'], { disk });
