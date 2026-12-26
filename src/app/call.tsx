@@ -48,19 +48,19 @@ function Clock() {
   );
 }
 
-type Talk = { bot: Assistant; sarvam: Sarvam; first: Opening | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
+type Talk = { bot: Assistant; sarvam: Sarvam; language: string; first: Opening | null; doing: Doing | null; setDoing(to: Doing | null): void; onStart(): void; onBroken(why: string): void };
 
 /** Records until they stop talking, thinks, answers aloud, and listens again. It ends when it leaves the screen. */
-function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Talk) {
+function Talking({ bot, sarvam, language, first, doing, setDoing, onStart, onBroken }: Talk) {
   const palette = usePalette();
   const recorder = useAudioRecorder(RECORDING);
   const [heard, setHeard] = useState('');
   // Only what the call began with counts.
-  const [begun] = useState({ bot, sarvam, first, onStart, onBroken });
+  const [begun] = useState({ bot, sarvam, language, first, onStart, onBroken });
 
   useEffect(() => {
     let over = false;
-    const { bot: on, sarvam: mind, first: opening, onStart: start, onBroken: broken } = begun;
+    const { bot: on, sarvam: mind, language: wanted, first: opening, onStart: start, onBroken: broken } = begun;
 
     async function listen(): Promise<{ uri: string; ms: number } | null> {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -95,7 +95,7 @@ function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Tal
         const soon = await Promise.race([found.then(() => true), new Promise<false>((done) => setTimeout(() => done(false), PATIENCE_MS))]);
         if (!soon && !over) {
           setDoing('speaking');
-          await say(mind, MOMENT).catch(() => {});
+          await say(mind, MOMENT, { wanted }).catch(() => {});
           if (!over) setDoing('thinking');
         }
         words = (await found) ?? words;
@@ -104,7 +104,7 @@ function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Tal
       setHeard(opening ? words : '');
       setDoing('speaking');
       // Without its voice for a moment, it can still listen.
-      await say(mind, words).catch(() => {});
+      await say(mind, words, { wanted }).catch(() => {});
       while (!over) {
         const voice = await listen();
         if (!voice) return;
@@ -116,7 +116,7 @@ function Talking({ bot, sarvam, first, doing, setDoing, onStart, onBroken }: Tal
         // What went wrong is read, not said: often it was only a noise.
         if (reply.failed) continue;
         setDoing('speaking');
-        await say(mind, reply.text, 'language' in reply ? reply.language : undefined).catch(() => {});
+        await say(mind, reply.text, { wanted, known: 'language' in reply ? reply.language : undefined }).catch(() => {});
       }
     }
     run().catch((error: unknown) => over || broken(error instanceof Error ? error.message : 'The call broke off.'));
@@ -242,6 +242,7 @@ export default function CallScreen() {
             <Talking
               bot={bot}
               sarvam={sarvam}
+              language={settings.language}
               first={opening}
               doing={doing}
               setDoing={setDoing}

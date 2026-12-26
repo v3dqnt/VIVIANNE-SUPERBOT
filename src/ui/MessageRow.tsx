@@ -6,7 +6,6 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import type { ChatFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
 import { sizeOf } from '../logic/jobs';
-import { languageOf } from '../logic/language';
 import { clock, day, length } from '../logic/when';
 import { hush, say } from '../phone/sound';
 import { openFile, saveFile } from './files';
@@ -161,14 +160,14 @@ function Doing({ message }: { message: Message }) {
 
 /** Bulbul says it. */
 function Listen({ message }: { message: Message }) {
-  const { sarvam } = useApp();
+  const { sarvam, settings } = useApp();
   const palette = usePalette();
   const [state, setState] = useState<'' | 'saying' | 'problem'>('');
   if (!sarvam) return null;
   async function press() {
     if (state === 'saying') return hush();
     setState('saying');
-    const said = await say(sarvam!, message.text, message.aloud && languageOf(message.text) === 'en-IN' ? message.aloud : undefined).catch(() => false);
+    const said = await say(sarvam!, message.text, { wanted: settings.language, known: message.aloud }).catch(() => false);
     setState(said ? '' : 'problem');
   }
   return (

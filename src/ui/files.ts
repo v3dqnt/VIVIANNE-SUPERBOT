@@ -3,8 +3,8 @@ import { Platform } from 'react-native';
 
 import type { FileToSend, KeptFile } from '../client/types';
 
-/** Copies of what was attached go after this long. A question waits for its answer for a day. */
-const KEEP_MS = 2 * 86_400_000;
+/** Copies of what was attached go after this long. Until then they open from the conversation. */
+const KEEP_MS = 14 * 86_400_000;
 const web = Platform.OS === 'web';
 let picks = 0;
 

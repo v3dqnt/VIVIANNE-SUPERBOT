@@ -1,4 +1,5 @@
 import type { FileToSend, Message, VoiceNote } from '../client/types';
+import { nameOf } from '../logic/language';
 import { hearAll } from './adts';
 import type { Desk } from './desk';
 import { readFile } from './files';
@@ -75,7 +76,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       files,
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
     };
-    const system = asked('Superbot', deps.now(), [reads(!!aloud), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     const steps: NonNullable<Message['steps']> = [];
     for (let left = MOST_THINKING; ; left--) {
@@ -121,7 +122,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       text = error instanceof Error ? error.message : 'Something went wrong.';
     }
     stopped.delete(reply);
-    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(aloud && !failed ? { aloud } : {}) });
+    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(aloud && !failed ? { aloud: deps.language() || aloud } : {}) });
     if (!failed && deps.looking() !== id) deps.notify({ title: 'Superbot', body: text, thread: id });
     await desk.save().catch(() => {});
     after(id);
@@ -168,7 +169,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const forgot = desk.thread(id)?.messages.find((m) => m.id === reply)?.steps?.some((s) => s.text === FORGOT);
     if (forgot) desk.set({ unread: [] });
     else if (!result.failed) void learn(id, text, result.text, at).catch(() => {});
-    return { ...result, language: aloud };
+    return { ...result, language: aloud && (deps.language() || aloud) };
   }
 
   const queue = <T>(job: () => Promise<T>): Promise<T> => {
@@ -182,7 +183,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     /** Adds the message at once; the reply comes when the turns before it are done. */
     send(id: string, said: Said) {
       const at = deps.now();
-      const files = said.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index }));
+      const files = said.files?.map((f, index) => ({ name: f.name, size: f.size, sha256: '', index, ...(f.path ? { path: f.path } : {}) }));
       const mine = desk.add(id, { id: deps.uuid(), from: 'you', at, text: said.text, ...(said.voice ? { voice: said.voice } : {}), ...(files?.length ? { files } : {}) });
       const reply = desk.say(id, '', { streaming: true });
       return queue(() => take(id, mine.id, reply.id, said));

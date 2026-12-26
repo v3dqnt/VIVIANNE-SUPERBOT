@@ -118,7 +118,7 @@ export function Composer() {
     if (!done || typeof done !== 'object') return;
     AccessibilityInfo.announceForAccessibility(`Superbot: ${done.text}`);
     // Spoken to, it answers aloud, if they are still here.
-    if (said.voice && !done.failed && sarvam && AppState.currentState === 'active') await say(sarvam, done.text, 'language' in done ? done.language : undefined).catch(() => {});
+    if (said.voice && !done.failed && sarvam && AppState.currentState === 'active') await say(sarvam, done.text, { wanted: settings.language, known: 'language' in done ? done.language : undefined }).catch(() => {});
   }
   // The recorder below is made once, so what it recorded is sent from here, with what holds now.
   const [spoken, setSpoken] = useState<VoiceNote | null>(null);

@@ -35,6 +35,8 @@ export type Deps = {
   memory(): MemoryClient | null;
   account(): AccountThreads | null;
   /** Whether it acts without asking in turns the person started. */
+  /** The language it speaks. Empty: the one it is spoken to in. */
+  language(): string;
   auto(): boolean;
   /** How many model requests it may spend unasked in a day. */
   steps(): number;

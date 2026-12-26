@@ -1,5 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 
+import { portions } from '../logic/language';
+
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Tool = { name: string; description: string; parameters: Record<string, unknown> };
 export type Call = { id: string; name: string; args: Record<string, unknown> | null };
@@ -22,6 +24,8 @@ const VOICES: Record<string, string> = {
   'te-IN': 'kavitha_te_narration', 'mr-IN': 'soham_mr_narration', 'od-IN': 'ipsita_or_customer',
 };
 const V3_ONLY = ['bn-IN', 'kn-IN', 'ta-IN', 'pa-IN'];
+/** What Mayura takes at once. */
+const MOST_TRANSLATED = 950;
 export const speaks = (language: string) => language in VOICES || V3_ONLY.includes(language);
 
 export class SarvamError extends Error {
@@ -123,6 +127,14 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
     async hear(audio: { name: string; type: string; bytes: Bytes }): Promise<{ text: string; language: string }> {
       const said = await upload('/speech-to-text', { model: 'saaras:v4', mode: 'transcribe', language_code: 'unknown' }, audio);
       return { text: String(said.transcript ?? '').trim(), language: String(said.language_code ?? 'en-IN') };
+    },
+    /** The same in another language. `formal` is the one that stays in it: the colloquial ones leave half in English, or add to it. */
+    async translate(text: string, to: string): Promise<string> {
+      const parts = await Promise.all(portions(text, MOST_TRANSLATED).map((input) =>
+        post('/translate', { input, source_language_code: 'auto', target_language_code: to, model: 'mayura:v1', mode: 'formal' }, 30_000)));
+      const said = parts.map((p) => String(p.translated_text ?? '').trim()).filter(Boolean).join(' ');
+      if (!said) throw new SarvamError('The translation came back empty.', 502);
+      return said;
     },
     /** Bulbul: the text as an MP3 in base64, or `null` when there is nothing to say or no voice for the language. */
     async speak(text: string, language: string): Promise<string | null> {

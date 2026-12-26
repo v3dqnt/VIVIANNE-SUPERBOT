@@ -1,4 +1,4 @@
-import { health, hubAddress, hubClient, HubError, hubSignIn } from './hub';
+import { health, hubAddress, hubClient, HubError, hubSignIn, pictureOf } from './hub';
 
 const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body }) as Response;
 
@@ -21,11 +21,18 @@ test('only a plain https address is used', () => {
 
 test('the account comes from the service', async () => {
   const { client, get } = hub({
-    '/v1/me': reply(200, { user: 'u1', name: 'Tester' }),
+    '/v1/me': reply(200, { user: 'u1', name: 'Tester', bio: 'Hi', avatar: 'u1/avatar-12.png', banner: 'u2/banner-1.png' }),
     '/v1/usage': reply(200, { rows: [{ requests: 2 }, { requests: 3 }] }),
   });
-  await expect(client.account()).resolves.toEqual({ user: 'u1', name: 'Tester', requests: 5 });
+  await expect(client.account()).resolves.toEqual({
+    user: 'u1', name: 'Tester', bio: 'Hi', requests: 5, banner: null,
+    picture: 'https://qlanrjfdgqeqxnznebnq.supabase.co/storage/v1/object/public/profiles/u1/avatar-12.png',
+  });
   expect(get.mock.calls[0]?.[1]).toMatchObject({ headers: { Authorization: 'Bearer test-token' } });
+});
+
+test('a picture is only ever the own one, in the public folder', () => {
+  for (const bad of [null, 7, '', 'u1/avatar-1.svg', 'u1/avatar-../../x.png', 'u1/banner-1.png', 'u11/avatar-1.png', 'https://evil.co/u1/avatar-1.png', 'u1/avatar-1.png?x']) expect(pictureOf('u1', 'avatar', bad)).toBeNull();
 });
 
 test('a refused token is forgotten and not sent again', async () => {
@@ -44,7 +51,7 @@ test('limits and lost connections are said plainly', async () => {
   await expect(limited.client.account()).rejects.toMatchObject({ status: 429, retryAfter: 7 });
   // Usage failing does not make a signed-in person look signed out.
   const half = hub({ '/v1/me': reply(200, { user: 'u1', name: null }) });
-  await expect(half.client.account()).resolves.toEqual({ user: 'u1', name: null, requests: null });
+  await expect(half.client.account()).resolves.toEqual({ user: 'u1', name: null, bio: '', picture: null, banner: null, requests: null });
   await expect(hub({}).client.account()).rejects.toBeInstanceOf(HubError);
 });
 

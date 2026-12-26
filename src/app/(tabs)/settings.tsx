@@ -4,14 +4,14 @@ import { ScrollView, View } from 'react-native';
 
 import type { Account } from '../../client/types';
 import { BRAIN } from '../../core/sarvam';
-import type { Settings } from '../../logic/settings';
+import type { Switch } from '../../logic/settings';
 import type { Service } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
 import { KeyBox } from '../../ui/KeyBox';
 import { AboveKeyboard, Button, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
 import { useApp } from '../../ui/state';
 
-const MAY: { key: keyof Settings; label: string; hint: string; explain?: true; icon: IconName }[] = [
+const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: IconName }[] = [
   { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying.', icon: 'check' },
   { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell' },
   { key: 'botCalls', label: 'Calls from Superbot', hint: 'When it is urgent, or you asked for it. At night only if you asked.', icon: 'phone' },
