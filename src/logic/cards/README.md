@@ -4,9 +4,9 @@ What an app gave, as something to look at and act on. Everything here is plain l
 
 - `card.ts`: the one shape every card has, its limits, and which cards go under a reply. A card is checked when it is made and again when it is read back from the phone.
 - `read.ts`: reads JSON that was cut off, dates in each way apps write them, and the words of a page of HTML.
-- `kinds.ts`: which tool gives which kind of thing, and where each app keeps its title, its date and its ids.
+- `kinds.ts`: which tool gives which kind of thing, and where each app keeps its title, its date and its ids. Slack's angle-bracket marks become words here.
 - `deeds.ts`: the buttons. A call is made only from the ids on a card and what the person types, never from words of the model's.
-- `drafts.ts`: what speaks to other people. It is always seen first, with every field that would go out.
+- `drafts.ts`: what speaks to other people. It is always seen first, with every field that would go out. A body is read as a page only when the call says it is one, and then the page itself is listed too if it holds more than looks.
 - `lean.ts`: what is asked for when the model left it out.
 - `places.ts`: kinds of places, distances and lines on the map.
 

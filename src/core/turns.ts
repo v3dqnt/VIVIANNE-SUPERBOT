@@ -1,3 +1,4 @@
+import { outside } from '../bot/prompt';
 import type { FileToSend, Message, VoiceNote } from '../client/types';
 import { type Card, settle } from '../logic/cards/card';
 import { nameOf } from '../logic/language';
@@ -19,12 +20,34 @@ const WORTH = 24;
 export type Said = { text: string; files?: FileToSend[]; voice?: VoiceNote; /** They are on a call, or sent their voice. */ aloud?: boolean };
 
 const MOST_PICTURED = 1500;
-/** What cards showed, so that "the second one" means something, and what the person did on them. Names only of the latest. */
+const MOST_NAMED = 700;
+/**
+ * What cards showed, so that "the second one" means something, and what the person did on them. Names, senders and ids are
+ * strangers' text, so they stay inside the mark for outside data; what was done is said outside it, by app and number only.
+ * What was done on is always named; the rest only for the latest cards.
+ */
 function pictured(cards: Card[], names: boolean): string {
-  const items = cards.flatMap((c) => c.items.map((i, n) => ({ c, i, n })));
-  const did = items.filter(({ i }) => i.did).map(({ i }) => `[On the card, they did this to "${i.title}": ${i.did}]`);
-  const list = names ? items.map(({ c, i, n }) => `[Card ${c.app} ${n + 1}: ${i.title}${i.from ? `, ${i.from}` : ''} ${JSON.stringify(i.ids)}]`) : [];
-  return [...did, ...list].join('\n').slice(0, MOST_PICTURED);
+  const count = new Map<string, number>();
+  const items = cards.flatMap((c) => c.items.map((i) => {
+    const n = (count.get(c.app) ?? 0) + 1;
+    count.set(c.app, n);
+    return { i, at: `${c.app} item ${n}` };
+  }));
+  const listed: string[] = [];
+  const did: string[] = [];
+  let out = '';
+  for (const { i, at } of [...items.filter((x) => x.i.did), ...(names ? items.filter((x) => !x.i.did) : [])]) {
+    listed.push(`${at}: ${i.title}${i.from ? `, ${i.from}` : ''} ${JSON.stringify(i.ids)}`.replace(/\s+/g, ' ').slice(0, MOST_NAMED));
+    if (i.did) did.push(`[On the card, they did this to ${at}: ${i.did}]`);
+    // Whole entries only: a cut through the finished text could lose the closing mark.
+    const next = [outside('cards', listed.join('\n')), ...did].join('\n');
+    if (next.length <= MOST_PICTURED) out = next;
+    else {
+      listed.pop();
+      if (i.did) did.pop();
+    }
+  }
+  return out;
 }
 
 /** The conversation as a model takes it: taking turns, and starting with the person. */
@@ -33,7 +56,10 @@ export function lines(messages: Message[]): Line[] {
   const latest = messages.findLast((m) => m.cards?.length);
   for (const m of messages.filter((x) => !x.streaming && (x.text || x.read)).slice(-HISTORY)) {
     const role = m.from === 'you' ? 'user' : 'assistant';
-    const content = [m.title && `[Work on the computer: ${m.title}]`, m.text, m.read, m.cards && pictured(m.cards, m === latest)].filter(Boolean).join('\n\n').slice(0, LONGEST);
+    const shown = m.cards ? pictured(m.cards, m === latest) : '';
+    // The words are cut to leave room for the cards, never the other way round.
+    const said = [m.title && `[Work on the computer: ${m.title}]`, m.text, m.read].filter(Boolean).join('\n\n').slice(0, LONGEST - (shown ? shown.length + 2 : 0));
+    const content = [said, shown].filter(Boolean).join('\n\n');
     const last = out.at(-1);
     if (last?.role === role) last.content += `\n\n${content}`;
     else out.push({ role, content });

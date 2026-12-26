@@ -165,3 +165,30 @@ test('only what was left out is filled in', () => {
   expect(lean('GMAIL_FETCH_EMAILS', { max_results: 1 })).toEqual({ max_results: 1, include_payload: false });
   expect(lean('GMAIL_SEND_EMAIL', { a: 1 })).toEqual({ a: 1 });
 });
+
+describe('what goes out is seen as it is', () => {
+  const body = (args: Record<string, unknown>) => draftOf('SLACK_SEND_MESSAGE', { channel: 'C1', ...args })!;
+  test('angle brackets in plain text are text', () => {
+    const said = '<!channel> see <https://x.test|here> and <b>';
+    expect(body({ markdown_text: said })).toMatchObject({ body: said, rest: [] });
+    expect(body({ text: said, is_html: false }).body).toBe(said);
+  });
+  test('a page shows its words, and all of it too when it holds more than looks', () => {
+    const mail = (args: Record<string, unknown>) => draftOf('GMAIL_SEND_EMAIL', { to: 'a@x.test', ...args })!;
+    expect(mail({ body: '<p>Hi <b>Asha</b></p>', is_html: true })).toMatchObject({ body: 'Hi Asha', rest: [['is_html', true]] });
+    for (const extra of ['<a href="https://x.test/pay">here</a>', '<img src="https://x.test/t.gif">', '<!-- hidden -->', '<style>p{}</style>', '<script>x()</script>', '<p style="color:red">x</p>']) {
+      const page = `<p>Hi</p>${extra}`;
+      expect(mail({ body: page, is_html: true }).rest).toContainEqual(['body', page]);
+    }
+    const page = '<a href="https://x.test">here</a>';
+    expect(mail({ body: page, body_type: 'HTML' }).rest).toContainEqual(['body', page]);
+    const nested = { contentType: 'html', content: page };
+    expect(mail({ body: nested })).toMatchObject({ body: 'here', rest: [['body', nested]] });
+  });
+  test('Slack marks in what was received become words, in Slack only', () => {
+    const text = '<!channel> <!here> <@U1> <#C2|general> <https://x.test|the doc> <https://y.test> <mailto:a@x.test|a@x.test> &lt;literal&gt;';
+    const read = (slug: string) => give(slug, { messages: [{ ts: '1766700000.000100', text, user: 'U9' }] })?.items[0]?.text;
+    expect(read('SLACK_FETCH_CONVERSATION_HISTORY')).toBe('@channel @here @U1 #general the doc (https://x.test) https://y.test a@x.test <literal>');
+    expect(read('DISCORDBOT_LIST_MESSAGES')).not.toContain('@channel');
+  });
+});

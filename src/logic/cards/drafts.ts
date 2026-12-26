@@ -1,4 +1,4 @@
-import { type Card, clean, type Item } from './card';
+import { type Card, clean, fields, type Item } from './card';
 import { appOf } from './kinds';
 import { say, wordsOf } from './read';
 
@@ -34,6 +34,14 @@ export type Draft = {
   about?: Item | 'unknown';
 };
 
+/** Tags that only say how words look. With nothing else in a page, its words say all of it. */
+const FORMAT = /<\/?(?:b|blockquote|br|code|div|em|h[1-6]|hr|i|li|ol|p|pre|s|small|span|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul)\s*\/?>/gi;
+/** Only when the call says so. Elsewhere `<...>` is text that goes out as it is, such as Slack's `<!channel>`. */
+function isHtml(args: Fields, body: unknown): boolean {
+  const kinds = [args, fields(body) ?? {}].flatMap((o) => Object.entries(o).filter(([k]) => /^(body|content|mime)_?type$/i.test(k)));
+  return args.is_html === true || args.is_html === 'true' || kinds.some(([, v]) => /html/i.test(say(v)));
+}
+
 const people = (value: unknown): string[] => (Array.isArray(value) ? value.map((v) => say(v)) : say(value).split(/\s*[,;]\s*/)).map((v) => clean(v).trim()).filter(Boolean);
 
 /** A call that speaks to people, as what it is: a letter. `seen` are the cards of its conversation. */
@@ -52,7 +60,16 @@ function letter(slug: string, args: Fields, seen: Card[] = []): Draft | null {
     if (name) left.delete(name);
     return value;
   };
-  const draft = { app: appOf(slug), to: all(TO), cc: all(CC), bcc: all(BCC), subject: clean(one(SUBJECT)), body: wordsOf(one(BODY)) };
+  const draft = { app: appOf(slug), to: all(TO), cc: all(CC), bcc: all(BCC), subject: clean(one(SUBJECT)), body: '' };
+  const field = BODY.find((n) => say(left.get(n)));
+  const raw = field ? left.get(field) : undefined;
+  const html = isHtml(args, raw);
+  if (field) {
+    left.delete(field);
+    draft.body = html ? wordsOf(say(raw)) : clean(say(raw)).trim();
+    // What the words alone do not show (links, pictures, comments, more fields beside them) is listed whole as well.
+    if (typeof raw !== 'string' || (html && raw.replace(FORMAT, '').includes('<'))) left.set(field, raw);
+  }
   if (!draft.body && !draft.subject) return null;
   if (left.get('user_id') === 'me') left.delete('user_id');
   if (left.get('is_html') === false) left.delete('is_html');

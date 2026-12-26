@@ -9,7 +9,7 @@ import { placesOf, type Point, tagOf } from '../logic/cards/places';
  */
 const PHOTON = 'https://photon.komoot.io';
 const ROUTES = 'https://routing.openstreetmap.de';
-const WHO = { 'User-Agent': 'VivianneSuperbot/1.0 (Android; github.com/v3dqnt/VIVIANNE-SUPERBOT)', Accept: 'application/json' };
+const WHO = { 'User-Agent': 'Superbot/1.0 (Android app)', Accept: 'application/json' };
 const GAP_MS = 1_000;
 const WAIT_MS = 15_000;
 const MOST_KEPT = 60;

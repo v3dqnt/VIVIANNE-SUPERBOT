@@ -1,4 +1,4 @@
-import { type Card, card, fields, type Item, type Kind } from './card';
+import { type Card, card, clean, fields, type Item, type Kind } from './card';
 import { at, first, parse, say, when, wordsOf } from './read';
 
 type Fields = Record<string, unknown>;
@@ -62,6 +62,19 @@ const mail: Make = (row, _, app) => {
   };
 };
 
+/** Slack writes links, names and calls between angle brackets, and escapes only the letters that would be one. */
+function slackWords(words: string): string {
+  const read = words.replace(/<([^<>]*)>/g, (_, inner: string) => {
+    const [to = '', ...more] = inner.split('|');
+    const label = more.join('|');
+    if (to.startsWith('!')) return label || (to.startsWith('!date') ? '' : `@${to.slice(1).split('^')[0]}`);
+    if (to.startsWith('@') || to.startsWith('#')) return label ? `${to[0]}${label.replace(/^[@#]/, '')}` : to;
+    const where = to.replace(/^mailto:/, '');
+    return label && label !== where ? `${label} (${where})` : where;
+  });
+  return clean(read.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')).trim();
+}
+
 const chat: Make = (row, args, app) => {
   const words = text(row, 'text.body', 'text', 'body.content', 'content', 'message');
   const id = text(row, 'ts', 'message_id', 'id');
@@ -70,7 +83,7 @@ const chat: Make = (row, args, app) => {
   const first = text(row, 'from.first_name');
   return {
     title: text(row, 'user_profile.real_name', 'user_profile.display_name', 'from.user.displayName', 'username', 'author.global_name', 'author.username', 'user_name') || first || text(row, 'user', 'from') || 'Someone',
-    text: wordsOf(words), ...moment(row, 'ts', 'createdDateTime', 'timestamp', 'date', 'created_time'), from: text(row, 'channel.name') && `#${text(row, 'channel.name')}`, url: text(row, 'permalink', 'webUrl'),
+    text: app === 'slack' ? slackWords(words) : wordsOf(words), ...moment(row, 'ts', 'createdDateTime', 'timestamp', 'date', 'created_time'), from: text(row, 'channel.name') && `#${text(row, 'channel.name')}`, url: text(row, 'permalink', 'webUrl'),
     facts: short([count(row.reply_count, 'reply', 'replies')]), ids: ids({ channel, message: id, thread: app === 'slack' ? text(row, 'thread_ts', 'ts') : '' }),
   };
 };
