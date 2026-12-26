@@ -12,6 +12,7 @@ import { ears } from '../logic/ears';
 import type { ShardState } from '../logic/shards';
 import { length } from '../logic/when';
 import { hush, mayListen, RECORDING, ring, say } from '../phone/sound';
+import { directed } from '../ui/direction';
 import { feel } from '../ui/feel';
 import { Button, Round, Screen, T, usePalette } from '../ui/kit';
 import { Shards } from '../ui/Shards';
@@ -151,7 +152,7 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
       </T>
       {!!heard && (
         <T numberOfLines={6} style={{ textAlign: 'center', color: palette.ink }}>
-          {heard}
+          {directed(heard).mark + heard}
         </T>
       )}
     </Pressable>

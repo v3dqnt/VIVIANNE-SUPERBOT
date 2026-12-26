@@ -5,7 +5,7 @@
 - `call.ts`: call states, and when the bot may ring unasked (never 22:00 to 08:00).
 - `voiceNote.ts`: hold to record, including letting go before the microphone is ready.
 - `ears.ts`: when somebody has stopped talking, from the loudness of the room.
-- `language.ts`: what the voice speaks, which language a text is in, and when it has to be translated before it is said.
+- `language.ts`: English and the 22 scheduled languages and what Sarvam covers in each, which language a text is in, which way it runs, and when it has to be translated before it is said. `reply.ts`: a Markdown reply translated with its shape kept.
 - `markdown.ts`: a reply as blocks (`marked` reads it): headings, lists, tables, code, notices, footnotes, formulas (`math.ts`), folds. A picture is only its address, never loaded by itself, and HTML stays text but for the few tags that say how words look. `code.ts`: what stands out in code.
 - `documents/`: what is inside a file.
 - `cards/`: what an app gave, as something to look at and act on.

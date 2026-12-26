@@ -9,6 +9,7 @@ import { called } from '../logic/documents/open';
 import { sizeOf } from '../logic/jobs';
 import { clock, day, length } from '../logic/when';
 import { hush, say } from '../phone/sound';
+import { directed } from './direction';
 import { Cards } from './cards/Cards';
 import { Icon, type IconName } from './Icon';
 import { Round, T, usePalette } from './kit';
@@ -232,10 +233,11 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
         ) : (
           <T
             selectable
+            style={directed(message.text).text}
             tone={message.failed ? 'warning' : message.text ? 'ink' : 'subtle'}
             accessibilityLabel={`${mine ? 'You' : 'Bot'}: ${message.text || 'thinking'}`}
           >
-            {message.text || (message.streaming ? 'Thinking…' : 'No reply.')}
+            {message.text ? directed(message.text).mark + message.text : message.streaming ? 'Thinking…' : 'No reply.'}
           </T>
         )}
         {!mine && files}

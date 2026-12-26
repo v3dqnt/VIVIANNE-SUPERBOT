@@ -7,6 +7,7 @@ import type { Desk } from './desk';
 import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
+import { translates, written } from './tongue';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
 
@@ -79,7 +80,7 @@ export function lines(messages: Message[]): Line[] {
 }
 
 type Hidden = { text: string; outside: Turn['outside']; /** To be seen under the reply. */ cards?: Card[] };
-type Reply = { text: string; outside: Turn['outside']; cards?: Card[] };
+type Reply = { text: string; outside: Turn['outside']; cards?: Card[]; /** The chosen language it was written in. */ tongue?: string };
 /** Whose words a message in the conversation may carry. */
 const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === 'bot' && m.job) ? 1 : 0);
 
@@ -128,7 +129,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
       aloud: !!aloud,
     };
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];
@@ -138,9 +139,14 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       if (!thought.calls.length || left === 0) {
         const text = thought.text || 'I have nothing to add.';
-        return { text, outside: turn.outside, cards: settle(cards, text) };
+        const chosen = deps.language();
+        const put = await written(sarvam, text, chosen);
+        if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
+        // The cards are matched against what the model wrote, which names things as the apps do.
+        return { text: put.text, outside: turn.outside, cards: settle(cards, text), ...(put.done ? { tongue: chosen } : {}) };
       }
-      if (thought.text) desk.patch(id, reply, { text: thought.text });
+      // What is still to be translated is not shown first.
+      if (thought.text && !translates(deps.language())) desk.patch(id, reply, { text: thought.text });
       talk.push(thought.turn);
       // One after another: what a call may do depends on what the one before it read.
       for (const call of thought.calls) {
@@ -172,15 +178,16 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     let text: string;
     let outside: Turn['outside'] = 0;
     let cards: Card[] | undefined;
+    let tongue: string | undefined;
     let failed = false;
     try {
-      ({ text, outside, cards } = await answer(id, reply, aloud, files, hidden));
+      ({ text, outside, cards, tongue } = await answer(id, reply, aloud, files, hidden));
     } catch (error) {
       failed = true;
       text = error instanceof Error ? error.message : 'Something went wrong.';
     }
     stopped.delete(reply);
-    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(cards?.length ? { cards } : {}), ...(aloud && !failed ? { aloud: deps.language() || aloud } : {}) });
+    desk.patch(id, reply, { text, failed, streaming: false, doing: undefined, ...(outside ? { outside } : {}), ...(cards?.length ? { cards } : {}), ...(!failed && (tongue || aloud) ? { aloud: tongue || deps.language() || aloud } : {}) });
     if (!failed && deps.looking() !== id) deps.notify({ title: 'Superbot', body: text, thread: id });
     await desk.save().catch(() => {});
     after(id);

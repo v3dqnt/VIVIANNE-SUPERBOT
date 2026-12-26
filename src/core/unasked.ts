@@ -5,10 +5,12 @@ import { outside, system } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import type { Verdict } from '../bot/unattended';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
+import { nameOf } from '../logic/language';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News } from './world';
+import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
 import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
@@ -36,6 +38,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
       read_tools: [...OWN_READS, ...tools.read], act_tools: [WORK, ...tools.act],
       checks: watches.map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
+      language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
     };
   }
 
@@ -132,6 +135,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       desk.needs(halt.tool, halt.args, thread, isNothing(withoutCall(text)) ? 'It thinks this is the next step.' : withoutCall(text));
       desk.log('Wants to do something', withoutCall(text) || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
+      if (translates(deps.language()) && !isNothing(withoutCall(text))) text = `${callsFor(text) ? 'CALL: ' : ''}${(await written(sarvam, withoutCall(text), deps.language())).text}`;
       desk.log(title, deliver(thread, text) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
     }
     await desk.save();

@@ -14,7 +14,9 @@ Vivianne and its service are older and are not part of this entry.
 
 ## What it does
 
-- **Talks**: text, voice notes and calls. It answers in the language you use.
+- **Talks**: text, voice notes and calls. It answers in the language you use, or writes in the one you choose: English or
+  any of the 22 scheduled languages of India. Eleven have a voice; for the others it speaks English, and Hindi for Urdu,
+  and says so where you choose.
 - **Remembers**: people, plans, tastes, and how they belong together. The memory is in your account, not on the phone.
   You can read it and take anything back. A forgotten fact does not return unless you say it again.
 - **Acts by itself**: it watches what you ask it to, reminds you, rings you for what you want rung, and comes back with
@@ -37,8 +39,9 @@ Vivianne and its service are older and are not part of this entry.
 | --- | --- |
 | Sarvam 105B | thinking and using tools |
 | Token Factory models | the other models in the picker |
-| Saaras v4 | voice notes and calls |
-| Bulbul v4 | speaking |
+| Saaras v4 | voice notes and calls, in all 22 languages |
+| Mayura and Sarvam-Translate | replies in the chosen language |
+| Bulbul v4 | speaking, in eleven of them |
 | Document AI (Vision) | reading photos and documents |
 
 ## Run it

@@ -1,6 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
 
-import { portions } from '../logic/language';
+import { full, languageOf, portions } from '../logic/language';
 
 export type Bytes = Uint8Array<ArrayBuffer>;
 export type Tool = { name: string; description: string; parameters: Record<string, unknown> };
@@ -24,8 +24,9 @@ const VOICES: Record<string, string> = {
   'te-IN': 'kavitha_te_narration', 'mr-IN': 'soham_mr_narration', 'od-IN': 'ipsita_or_customer',
 };
 const V3_ONLY = ['bn-IN', 'kn-IN', 'ta-IN', 'pa-IN'];
-/** What Mayura takes at once. */
+/** What Mayura takes at once, and what Sarvam-Translate does. */
 const MOST_TRANSLATED = 950;
+const MOST_TRANSLATED_WIDE = 1900;
 export const speaks = (language: string) => language in VOICES || V3_ONLY.includes(language);
 
 export class SarvamError extends Error {
@@ -128,10 +129,18 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
       const said = await upload('/speech-to-text', { model: 'saaras:v4', mode: 'transcribe', language_code: 'unknown' }, audio);
       return { text: String(said.transcript ?? '').trim(), language: String(said.language_code ?? 'en-IN') };
     },
-    /** The same in another language. `formal` is the one that stays in it: the colloquial ones leave half in English, or add to it. */
-    async translate(text: string, to: string): Promise<string> {
-      const parts = await Promise.all(portions(text, MOST_TRANSLATED).map((input) =>
-        post('/translate', { input, source_language_code: 'auto', target_language_code: to, model: 'mayura:v1', mode: 'formal' }, 30_000)));
+    /**
+     * The same in another language. Mayura where it covers both, which finds the source by itself; else Sarvam-Translate,
+     * which covers all 23 and has to be told it. `formal` is the mode that stays in the language: the colloquial ones leave
+     * half in English, or add to it.
+     */
+    async translate(text: string, to: string, from?: string): Promise<string> {
+      const source = from ?? languageOf(text);
+      // Only what the caller knows: one read off the letters may be wrong.
+      if (from === to) return text;
+      const mayura = full(to) && full(source);
+      const parts = await Promise.all(portions(text, mayura ? MOST_TRANSLATED : MOST_TRANSLATED_WIDE).map((input) =>
+        post('/translate', { input, source_language_code: mayura ? 'auto' : source, target_language_code: to, model: mayura ? 'mayura:v1' : 'sarvam-translate:v1', mode: 'formal' }, 30_000)));
       const said = parts.map((p) => String(p.translated_text ?? '').trim()).filter(Boolean).join(' ');
       if (!said) throw new SarvamError('The translation came back empty.', 502);
       return said;
