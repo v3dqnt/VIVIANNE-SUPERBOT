@@ -52,7 +52,7 @@ export function placesOf(found: unknown, from: Point | null): Item[] {
     const facts = [from && far(metres(from, { lat, lon })), kind && !['yes', 'house', 'unclassified', 'administrative'].includes(kind) && kind.replaceAll('_', ' ')].filter((x): x is string => !!x);
     return [{ title: name, place: where, lat, lon, facts, url: `https://www.openstreetmap.org/${{ N: 'node', W: 'way', R: 'relation' }[first(p, ['osm_type'])] ?? 'node'}/${first(p, ['osm_id'])}`, ids: {} }];
   });
-  return from ? items.toSorted((a, b) => metres(from, a) - metres(from, b)) : items;
+  return from ? [...items].sort((a, b) => metres(from, a) - metres(from, b)) : items;
 }
 
 /** An encoded line as points. What is broken in it ends it. */
