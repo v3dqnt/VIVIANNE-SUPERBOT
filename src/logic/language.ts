@@ -54,10 +54,16 @@ export function languageOf(text: string): string {
 
 const sameScript = (a: string, b: string) => of(a)?.script === of(b)?.script || (a === 'sd-IN' && of(b)?.script === 'devanagari') || (b === 'sd-IN' && of(a)?.script === 'devanagari');
 
+/**
+ * Whether the language a text was written in still counts for its letters. For those without a voice it does whatever the
+ * script: which one the translator writes them in is not promised.
+ */
+const holds = (letters: string, known: string) => sameScript(letters, known) || !full(known);
+
 /** The language a text is in. `known` is the one it was written in, which counts wherever its letters allow it. */
 export function voiceFor(text: string, known?: string): string {
   const letters = languageOf(text);
-  return known && (letters === 'en-IN' || sameScript(letters, known)) ? known : letters;
+  return known && (letters === 'en-IN' || holds(letters, known)) ? known : letters;
 }
 
 /** Whether a text has to be put into `wanted`. Its letters alone do not tell every language from another: `known` does. */
@@ -65,7 +71,7 @@ export function needsTranslation(text: string, wanted: string, known?: string): 
   if (!wanted || !/\p{L}/u.test(text)) return false;
   const letters = languageOf(text);
   // Latin letters may be Hindi or anything else: that is translated, as before.
-  if (letters !== 'en-IN' && known && sameScript(letters, known)) return known !== wanted;
+  if (letters !== 'en-IN' && known && holds(letters, known)) return known !== wanted;
   return letters !== wanted;
 }
 

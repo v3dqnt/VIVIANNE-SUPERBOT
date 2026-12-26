@@ -94,3 +94,11 @@ test('a call in a language with no voice is heard, written in it, and said in th
   const [same, still] = await inLanguage(down, 'ᱦᱩᱭ ᱮᱱᱟ', 'sat-IN');
   await expect(down.speak(same, still)).resolves.toBeNull();
 });
+
+test('an English reply is translated before a chosen voice says it, also when it was to be in that language', async () => {
+  for (const [chosen, voice] of [['hi-IN', 'hi-IN'], ['ur-IN', 'hi-IN']] as const) {
+    const { asked, mind } = api();
+    await inLanguage(mind, `Your work for ${chosen} is done.`, chosen, chosen);
+    expect(asked.map((a) => a.body.target_language_code)).toEqual([voice]);
+  }
+});

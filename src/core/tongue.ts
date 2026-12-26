@@ -1,4 +1,4 @@
-import { full, nameOf, needsTranslation, voiceFor, voiceOf } from '../logic/language';
+import { full, languageOf, nameOf, needsTranslation, voiceFor, voiceOf } from '../logic/language';
 import { inWords } from '../logic/reply';
 import { type Sarvam, sayable } from './sarvam';
 
@@ -25,7 +25,8 @@ const MOST_TRANSLATED = 30;
  */
 export async function inLanguage(sarvam: Sarvam, text: string, wanted: string, known?: string): Promise<[text: string, language: string]> {
   const words = sayable(text);
-  const is = voiceFor(words, known);
+  // Latin letters are not what a reply in another language was written in: it is English, or what stayed English.
+  const is = languageOf(words) === 'en-IN' ? 'en-IN' : voiceFor(words, known);
   const voice = voiceOf(wanted || is);
   // Chosen or not, what is already in the voice's language is said as it is.
   if (!needsTranslation(words, voice, known)) return [words, voice];

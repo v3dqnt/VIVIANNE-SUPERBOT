@@ -136,7 +136,8 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
      */
     async translate(text: string, to: string, from?: string): Promise<string> {
       const source = from ?? languageOf(text);
-      if (source === to) return text;
+      // Only what the caller knows: one read off the letters may be wrong.
+      if (from === to) return text;
       const mayura = full(to) && full(source);
       const parts = await Promise.all(portions(text, mayura ? MOST_TRANSLATED : MOST_TRANSLATED_WIDE).map((input) =>
         post('/translate', { input, source_language_code: mayura ? 'auto' : source, target_language_code: to, model: mayura ? 'mayura:v1' : 'sarvam-translate:v1', mode: 'formal' }, 30_000)));

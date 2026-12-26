@@ -65,3 +65,19 @@ test('a reply keeps its shape when its words are put into another language', asy
   expect(out).toBe('# TITLE\n\n- [ ] ONE THING\n2. TWO\n| A | 4 |\n|---|---|\n```js\nconst x = 1;\n```\nhttps://x.test/a\n> QUOTED');
   expect(sent.sort()).toEqual(['Title', 'a', 'one thing', 'quoted', 'two']);
 });
+
+test('code and addresses are never given to the translator', async () => {
+  const sent: string[] = [];
+  const out = await inWords('Run `npm test` then see https://x.test/a_b or [the docs](https://x.test/d(1)) today.', async (words) => {
+    sent.push(words);
+    return words.toUpperCase();
+  });
+  expect(out).toBe('RUN `npm test` THEN SEE https://x.test/a_b OR [THE DOCS](https://x.test/d(1)) TODAY.');
+  expect(sent.join(' ')).not.toMatch(/npm|https|x\.test/);
+});
+
+test('a language without a voice is what it was written as, whatever script came back', () => {
+  expect(voiceFor('আপনার কাজ', 'mni-IN')).toBe('mni-IN');
+  expect(needsTranslation('আপনার কাজ', 'en-IN', 'mni-IN')).toBe(true);
+  expect(voiceFor('வணக்கம்', 'hi-IN')).toBe('ta-IN');
+});

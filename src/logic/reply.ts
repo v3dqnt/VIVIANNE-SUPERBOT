@@ -3,16 +3,20 @@
  * borders and code stay as they are, and only the words between are sent to the translator.
  */
 const MARK = /^(\s*(?:(?:#{1,6}|[-*+]|\d{1,3}[.)]|>)\s+)*(?:\[[ xX]\]\s+)?(?:\[![A-Za-z]+\]\s*)?)(.*)$/;
+/** What must arrive as it was written: inline code, addresses, and the brackets of a link around the words of it. */
+const KEPT = /(`+[^`]*`+|\]\([^()\s]*(?:\([^()\s]*\))?(?:\s+"[^"]*")?\)|<?https?:\/\/[^\s<>()\]]+>?|!?\[)/;
 const AT_ONCE = 4;
 
 export async function inWords(text: string, put: (words: string) => Promise<string>): Promise<string> {
   const todo: string[] = [];
-  const hole = (words: string) => (/\p{L}/u.test(words) && !/^\s*(?:https?:\/\/\S+|`[^`]*`)\s*$/.test(words) ? `\u0000${todo.push(words.trim()) - 1}\u0000` : words);
+  const mark = (words: string) => (/\p{L}/u.test(words) ? words.replace(/^(\s*)([\s\S]*?)(\s*)$/, (_, before: string, said: string, after: string) => `${before}\u0000${todo.push(said) - 1}\u0000${after}`) : words);
+  // Split on a pattern that captures, the kept parts are every second one.
+  const hole = (words: string) => words.split(KEPT).map((part, i) => (i % 2 ? part : mark(part))).join('');
   let fence = '';
   const shape = text.split('\n').map((line) => {
-    const mark = /^\s*(```|~~~|\$\$)/.exec(line)?.[1];
-    if (mark) {
-      fence = fence === mark ? '' : fence || mark;
+    const opens = /^\s*(```|~~~|\$\$)/.exec(line)?.[1];
+    if (opens) {
+      fence = fence === opens ? '' : fence || opens;
       return line;
     }
     if (fence) return line;

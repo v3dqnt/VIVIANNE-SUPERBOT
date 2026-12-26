@@ -141,6 +141,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
         const text = thought.text || 'I have nothing to add.';
         const chosen = deps.language();
         const put = await written(sarvam, text, chosen);
+        if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
         // The cards are matched against what the model wrote, which names things as the apps do.
         return { text: put.text, outside: turn.outside, cards: settle(cards, text), ...(put.done ? { tongue: chosen } : {}) };
       }
