@@ -13,3 +13,8 @@ android {
     versionName "1.0.0"
   }
 }
+
+dependencies {
+  // Its HTTP client, and OkHttp with it.
+  implementation 'com.facebook.react:react-android'
+}
