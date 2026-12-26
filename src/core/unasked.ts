@@ -26,6 +26,10 @@ const MOST_NEWS = 20;
 const MOST_CALLS = 2;
 /** Calls a day about what they asked to be called about: a watch gone wild must end too. */
 const MOST_ASKED = 12;
+/** The most one run may take. An app that is closed in the middle of it loses these, and not the day. */
+const RUN_STEPS = 12;
+/** Steps beyond the day's own, for what they asked to be called about. */
+const ASKED_STEPS = 50;
 /** Longer than a night. A call kept back this long is only told. */
 const STALE_MS = 12 * 60 * 60_000;
 const own = (name: string) => `mcp__superbot__${name}`;
@@ -100,9 +104,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const sarvam = deps.sarvam();
     const me = bot();
     if (!sarvam || stopped() || problems(me).length) return false;
-    const left = desk.limits((ledger, day) => ledger.reserve(day, me.daily_steps));
+    const left = desk.limits((ledger, day) => ledger.reserve(day, Math.min(me.daily_steps + (asked ? ASKED_STEPS : 0), ledger.used(day) + RUN_STEPS)));
     if (!left) return false;
-    // Spent until given back, so a run that dies cannot start the day over.
+    // Spent until given back, so a run that dies over and over still comes to an end.
     await desk.save();
     const run = policy(me, left, stopped);
     let text = '';

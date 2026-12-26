@@ -62,7 +62,7 @@ function Alone() {
             <View style={{ height: 6, borderRadius: 3, width: `${part * 100}%`, backgroundColor: part < 0.9 ? palette.ink : palette.warning }} />
           </View>
           <T type="small" tone="muted">
-            {spent.used} of {spent.of} steps today
+            {Math.min(spent.used ?? 0, spent.of)} of {spent.of} steps today
           </T>
         </>
       )}
