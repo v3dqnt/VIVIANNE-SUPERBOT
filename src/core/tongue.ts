@@ -5,11 +5,13 @@ import { type Sarvam, sayable } from './sarvam';
 /** Whether what the model writes has to be put into the chosen language afterwards. */
 export const translates = (language: string) => !!language && !full(language);
 
-/** A reply written in English, in the chosen language. Without the translator it stays as it is, and says why. */
+/** A reply in the chosen language. It was to be in English, and where the model wrote another it is put over from that. Without the translator it stays as it is, and says why. */
 export async function written(sarvam: Sarvam, text: string, language: string): Promise<{ text: string; done: boolean }> {
   if (!translates(language)) return { text, done: !!language };
+  const wrote = languageOf(text);
+  if (wrote === language) return { text, done: true };
   try {
-    return { text: await inWords(text, (words) => sarvam.translate(words, language, 'en-IN')), done: true };
+    return { text: await inWords(text, (words) => sarvam.translate(words, language, languageOf(words) === 'en-IN' ? 'en-IN' : wrote)), done: true };
   } catch {
     return { text: `${text}\n\n(I could not put this into ${nameOf(language)} just now.)`, done: false };
   }

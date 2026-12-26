@@ -6,7 +6,7 @@ import { assistant } from './assistant';
 import { fakeDeps } from './fakes';
 import { readFile } from './files';
 import { sarvam } from './sarvam';
-import { inLanguage } from './tongue';
+import { inLanguage, written } from './tongue';
 
 test('spoken to, it is told the chosen language, and its reply says which it is in', async () => {
   const { deps, asked } = fakeDeps(['नमस्कार', 'Hello'], { language: () => 'mr-IN' });
@@ -16,6 +16,33 @@ test('spoken to, it is told the chosen language, and its reply says which it is 
   // Typed to, it writes in the chosen one too.
   await bot.send({ text: 'Hi' });
   expect(JSON.stringify(asked[1]!.talk)).toContain('Reply in Marathi');
+});
+
+test('in a conversation that was in other languages, the chosen one is said again beside the request', async () => {
+  const { deps, asked } = fakeDeps(['ఒకటి', 'രണ്ട്'], { language: () => 'ml-IN' });
+  const bot = await assistant(deps);
+  await bot.send({ text: 'One' });
+  await bot.send({ text: 'Two' });
+  expect(asked[0]!.talk.at(-1)!.content).toBe('One');
+  expect(asked[1]!.talk.at(-1)!.content).toMatch(/^Two\n\n\(Reply in Malayalam/);
+  // It is for the model: the conversation keeps what they wrote.
+  expect(bot.world().threads[0]!.messages.filter((m) => m.from === 'you').map((m) => m.text)).toEqual(['One', 'Two']);
+});
+
+test('an empty reply is asked for once more', async () => {
+  const { deps, asked } = fakeDeps(['', 'Drink water.']);
+  await expect((await assistant(deps)).send({ text: 'A tip?' })).resolves.toMatchObject({ text: 'Drink water.' });
+  expect(asked).toHaveLength(2);
+  const silent = fakeDeps(['', '']);
+  await expect((await assistant(silent.deps)).send({ text: 'A tip?' })).resolves.toMatchObject({ text: 'I have nothing to add.' });
+});
+
+test('a reply that is not in English is translated from what it is in, and left alone when it is there already', async () => {
+  const { asked, mind } = api();
+  await expect(written(mind, 'అవును, సరే.', 'ur-IN')).resolves.toMatchObject({ done: true });
+  expect(asked[0]!.body).toMatchObject({ source_language_code: 'te-IN', target_language_code: 'ur-IN' });
+  await expect(written(mind, 'جی ہاں، ٹھیک ہے۔', 'ur-IN')).resolves.toEqual({ text: 'جی ہاں، ٹھیک ہے۔', done: true });
+  expect(asked).toHaveLength(1);
 });
 
 test('a long text is translated in parts, in order', async () => {
