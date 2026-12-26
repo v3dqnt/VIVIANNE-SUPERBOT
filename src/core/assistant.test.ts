@@ -527,6 +527,22 @@ test('with the steps of the day used up, what they asked to be called about stil
   expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
 });
 
+test('news that has to wait for tomorrow does not hold up a call they asked for', async () => {
+  let inbox = 'a';
+  let n = 0;
+  let steps = 40;
+  const { bot, notes, clock } = await start([{ calls: [watching('mail from Priya', { every_minutes: 5, args: { q: 'priya' } }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', 'CALL: The servers are down.'], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps, uuid: () => `${String(++n).padStart(8, '0')}-0000-4000-8000-000000000000` });
+  await bot.send({ text: 'Watch for Priya, and call me about our servers' });
+  await bot.tick();
+  steps = 1;
+  notes.length = 0;
+  inbox = 'b';
+  clock.now += 6 * 60_000;
+  await bot.tick();
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+  expect(bot.world().news).toMatchObject([{ about: 'mail from Priya' }]);
+});
+
 test('a call kept back for longer than a night is told and does not ring', async () => {
   const disk = fakeDisk(new Map([['world.json', JSON.stringify({ threads: [], held: [{ thread: '', text: 'CALL: The servers are down.' }] })]]));
   const { bot, notes } = await start(['NOTHING'], { disk });
