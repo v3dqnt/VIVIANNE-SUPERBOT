@@ -6,6 +6,7 @@ import type { Card } from '../logic/cards/card';
 import { blind, letterCard, replaces, tells } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
+import { appName } from '../logic/cards/names';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
@@ -154,8 +155,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const url = await apps.link(app);
     const { questions } = desk.world();
     const id = deps.uuid();
-    desk.set({ questions: [...questions.filter((q) => q.kind !== 'connect' || q.app !== app), { kind: 'connect', id, thread: turn.thread, at: deps.now(), text: `Connect ${app}`, app, url }] });
-    return { text: 'A Connect button is right here in the conversation. Tell them to press it; go on once it is connected.', step: `Connect ${app}` };
+    desk.set({ questions: [...questions.filter((q) => q.kind !== 'connect' || q.app !== app), { kind: 'connect', id, thread: turn.thread, at: deps.now(), text: `Connect ${appName(app)}`, app, url }] });
+    return { text: 'A Connect button is right here in the conversation. Tell them to press it; go on once it is connected.', step: `Connect ${appName(app)}` };
   }
 
   /** Does one call. What goes wrong is told to the model, which can try another way. */

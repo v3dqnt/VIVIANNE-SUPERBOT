@@ -151,7 +151,7 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
         {doing ? SAID[doing] : 'Connecting…'}
       </T>
       {!!heard && (
-        <T numberOfLines={6} style={{ textAlign: 'center', color: palette.ink }}>
+        <T numberOfLines={4} style={{ textAlign: 'center', color: palette.ink }}>
           {directed(heard).mark + heard}
         </T>
       )}
@@ -232,7 +232,7 @@ export default function CallScreen() {
   }, [engine, talking]);
   const free = call.at === 'idle' || call.at === 'ended';
   const said = { idle: 'Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
-  const size = Math.min(width * 0.82, height * 0.42, Math.max(96, height - 440), 420);
+  const size = Math.min(width * 0.82, height * 0.42, Math.max(96, height - 510), 420);
   return (
     <Screen>
       {!free && <Awake />}
