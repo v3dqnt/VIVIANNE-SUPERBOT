@@ -1,0 +1,71 @@
+import { type Choice, type Machine, type Mode, type Rail, railOf, type Seat, type Thinking } from './jobs';
+
+/** Coding work Superbot wants to hand over. It found the place; how it is done is the person's to pick. */
+export type Handover = {
+  id: string;
+  title: string;
+  task: string;
+  /** The computer it goes to; `null`: any that is on. */
+  worker: string | null;
+  /** By name. `null`: in no project, or as a new conversation. */
+  project: string | null;
+  thread: string | null;
+};
+export type Picks = { choice: Choice; mode: Mode; thinking?: Thinking };
+
+/** From the freest to the most careful. */
+export const MODES: { id: Mode; label: string; says: string }[] = [
+  { id: 'auto', label: 'Auto', says: 'Edits the project by itself. Anything riskier, like a build or a test run, still asks you.' },
+  { id: 'ask', label: 'Ask', says: 'Asks you before every change and command.' },
+  { id: 'plan', label: 'Plan', says: 'Only looks around, then sends you a plan.' },
+];
+export const THINKING: { id: Thinking; label: string }[] = [
+  { id: 'off', label: 'Off' },
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+];
+
+/** What a computer must know before it is given such work. An older one would ignore the mode and just begin. */
+const NEEDS = ['kind', 'mode'];
+const knows = (m: Machine) => NEEDS.every((part) => m.supports?.includes(part));
+
+/** The computers that can take it now, or why there are none. */
+export function takers(machines: Machine[], worker: string | null): { able: Machine[]; why: string | null } {
+  const meant = machines.filter((m) => !m.cloud && (!worker || m.id === worker));
+  if (!meant.length) return { able: [], why: worker ? 'The computer this is for is no longer on your account.' : 'No computer is on your account yet. Open Vivianne on one and sign in.' };
+  const on = meant.filter((m) => m.live);
+  if (!on.length) return { able: [], why: meant.length === 1 ? `${meant[0]!.name} is off. Open Vivianne there to start this.` : 'None of your computers is on. Open Vivianne on one to start this.' };
+  const able = on.filter(knows);
+  return able.length ? { able, why: null } : { able, why: `Update Vivianne on ${on[0]!.name} to start this from here.` };
+}
+
+const modelOf = (m: Machine, { seat, model, sub }: Choice) => {
+  const found = m.seats.find((s) => s.id === seat)?.models.find((one) => one.id === model);
+  return sub === undefined ? found : found?.children?.find((one) => one.id === sub);
+};
+
+/** The one that would do it with this model. */
+export const doer = (able: Machine[], choice: Choice) => able.find((m) => modelOf(m, choice));
+
+export const modelsFor = (able: Machine[]): Rail[] => railOf(able);
+
+const modesOf = (seat: Seat | undefined): Mode[] => MODES.map((m) => m.id).filter((id) => !seat?.modes || seat.modes.includes(id));
+
+/** What can be picked with this model: only what the computer said it will keep to. */
+export function optionsOf(able: Machine[], choice: Choice): { modes: Mode[]; thinking: Thinking[] } {
+  const on = doer(able, choice);
+  const listed = on && modelOf(on, choice)?.thinking;
+  return { modes: on ? modesOf(on.seats.find((s) => s.id === choice.seat)) : [], thinking: THINKING.map((t) => t.id).filter((id) => listed?.includes(id)) };
+}
+
+/** Picks made fit for what is there now. `null`: the model is not, so the person picks again. Nothing is swapped for another unsaid. */
+export function fit(able: Machine[], picks: Picks | null): Picks | null {
+  if (!picks || !doer(able, picks.choice)) return null;
+  const { modes, thinking } = optionsOf(able, picks.choice);
+  // What it cannot keep to gives way to the next more careful one, never to a freer one.
+  const mode = MODES.map((m) => m.id).slice(MODES.findIndex((m) => m.id === picks.mode)).find((m) => modes.includes(m));
+  if (!mode) return null;
+  const level = picks.thinking && thinking.includes(picks.thinking) ? picks.thinking : thinking.includes('medium') ? 'medium' : thinking[0];
+  return { choice: picks.choice, mode, ...(level ? { thinking: level } : {}) };
+}

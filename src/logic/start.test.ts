@@ -1,0 +1,37 @@
+import type { Machine } from './jobs';
+import { fit, modelsFor, optionsOf, takers } from './start';
+
+const pc: Machine = {
+  id: 'pc', name: 'Studio PC', cloud: false, live: true, seen_at: 0, supports: ['kind', 'mode', 'project', 'thinking'],
+  seats: [
+    { id: 'openai', name: 'OpenAI', kind: 'key', models: [{ id: 'big', name: 'Big', thinking: ['low', 'high'] }, { id: 'plain', name: 'Plain' }] },
+    { id: 'harness', name: 'Agents', kind: 'agent', modes: ['ask'], models: [{ id: 'coder', name: 'Coder', children: [{ id: 'fast', name: 'Fast', thinking: ['medium', 'high'] }] }] },
+  ],
+};
+const old: Machine = { ...pc, id: 'old', name: 'Old laptop', supports: ['project'] };
+const cloud: Machine = { ...pc, id: 'c', name: 'Cloud', cloud: true };
+const big = { seat: 'openai', model: 'big', name: 'Big' };
+
+test('only a computer that is on and knows the parts takes it', () => {
+  expect(takers([pc, old, cloud], null).able).toEqual([pc]);
+  expect(takers([cloud], null).why).toMatch('No computer');
+  expect(takers([{ ...pc, live: false }], 'pc').why).toBe('Studio PC is off. Open Vivianne there to start this.');
+  expect(takers([pc, old], 'old').why).toBe('Update Vivianne on Old laptop to start this from here.');
+  expect(takers([pc], 'gone').why).toMatch('no longer');
+});
+
+test('it offers what the computer said for that model', () => {
+  expect(optionsOf([pc], big)).toEqual({ modes: ['auto', 'ask', 'plan'], thinking: ['low', 'high'] });
+  expect(optionsOf([pc], { seat: 'openai', model: 'plain', name: 'Plain' }).thinking).toEqual([]);
+  expect(optionsOf([pc], { seat: 'harness', model: 'coder', sub: 'fast', name: 'Coder, Fast' })).toEqual({ modes: ['ask'], thinking: ['medium', 'high'] });
+  expect(modelsFor([pc]).map((r) => r.name)).toEqual(['OpenAI', 'Coder']);
+});
+
+test('picks are made fit, and never into a mode that asks less', () => {
+  expect(fit([pc], { choice: big, mode: 'plan', thinking: 'medium' })).toEqual({ choice: big, mode: 'plan', thinking: 'low' });
+  const coder = { seat: 'harness', model: 'coder', name: 'Coder' };
+  expect(fit([pc], { choice: coder, mode: 'auto' })).toEqual({ choice: coder, mode: 'ask' });
+  expect(fit([pc], { choice: coder, mode: 'plan' })).toBeNull();
+  expect(fit([pc], { choice: { ...big, model: 'gone' }, mode: 'ask' })).toBeNull();
+  expect(fit([pc], null)).toBeNull();
+});

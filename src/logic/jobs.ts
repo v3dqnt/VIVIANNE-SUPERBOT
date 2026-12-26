@@ -9,9 +9,14 @@ export const MOST_FILE_BYTES = 20 * 1024 * 1024;
 /** How much of an earlier conversation a computer that does not have it is told. */
 const MOST_EARLIER = 6000;
 
-export type Model = { id: string; name: string; children?: Model[] };
-export type Seat = { id: string; name: string; kind: string; models: Model[] };
-export type Machine = { id: string; name: string; cloud: boolean; live: boolean; seen_at: number; seats: Seat[] };
+export type Mode = 'auto' | 'ask' | 'plan';
+export type Thinking = 'off' | 'low' | 'medium' | 'high';
+/** `thinking`: how hard it can be told to think. */
+export type Model = { id: string; name: string; children?: Model[]; thinking?: Thinking[] };
+/** `modes`: those it can keep to, when that is not all of them. */
+export type Seat = { id: string; name: string; kind: string; models: Model[]; modes?: Mode[] };
+/** `supports`: the parts of an order it knows, besides the first ones. */
+export type Machine = { id: string; name: string; cloud: boolean; live: boolean; seen_at: number; seats: Seat[]; supports?: string[] };
 /** The model a message goes to. `sub` is one of a coding agent's own; `name` is what the person saw. */
 export type Choice = { seat: string; model: string; sub?: string; name: string };
 
