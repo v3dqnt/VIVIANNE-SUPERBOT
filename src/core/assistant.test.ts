@@ -440,6 +440,17 @@ test('what they asked to run in the cloud says so on the order, and does not run
   expect((give.mock.calls as unknown[][])[0]![0]).not.toHaveProperty('how.kind');
 });
 
+test('work that was held for a yes and never started is offered again', async () => {
+  const held = 'Allow this phone on PC: Settings, Phone & devices.\n\nThe computer doing this went away before it finished.';
+  const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j', text: held, streaming: false, failed: true }));
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const { bot } = await start([chore({ title: 'Report', task: 'Write the report', model: 'claude' }), 'On it.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Write the report with Claude' });
+  await settle();
+  expect(bot.world().waiting.items).toMatchObject([{ tool: 'mcp__superbot__start_work', args: { kind: 'superbot', title: 'Report', task: 'Write the report', model: 'Claude' } }]);
+  expect(give).toHaveBeenCalledTimes(1);
+});
+
 test('coding work waits on a card, then the computer finds the place; asked where, the same picks go there', async () => {
   const spots = [{ project: 'p1', name: 'shop', thread: null, title: null }];
   const give = jest.fn(async (order: { how?: { find?: boolean } }, t: Tell) =>

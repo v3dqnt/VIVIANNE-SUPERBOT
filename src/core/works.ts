@@ -9,6 +9,8 @@ import type { Sent, Thread } from './world';
 
 const why = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 const MOST_WORKS = 100;
+/** What a computer says of work it holds until this phone is allowed there (`work/park.rs` in the desktop's repository). */
+const HELD = 'Allow this phone on';
 
 /** Work given to the person's computer or cloud machine, from the order to its result in the conversation. */
 export function works(desk: Desk, ended: (id: string) => void) {
@@ -128,6 +130,13 @@ export function works(desk: Desk, ended: (id: string) => void) {
       return;
     }
     change(id, { state: failed ? 'failed' : 'done', at: deps.now(), seen: looking });
+    const shown = desk.thread(work.thread)?.messages.find((m) => m.id === work.message)?.text ?? '';
+    // It was held for a yes on the computer and ended without one (Vivianne closed, or a day passed): nothing ran, so it
+    // is offered again.
+    if (failed && sent && shown.includes(HELD)) {
+      const again = sent.picks ? { kind: 'code' } : { kind: 'superbot', ...(sent.model ? { model: sent.model } : {}) };
+      desk.needs(WORK, { title: sent.title, task: sent.task, ...again, ...(sent.call ? { call: true } : {}) }, work.thread, `It was not started: this phone has to be allowed on your computer. Send “${sent.title}” again?`, sent.files.map(deps.file), sent.earlier);
+    }
     if (work.call) deps.notify({ title: 'Finished', body: `${work.title}: ${failed ? 'it did not work.' : 'it is finished.'}`, thread: work.thread, call: 'asked' });
     else if (!looking) deps.notify({ title: failed ? 'It did not work' : 'Finished', body: work.title, thread: work.thread });
     await desk.save().catch(() => {});
@@ -153,6 +162,8 @@ export function works(desk: Desk, ended: (id: string) => void) {
     const sent: Sent = {
       title, task, earlier: said, files: files.flatMap(({ name, size, path }) => (path ? [{ name, size, path }] : [])),
       ...(picks ? { picks } : {}), ...(how?.worker ? { worker: how.worker } : {}), ...(call ? { call } : {}),
+      // A model they named for a task, so that sending it again asks for the same one.
+      ...(!picks && how?.worker && choice.model !== deps.brain() ? { model: choice.name } : {}),
     };
     desk.set({ works: [...desk.world().works, { id, thread, message: message.id, title, at: deps.now(), state: 'running' as const, seen: false, sent, ...(into ? { into: into.id } : {}), ...(call ? { call } : {}) }].slice(-MOST_WORKS) });
     void run(id, (tell) => computers().give({ id, chat: home?.thread ?? thread, text: task, files, choice, earlier: said, ...(how ? { how } : {}), ...(home ? { home } : {}) }, tell));
@@ -196,7 +207,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
       const computers = deps.computers();
       const machines = computers ? await computers.machines().catch(() => null) : [];
       const models = (m: NonNullable<typeof machines>[number]) => m.seats.flatMap((seat) => seat.models.map((x) => `${x.name}${x.thinking?.length ? ` (thinking: ${x.thinking.join(', ')})` : ''}`)).join('; ');
-      const on = machines === null ? 'Which computers are on could not be found out.' : machines.map((m) => `- ${m.name}: ${m.live ? 'on' : 'off'}${m.cloud ? ', in the cloud' : ''}${m.live && !m.cloud && m.seats.length ? `. Models: ${models(m)}` : ''}`).join('\n') || 'No computer is connected.';
+      const on = machines === null ? 'Which computers are on could not be found out.' : machines.map((m) => `- ${m.name}: ${m.live ? 'on' : 'off'}${m.cloud ? ', in the cloud' : ''}${m.live && !m.cloud && m.seats.length ? `. Models: ${models(m)}` : ''}${m.live && m.projects?.length ? `. Projects: ${m.projects.map((p) => p.name).join(', ')}` : ''}`).join('\n') || 'No computer is connected.';
       return `Work:\n${lately.join('\n') || 'none'}\nComputers:\n${on}`;
     },
     /** The person went on, or said that nothing more is needed. */

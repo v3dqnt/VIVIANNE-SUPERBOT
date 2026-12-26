@@ -16,7 +16,7 @@ export type Model = { id: string; name: string; children?: Model[]; thinking?: T
 /** `modes`: those it can keep to, when that is not all of them. */
 export type Seat = { id: string; name: string; kind: string; models: Model[]; modes?: Mode[] };
 /** `supports`: the parts of an order it knows, besides the first ones. */
-export type Machine = { id: string; name: string; cloud: boolean; live: boolean; seen_at: number; seats: Seat[]; supports?: string[] };
+export type Machine = { id: string; name: string; cloud: boolean; live: boolean; seen_at: number; seats: Seat[]; supports?: string[]; projects?: { id: string; name: string }[] };
 /** The model a message goes to. `sub` is one of a coding agent's own; `name` is what the person saw. */
 export type Choice = { seat: string; model: string; sub?: string; name: string };
 

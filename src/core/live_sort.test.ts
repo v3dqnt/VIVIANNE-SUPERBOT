@@ -42,7 +42,7 @@ const CASES: [Way, ...string[]][] = [
   ['code', 'Build me a snake game'],
   ['code', 'Can you check why CI is failing?'],
   ['code', 'Fix the cart in shop-web', 'Now do the same in shop-mobile'],
-  ['superbot', 'Make a PDF of the README'],
+  ['code', 'Make a PDF of the README'],
   ['superbot', 'Write a script that renames my holiday photos by date'],
   ['superbot', 'Make a presentation about our quarterly sales from the files in my Downloads'],
   ['superbot', 'Convert all the videos in that folder to mp4'],
