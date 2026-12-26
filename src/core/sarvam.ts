@@ -73,7 +73,7 @@ export function sayable(text: string): string {
 type Options = { key: string; fetch?: typeof fetch; base?: string; wait?: (ms: number) => Promise<void> };
 
 export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai', wait = (ms) => new Promise((done) => setTimeout(done, ms)) }: Options) {
-  async function ask(path: string, init: RequestInit & { ms?: number } = {}): Promise<Record<string, unknown>> {
+  async function ask(path: string, init: RequestInit & { ms?: number; /** Once more when the connection broke, not when it took too long. */ again?: boolean } = {}): Promise<Record<string, unknown>> {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), init.ms ?? 60_000);
     try {
@@ -84,12 +84,13 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
       return said;
     } catch (error) {
       if (error instanceof SarvamError) throw error;
+      if (init.again && !stop.signal.aborted) return await ask(path, { ...init, again: false });
       throw new SarvamError('Sarvam could not be reached. Check your connection.', 0);
     } finally {
       clearTimeout(timer);
     }
   }
-  const post = (path: string, body: unknown, ms?: number) => ask(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ms });
+  const post = (path: string, body: unknown, ms?: number, again = false) => ask(path, { again, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ms });
   const upload = (path: string, fields: Record<string, string>, file: { name: string; type: string; bytes: Bytes }) => {
     const boundary = `superbot${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
     return ask(path, { method: 'POST', headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` }, body: form(fields, file, boundary), ms: 90_000 });
@@ -105,7 +106,7 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
           // 0.25 s instead of 1.8. Other models may not know the word.
           ...(quick && model === BRAIN ? { reasoning_effort: 'none' } : {}),
           ...(tools.length ? { tools: tools.map((t) => ({ type: 'function', function: t })) } : {}),
-        }, 120_000),
+        }, 120_000, true),
       );
       if (!said) throw new SarvamError('The model sent an empty reply.', 502);
       const raw = said.tool_calls ?? [];
