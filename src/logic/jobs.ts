@@ -11,8 +11,8 @@ const MOST_EARLIER = 6000;
 
 export type Mode = 'auto' | 'ask' | 'plan';
 export type Thinking = 'off' | 'low' | 'medium' | 'high';
-/** `thinking`: how hard it can be told to think. */
-export type Model = { id: string; name: string; children?: Model[]; thinking?: Thinking[] };
+/** `thinking`: how hard it can be told to think. `modes`: those it can keep to, where they are not its seat's. */
+export type Model = { id: string; name: string; children?: Model[]; thinking?: Thinking[]; modes?: Mode[] };
 /** `modes`: those it can keep to, when that is not all of them. */
 export type Seat = { id: string; name: string; kind: string; models: Model[]; modes?: Mode[] };
 /** `supports`: the parts of an order it knows, besides the first ones. */

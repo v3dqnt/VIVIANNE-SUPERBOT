@@ -5,7 +5,7 @@ import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { BRAIN, type Brain } from '../core/sarvam';
 import { type Choice, pickerRails, type Rail, SARVAM } from '../logic/jobs';
-import { modelsFor, takers } from '../logic/start';
+import { modelsFor } from '../logic/start';
 import { feel } from '../ui/feel';
 import { Icon } from '../ui/Icon';
 import { Back, Button, Problem, Screen, T, TYPE, usePalette } from '../ui/kit';
@@ -99,7 +99,7 @@ export default function ModelPicker() {
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
-  const rails = useMemo(() => (task ? modelsFor(takers(machines.data ?? [], at ?? null).able) : pickerRails(brains, machines.data ?? [])), [task, at, brains, machines.data]);
+  const rails = useMemo(() => (task ? modelsFor(machines.data ?? [], at ?? null) : pickerRails(brains, machines.data ?? [])), [task, at, brains, machines.data]);
   const rail = rails.find((r) => r.key === picked) ?? rails[0];
   const looking = query.trim().toLowerCase();
   const rows = useMemo(() => {
@@ -185,6 +185,8 @@ export default function ModelPicker() {
                   chosen={isChosen(item.choice)}
                   all={!!looking}
                   onPress={() => {
+                    // It says why, and stays where it is.
+                    if (task && item.place.at === 'nobody') return feel('warn');
                     feel('tap');
                     if (task) picks.set(task, item.choice);
                     else if (item.rail.seat === SARVAM) engine.think(item.choice.model);

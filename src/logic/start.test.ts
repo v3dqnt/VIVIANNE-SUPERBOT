@@ -1,5 +1,5 @@
 import type { Machine } from './jobs';
-import { fit, modelsFor, optionsOf, takers } from './start';
+import { fit, modelsFor, optionsOf, saysOf, takers } from './start';
 
 const pc: Machine = {
   id: 'pc', name: 'Studio PC', cloud: false, live: true, seen_at: 0, supports: ['kind', 'mode', 'project', 'thinking'],
@@ -24,7 +24,17 @@ test('it offers what the computer said for that model', () => {
   expect(optionsOf([pc], big)).toEqual({ modes: ['auto', 'ask', 'plan'], thinking: ['low', 'high'] });
   expect(optionsOf([pc], { seat: 'openai', model: 'plain', name: 'Plain' }).thinking).toEqual([]);
   expect(optionsOf([pc], { seat: 'harness', model: 'coder', sub: 'fast', name: 'Coder, Fast' })).toEqual({ modes: ['ask'], thinking: ['medium', 'high'] });
-  expect(modelsFor([pc]).map((r) => r.name)).toEqual(['OpenAI', 'Coder']);
+  expect(modelsFor([pc], null).map((r) => r.name)).toEqual(['OpenAI', 'Coder']);
+});
+
+test('every model is listed, and what cannot take it says why', () => {
+  const wild: Machine = { ...pc, seats: [{ ...pc.seats[1]!, models: [{ id: 'wild', name: 'Wild', modes: [] }] }] };
+  const places = (machines: Machine[], worker: string | null) => modelsFor(machines, worker).flatMap((r) => r.models.map((m) => (m.place.at === 'nobody' ? m.place.why : m.place.name)));
+  expect(places([wild], null)).toEqual([expect.stringMatching('does not ask')]);
+  expect(fit([wild], { choice: { seat: 'harness', model: 'wild', name: 'Wild' }, mode: 'ask' })).toBeNull();
+  expect(places([old], null)[0]).toBe('Update Vivianne on Old laptop to use it here.');
+  expect(places([{ ...pc, live: false }], null)[0]).toMatch('is off');
+  expect(places([{ ...pc, seats: [pc.seats[0]!] }, { ...pc, id: 'two', name: 'Two' }], 'pc').at(-1)).toBe('Not on the computer this is for.');
 });
 
 test('picks are made fit, and never into a mode that asks less', () => {
@@ -34,4 +44,5 @@ test('picks are made fit, and never into a mode that asks less', () => {
   expect(fit([pc], { choice: coder, mode: 'plan' })).toBeNull();
   expect(fit([pc], { choice: { ...big, model: 'gone' }, mode: 'ask' })).toBeNull();
   expect(fit([pc], null)).toBeNull();
+  expect(saysOf('ask', { ...coder, sub: 'fast', name: 'Coder, Fast' })).toMatch('allowed in Coder on');
 });

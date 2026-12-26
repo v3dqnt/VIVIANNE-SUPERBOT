@@ -5,7 +5,7 @@ import Animated, { FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { plain } from '../../logic/approvals';
 import type { Machine } from '../../logic/jobs';
-import { doer, fit, type Handover, MODES, optionsOf, type Picks, takers, THINKING } from '../../logic/start';
+import { doer, fit, type Handover, MODES, optionsOf, type Picks, saysOf, takers, THINKING } from '../../logic/start';
 import { feel } from '../feel';
 import { Icon } from '../Icon';
 import { Button, T, usePalette } from '../kit';
@@ -29,7 +29,7 @@ type Props = {
   onNotNow: () => void;
 };
 
-/** Coding work before it goes to a computer. Superbot chose the place; the person picks the model, the mode and how hard it thinks. */
+/** Coding work before it goes to a computer. The person picks the model, the mode and how hard it thinks; the computer finds the place. */
 export function StartCard({ work, machines, first, may, onStart, onNotNow }: Props) {
   const palette = usePalette();
   const chosen = usePicked(work.id);
@@ -48,7 +48,7 @@ export function StartCard({ work, machines, first, may, onStart, onNotNow }: Pro
   const options = picks && optionsOf(able, picks.choice);
   const on = picks ? doer(able, picks.choice) : able.length === 1 ? able[0] : undefined;
   const mark = picks && { seat: picks.choice.seat, id: picks.choice.seat === 'harness' ? picks.choice.model : picks.choice.seat };
-  const place = [work.project ?? 'No project', work.thread ? `in “${work.thread}”` : 'new conversation', on?.name].filter(Boolean).join(' · ');
+  const place = work.project ? [work.project, work.thread && `in “${work.thread}”`, on?.name].filter(Boolean).join(' · ') : `Vivianne finds the project and thread${on ? ` on ${on.name}` : ''}`;
 
   useEffect(() => () => picked.forget(work.id), [work.id]);
 
@@ -123,7 +123,7 @@ export function StartCard({ work, machines, first, may, onStart, onNotNow }: Pro
             <View style={{ gap: 6 }}>
               <Segments name="Mode" all={MODES.filter((m) => options.modes.includes(m.id))} value={picks.mode} onPick={(mode) => setMine((was) => ({ ...was, mode }))} />
               <T type="small" tone="muted" accessibilityLiveRegion="polite">
-                {MODES.find((m) => m.id === picks.mode)!.says}
+                {saysOf(picks.mode, picks.choice)}
               </T>
             </View>
           )}

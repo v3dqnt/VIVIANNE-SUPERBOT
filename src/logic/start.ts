@@ -1,13 +1,13 @@
-import { type Choice, type Machine, type Mode, type Rail, railOf, type Seat, type Thinking } from './jobs';
+import { type Choice, type Machine, type Mode, type Rail, railOf, type Thinking } from './jobs';
 
-/** Coding work Superbot wants to hand over. It found the place; how it is done is the person's to pick. */
+/** Coding work Superbot wants to hand over. How it is done is the person's to pick; where, the computer finds out, unless they said. */
 export type Handover = {
   id: string;
   title: string;
   task: string;
   /** The computer it goes to; `null`: any that is on. */
   worker: string | null;
-  /** By name. `null`: in no project, or as a new conversation. */
+  /** By name, when the person said or was asked. `null`: the computer finds it. */
   project: string | null;
   thread: string | null;
 };
@@ -45,18 +45,41 @@ const modelOf = (m: Machine, { seat, model, sub }: Choice) => {
   return sub === undefined ? found : found?.children?.find((one) => one.id === sub);
 };
 
+/** A coding agent also goes by what the person allowed in its own settings, which nothing here can take back. */
+export const saysOf = (mode: Mode, choice: Choice) =>
+  mode === 'ask' && choice.seat === 'harness' ? `Asks you first, except for what you already allowed in ${choice.name.split(', ')[0]} on that computer.` : MODES.find((m) => m.id === mode)!.says;
+
 /** The one that would do it with this model. */
 export const doer = (able: Machine[], choice: Choice) => able.find((m) => modelOf(m, choice));
 
-export const modelsFor = (able: Machine[]): Rail[] => railOf(able);
+const modesOf = (on: Machine, choice: Choice): Mode[] => {
+  const seat = on.seats.find((s) => s.id === choice.seat);
+  // One of an agent's own models keeps to what the agent does.
+  const only = seat?.models.find((m) => m.id === choice.model)?.modes ?? seat?.modes;
+  return MODES.map((m) => m.id).filter((id) => !only || only.includes(id));
+};
 
-const modesOf = (seat: Seat | undefined): Mode[] => MODES.map((m) => m.id).filter((id) => !seat?.modes || seat.modes.includes(id));
+/** Every model of their computers. What cannot take this work now is there too, and says why. */
+export function modelsFor(machines: Machine[], worker: string | null): Rail[] {
+  const own = machines.filter((m) => !m.cloud);
+  const { able } = takers(own, worker);
+  return railOf(own).map((rail) => ({
+    ...rail,
+    models: rail.models.map((m) => {
+      const on = doer(able, m.choice);
+      if (on && modesOf(on, m.choice).length) return { ...m, place: { at: 'computer' as const, name: on.name } };
+      if (m.place.at === 'nobody') return m;
+      const why = on ? 'It does not ask before it changes files, so it cannot be started from the phone.' : worker && !own.some((one) => one.id === worker && modelOf(one, m.choice)) ? 'Not on the computer this is for.' : `Update Vivianne on ${m.place.name} to use it here.`;
+      return { ...m, place: { at: 'nobody' as const, why } };
+    }),
+  }));
+}
 
 /** What can be picked with this model: only what the computer said it will keep to. */
 export function optionsOf(able: Machine[], choice: Choice): { modes: Mode[]; thinking: Thinking[] } {
   const on = doer(able, choice);
   const listed = on && modelOf(on, choice)?.thinking;
-  return { modes: on ? modesOf(on.seats.find((s) => s.id === choice.seat)) : [], thinking: THINKING.map((t) => t.id).filter((id) => listed?.includes(id)) };
+  return { modes: on ? modesOf(on, choice) : [], thinking: THINKING.map((t) => t.id).filter((id) => listed?.includes(id)) };
 }
 
 /** Picks made fit for what is there now. `null`: the model is not, so the person picks again. Nothing is swapped for another unsaid. */
