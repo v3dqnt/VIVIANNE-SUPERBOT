@@ -232,3 +232,22 @@ test('work kept to the cloud starts it though a computer is on, and says so when
   }
 });
 
+test('only work that was held and never ran says so', async () => {
+  const note = { text: 'Allow this phone on PC: Settings, Phone & devices.' };
+  for (const [after, error, held] of [
+    [[], 'The computer doing this went away before it finished.', true],
+    [[['step', { text: 'Ran it' }]], 'The computer doing this went away before it finished.', false],
+    [[], 'That phone was removed from your account.', false],
+  ] as const) {
+    const { bot, at, say } = service();
+    let shown: Partial<Message> = {};
+    const over = bot.give(order, (now) => (shown = { ...shown, ...now }));
+    await until(() => at.status === 'running');
+    say('note', note);
+    for (const [kind, body] of after) say(kind, body);
+    Object.assign(at, { status: 'failed', error });
+    await over;
+    expect(!!shown.held).toBe(held);
+  }
+});
+

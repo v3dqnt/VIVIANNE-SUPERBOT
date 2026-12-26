@@ -54,7 +54,7 @@ export type Work = {
 };
 
 /** `picks` and `worker` are set for code only; `earlier` is what had been said when it was asked for. */
-export type Sent = { title: string; task: string; earlier: string; files: KeptFile[]; picks?: Picks; worker?: string; model?: string; call?: boolean };
+export type Sent = { title: string; task: string; earlier: string; files: KeptFile[]; picks?: Picks; worker?: string; model?: string; call?: boolean; spot?: Spot };
 
 /** A question for the person. What waits for a yes is a `Needs` of the bot instead. */
 export type Question = { id: string; thread: string; at: number; text: string } & (

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 
 import type { CallApproval } from '../../client/types';
+import type { Spot } from '../../logic/jobs';
 import { type Handover, named, type Picks, THINKING } from '../../logic/start';
 import { useApp, useWorld } from '../state';
 import { StartCard } from './StartCard';
@@ -11,6 +12,8 @@ export function WorkCard({ approval }: { approval: CallApproval }) {
   const last = useWorld((w) => w.picks);
   const threads = useWorld((w) => w.threads);
   const said = (name: string) => (typeof approval.args[name] === 'string' ? (approval.args[name] as string) : '');
+  // Set when it was already sent to a chosen place once.
+  const spot = approval.args.spot as Spot | undefined;
   const into = said('thread') ? threads.find((t) => t.id === said('thread')) : undefined;
 
   // What the computers can do may have changed since they were last looked at.
@@ -27,10 +30,10 @@ export function WorkCard({ approval }: { approval: CallApproval }) {
     id: approval.id,
     title: said('title') || 'Work',
     task: said('task'),
-    worker: into?.desktop?.worker ?? null,
-    project: into?.desktop?.folder || said('project') || null,
-    thread: into?.title || null,
-    needs: said('thread') ? ['switch_model'] : ['find'],
+    worker: into?.desktop?.worker ?? (said('worker') || null),
+    project: into?.desktop?.folder || spot?.name || said('project') || null,
+    thread: into?.title || spot?.title || null,
+    needs: said('thread') ? ['switch_model'] : spot ? ['project', ...(spot.thread ? ['switch_model'] : [])] : ['find'],
   };
   return <StartCard work={work} machines={machines.data} first={first} may={settings.approve} onStart={(picks) => bot.approve(Number(approval.id), picks)} onNotNow={() => bot.refuse(Number(approval.id))} />;
 }

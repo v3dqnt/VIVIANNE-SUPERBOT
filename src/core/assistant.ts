@@ -189,7 +189,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (coding) {
         if (!picks) throw new Error('Choose how to run it on its card first.');
         const a = (asked.args ?? {}) as Record<string, unknown>;
-        ready = await works.code({ title: String(a.title), ...(typeof a.thread === 'string' && a.thread ? { thread: a.thread } : {}) }, picks);
+        ready = await works.code({ title: String(a.title), ...(typeof a.thread === 'string' && a.thread ? { thread: a.thread } : {}), ...(a.spot ? { spot: a.spot as Spot, worker: String(a.worker) } : {}) }, picks);
       }
       // Likewise a task for the Superbot section: where it can go is found out before the yes is used up.
       let found: Awaited<ReturnType<typeof works.section>> | undefined;
@@ -206,7 +206,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (item.tool === WORK) {
         if (ready) desk.set({ picks: ready.picks });
         // What they named goes along in their words: the computer looks for it.
-        const task = ready && !ready.into && typeof args.project === 'string' && args.project ? `${String(args.task)}\n(They named: ${args.project})` : String(args.task);
+        const task = ready && !ready.into && !ready.spot && typeof args.project === 'string' && args.project ? `${String(args.task)}\n(They named: ${args.project})` : String(args.task);
         const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
         works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
         return;

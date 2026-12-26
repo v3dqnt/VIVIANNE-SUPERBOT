@@ -33,6 +33,9 @@ export type Phone = {
 type Call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeout?: number) => Promise<T>;
 /** `chat` is the folder on the computer it works in, and `after` the job before it there. */
 export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string }; /** How and where it is to be done. */ how?: How };
+/** What a computer says of work it holds until this phone is allowed there (`work/park.rs` in the desktop's repository). */
+const HELD = 'Allow this phone on';
+
 export type How = Pick<Order, 'kind' | 'find' | 'worker' | 'project' | 'title' | 'mode' | 'thinking' | 'switch_model' | 'place'>;
 /** A phone that may give the person's computers work. */
 export type Phones = { id: string; name: string; since: number; here: boolean };
@@ -137,6 +140,8 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
       text: [text, ...notes, ended, next].filter(Boolean).join('\n\n') || (over ? 'Done.' : ''),
       ...(over && spots?.length ? { spots } : {}),
       ...(over && coding !== undefined ? { coding } : {}),
+      // Held for a yes on the computer and ended without one, so nothing of it ran. Not when the phone was removed.
+      ...(job.status === 'failed' && !text && !steps.length && !files.length && !job.error.includes('removed') && [...notes, job.error].some((n) => n.startsWith(HELD)) ? { held: true } : {}),
       steps,
       files: files.map((f) => ({ ...f, job: job.id })),
       ...(on ? { on: on.cloud ? 'the cloud' : on.name } : {}),

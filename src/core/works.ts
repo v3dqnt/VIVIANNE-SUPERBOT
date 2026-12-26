@@ -9,8 +9,6 @@ import type { Sent, Thread } from './world';
 
 const why = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 const MOST_WORKS = 100;
-/** What a computer says of work it holds until this phone is allowed there (`work/park.rs` in the desktop's repository). */
-const HELD = 'Allow this phone on';
 
 /** Work given to the person's computer or cloud machine, from the order to its result in the conversation. */
 export function works(desk: Desk, ended: (id: string) => void) {
@@ -84,7 +82,7 @@ export function works(desk: Desk, ended: (id: string) => void) {
       ...(wish.spot ? { project: wish.spot.project } : {}),
       ...(thread ? { switch_model: true } : {}),
     };
-    return { choice: now.choice, how, picks: now, into, home: thread ? { thread, worker: on.id } : undefined };
+    return { choice: now.choice, how, picks: now, spot: wish.spot, into, home: thread ? { thread, worker: on.id } : undefined };
   }
 
   async function run(id: string, go: (tell: Tell) => Promise<void>) {
@@ -94,10 +92,12 @@ export function works(desk: Desk, ended: (id: string) => void) {
     let failed = false;
     let spots: Spot[] | undefined;
     let coding: string | undefined;
+    let held = false;
     try {
       await go((now) => {
         spots = now.spots ?? spots;
         coding = now.coding ?? coding;
+        held = now.held ?? held;
         desk.patch(work.thread, work.message, now);
         if (now.failed !== undefined) failed = now.failed;
         if (now.on && now.on !== desk.world().works.find((w) => w.id === id)?.on) change(id, { on: now.on });
@@ -130,11 +130,12 @@ export function works(desk: Desk, ended: (id: string) => void) {
       return;
     }
     change(id, { state: failed ? 'failed' : 'done', at: deps.now(), seen: looking });
-    const shown = desk.thread(work.thread)?.messages.find((m) => m.id === work.message)?.text ?? '';
-    // It was held for a yes on the computer and ended without one (Vivianne closed, or a day passed): nothing ran, so it
-    // is offered again.
-    if (failed && sent && shown.includes(HELD)) {
-      const again = sent.picks ? { kind: 'code' } : { kind: 'superbot', ...(sent.model ? { model: sent.model } : {}) };
+    // Nothing ran, so it is offered again, to the same place.
+    if (held && sent) {
+      const into = desk.world().works.find((w) => w.id === id)?.into;
+      const again = sent.picks
+        ? { kind: 'code', ...(into ? { thread: into } : sent.spot ? { spot: sent.spot, worker: sent.worker ?? '' } : {}) }
+        : { kind: 'superbot', ...(sent.model ? { model: sent.model } : {}) };
       desk.needs(WORK, { title: sent.title, task: sent.task, ...again, ...(sent.call ? { call: true } : {}) }, work.thread, `It was not started: this phone has to be allowed on your computer. Send “${sent.title}” again?`, sent.files.map(deps.file), sent.earlier);
     }
     if (work.call) deps.notify({ title: 'Finished', body: `${work.title}: ${failed ? 'it did not work.' : 'it is finished.'}`, thread: work.thread, call: 'asked' });
@@ -152,16 +153,16 @@ export function works(desk: Desk, ended: (id: string) => void) {
     await computers.give({ id, chat: thread, text, files, choice: { seat, model, name: model }, earlier: '', home: { thread, worker: at } }, tell);
   }
 
-  type Launch = { choice: Choice; how?: How; home?: { thread: string; worker: string }; into?: Thread; call?: boolean; earlier?: string; picks?: Picks };
+  type Launch = { choice: Choice; how?: How; home?: { thread: string; worker: string }; into?: Thread; call?: boolean; earlier?: string; picks?: Picks; spot?: Spot };
 
   /** Starts it and comes back at once; the rest happens in the conversation. */
-  function launch(thread: string, title: string, task: string, files: FileToSend[], { choice, how, home, into, call, picks, earlier: before }: Launch): string {
+  function launch(thread: string, title: string, task: string, files: FileToSend[], { choice, how, home, into, call, picks, spot, earlier: before }: Launch): string {
     const said = before ?? earlier(thread, task);
     const message = desk.say(thread, '', { streaming: true, doing: 'Sending', title });
     const id = deps.uuid();
     const sent: Sent = {
       title, task, earlier: said, files: files.flatMap(({ name, size, path }) => (path ? [{ name, size, path }] : [])),
-      ...(picks ? { picks } : {}), ...(how?.worker ? { worker: how.worker } : {}), ...(call ? { call } : {}),
+      ...(picks ? { picks } : {}), ...(spot ? { spot } : {}), ...(how?.worker ? { worker: how.worker } : {}), ...(call ? { call } : {}),
       // A model they named for a task, so that sending it again asks for the same one.
       ...(!picks && how?.worker && choice.model !== deps.brain() ? { model: choice.name } : {}),
     };

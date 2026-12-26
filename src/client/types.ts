@@ -35,6 +35,8 @@ export type Message = {
   /** The computer asks where the work belongs, or says it is work on a project after all. */
   spots?: Spot[];
   coding?: string;
+  /** It never started: it waited for a yes on the computer. */
+  held?: boolean;
   /** What the computer was given, over its result. */
   title?: string;
   /** What was in the files, as the model got it. Stays on the phone. */

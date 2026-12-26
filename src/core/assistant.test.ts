@@ -442,7 +442,7 @@ test('what they asked to run in the cloud says so on the order, and does not run
 
 test('work that was held for a yes and never started is offered again', async () => {
   const held = 'Allow this phone on PC: Settings, Phone & devices.\n\nThe computer doing this went away before it finished.';
-  const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j', text: held, streaming: false, failed: true }));
+  const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j', text: held, streaming: false, failed: true, held: true }));
   const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
   const { bot } = await start([chore({ title: 'Report', task: 'Write the report', model: 'claude' }), 'On it.', 'NOTHING'], { computers: () => computers });
   await bot.send({ text: 'Write the report with Claude' });
