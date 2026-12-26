@@ -48,7 +48,7 @@ function ModelChip() {
   const palette = usePalette();
   const { models, sarvam, machines } = useApp();
   const home = useHome();
-  const on = !home || !machines.data || !!machines.data.find((m) => m.id === home.worker)?.live;
+  const on = !home || !machines.data || !!machines.old || !!machines.data.find((m) => m.id === home.worker)?.live;
   const name = home ? (home.folder ? `${home.folder}, on ${home.name}` : `On ${home.name}`) : models.brain === BRAIN ? 'Sarvam 105B' : models.brain;
   const off = home ? !on : !sarvam;
   const where = !off ? '' : home ? `${home.name} is off. Open Vivianne there.` : 'Needs your Sarvam key';

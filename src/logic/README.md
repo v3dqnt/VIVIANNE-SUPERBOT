@@ -13,6 +13,7 @@
 - `days.ts`: the last seven days, for Activity.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
+- `devices.ts`: the account's devices as last heard of, so that one that is off stays listed. A good answer replaces the list; it is one person's, and goes at sign-out.
 - `jobs.ts`: the job shapes shared with the computer, what is signed, who does a message (a computer that is on,
   then the cloud), the model picker's rail.
 - `account.ts`: the steps of the account form (sign in, create, new password, codes), without its screen.
