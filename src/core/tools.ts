@@ -65,6 +65,12 @@ export const SEARCH = tool('web_search', 'Search the web. Use it for whatever ma
   news: { type: 'boolean', description: 'true for what happened lately, from the press.' },
 }, ['query']);
 
+export const TRANSLATE = tool('translate', "Put a text into another language with Sarvam's own translator, when they ask for a translation: English or any of the 22 scheduled languages of India. Not for your own replies, which reach them in their chosen language already.", {
+  text: text('The text to translate, exactly as they gave it.'),
+  to: text('The language to put it into, by its name or code: Tamil, ta-IN.'),
+  from: text('The language it is in, only if they said. Leave it out and it is found.'),
+}, ['text', 'to']);
+
 export const PLACES: Tool[] = [
   tool('find_places', 'Find places on the map: a kind of place near somewhere (cafe, pharmacy, ATM), or one by its name. They see a map with them.', {
     what: text('The kind of place, or its name.'),

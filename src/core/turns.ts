@@ -8,7 +8,7 @@ import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
-import { APPS, MEMORY, PLACES, PLANS, SEARCH, WORK } from './tools';
+import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
 
 const MOST_THINKING = 10;
@@ -102,7 +102,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), ...PLACES, ...PLANS];
+    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
   }
 
   /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */

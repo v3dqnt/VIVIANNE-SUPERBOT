@@ -7,6 +7,7 @@ import { blind, letterCard, replaces, tells } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
+import { codeOf, nameOf } from '../logic/language';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
@@ -198,6 +199,16 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           const found = await web(query, args.news === true);
           turn.outside = 2;
           return { text: outside('the web', found), step: `Searched the web: ${query}` };
+        }
+        case 'translate': {
+          const [words, to, from] = [text(args.text), codeOf(text(args.to)), codeOf(text(args.from))];
+          const step = `Translation into ${nameOf(to) || text(args.to) || 'another language'}`;
+          if (!words) return { text: 'Error: it needs the text to translate.', step, failed: true };
+          if (!to) return { text: `Error: ${text(args.to) || 'that'} is not a language the translator knows. It knows English and the 22 scheduled languages of India.`, step, failed: true };
+          const sarvam = deps.sarvam();
+          if (!sarvam) return { text: 'Error: there is no Sarvam key. They can add one under Settings.', step, failed: true };
+          const done = await sarvam.translate(words, to, from || undefined);
+          return { text: `The translation, from Sarvam's translator. Give it to them as it is:\n${done}`, step };
         }
         case 'find_places':
         case 'directions': {

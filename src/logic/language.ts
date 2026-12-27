@@ -17,6 +17,13 @@ export const LANGUAGES: Language[] = [
 ];
 const of = (code: string) => LANGUAGES.find((l) => l.code === code);
 export const nameOf = (code: string) => of(code)?.name ?? '';
+/** A language as a person or the model names it: its code, its English name or its own name. Empty when none fits. */
+export function codeOf(named: string): string {
+  const wanted = named.trim().toLowerCase();
+  if (!wanted) return '';
+  const found = LANGUAGES.find((l) => l.code.toLowerCase() === wanted || l.code.split('-')[0] === wanted || l.name.toLowerCase() === wanted || l.own.toLowerCase() === wanted);
+  return found?.code ?? '';
+}
 /** Whether the chat model and Mayura write it themselves. */
 export const full = (code: string) => !!of(code)?.full;
 /** The language it is said aloud in: itself where there is a voice, else Hindi for Urdu, which sounds the same, and English. */
