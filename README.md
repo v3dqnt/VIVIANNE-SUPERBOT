@@ -1,9 +1,25 @@
-# Vivianne Superbot
+<p align="center">
+  <img src="assets/icon.png" width="112" alt="Vivianne Superbot">
+</p>
 
-An assistant on your phone that remembers you, keeps an eye on things, and speaks up when something matters. It thinks,
-hears, speaks and reads with [Sarvam](https://www.sarvam.ai). It works on its own, and it works with
-[Vivianne](https://github.com/v3dqnt/Vivianne-Rust), our desktop coding agent: signed in to the same account, the two
-share conversations and memory, and the assistant can hand coding work to your computer.
+<h1 align="center">Vivianne Superbot</h1>
+
+<p align="center">
+  An assistant on your phone that remembers you, keeps an eye on things, and speaks up when something matters.<br>
+  It thinks, hears, speaks and reads with <a href="https://www.sarvam.ai">Sarvam</a>.
+</p>
+
+<p align="center">
+  <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
+  <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
+  <a href="#how-it-fits-together"><b>How it works</b></a> &nbsp;·&nbsp;
+  <a href="#good-to-know"><b>Limits</b></a>
+</p>
+
+It works on its own, and it works with [Vivianne](https://github.com/v3dqnt/Vivianne-Rust), our desktop coding agent:
+signed in to the same account, the two share conversations and memory, and the assistant can hand work to your computer.
 
 ## When this was built
 
@@ -12,26 +28,95 @@ prototype built on 24 December, the evening before it opened. Everything in the 
 hackathon, except where a commit says it was ported: the rules for acting by itself (`src/bot`) come from Vivianne.
 Vivianne and its service are older and are not part of this entry.
 
+## Install
+
+The test build is for Android phones with a 64-bit ARM processor.
+
+1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk).
+2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
+3. Sign in.
+4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
+
 ## What it does
 
-- **Talks**: text, voice notes and calls. It answers in the language you use, or writes in the one you choose: English or
-  any of the 22 scheduled languages of India. Eleven have a voice; for the others it speaks English, and Hindi for Urdu,
-  and says so where you choose.
-- **Remembers**: people, plans, tastes, and how they belong together. The memory is in your account, not on the phone.
-  You can read it and take anything back. A forgotten fact does not return unless you say it again.
-- **Acts by itself**: it watches what you ask it to, reminds you, rings you for what you want rung, and comes back with
-  what it noticed. It has a daily limit, and it does not disturb you at night.
-- **Asks in the chat**: a question is a message, and you answer it like one. It wants a yes only before something is
-  deleted, paid for, said to somebody in your name, or done on the word of somebody else's text.
-- **Needs you**: the conversations in the cloud and on your computers that finished their turn and wait for you.
-- **Activity**: the week, day by day: what you talked about, what got done, and what is still to come.
-- **Uses your apps**: mail, calendar, Slack and many more, through [Composio](https://composio.dev).
-- **Shows what it means**: mails, events, pull requests, tasks and files as cards you can answer, archive, approve or merge from. What it writes to somebody is shown first, with Send, Revise and Cancel.
-- **Finds places and the way there**, on a map from OpenStreetMap's data. It asks for your location only when you want something near you.
-  What you look for goes to the map's servers (Photon and FOSSGIS), and for "near me" where you are, to about 100 metres. A way
-  from where you are needs the exact start.
-- **Searches the web** for weather, news, prices and whatever else changes, through [Tavily](https://tavily.com).
-- **Works on your computer**: with a coding agent or model you already have there.
+Open a heading to read more.
+
+<details>
+<summary><b>Talks</b>: text, voice notes and calls, in Indian languages</summary>
+
+- Type, hold to record a voice note, or call it. A call takes turns: it listens until you stop, then answers. Tap to interrupt, or mute.
+- It answers in the language you use, or writes in the one you choose: English or any of the 22 scheduled languages of India.
+- Eleven of them have a voice. For the others it speaks English, and Hindi for Urdu, and says so where you choose.
+- Attach photos and documents and ask about them.
+
+Try: <kbd>Reply in Marathi from now on</kbd>
+</details>
+
+<details>
+<summary><b>Remembers</b>: people, plans, tastes, and how they belong together</summary>
+
+- It follows relations, such as your sister's husband's birthday, and can answer as things stood on an earlier date.
+- The memory is in your account, not only on the phone, so your other devices share it.
+- You can read it under <kbd>Settings</kbd> → <kbd>Memory</kbd> and take anything back. A forgotten fact does not return unless you say it again.
+
+Try: <kbd>My sister Priya moved to Pune in March</kbd>
+</details>
+
+<details>
+<summary><b>Acts by itself</b>: watches, reminders and calls</summary>
+
+- Ask it to keep an eye on something in an app. It looks again and again and tells you what changed.
+- Reminders ring on time even when the app is closed. Ask to be called and it calls you then, and says it.
+- It rings unasked only for what cannot wait, never between 22:00 and 08:00, and it has a daily limit of steps.
+- <kbd>Activity</kbd> shows what it did, and a button there pauses all of it.
+
+Try: <kbd>Call me if a mail from my landlord arrives</kbd>
+
+While the app is closed, Android decides when it may look, at most every 15 minutes.
+</details>
+
+<details>
+<summary><b>Uses your apps</b>: mail, calendar, Slack, GitHub and many more</summary>
+
+- Connected through [Composio](https://composio.dev) under <kbd>Settings</kbd> → <kbd>Apps</kbd>.
+- Mails, events, pull requests, tasks and files come back as cards you can answer, archive, approve or merge from.
+- What it writes to somebody is shown first, with <kbd>Send</kbd>, <kbd>Revise</kbd> and <kbd>Cancel</kbd>.
+
+Try: <kbd>What did I miss in my mail today?</kbd>
+</details>
+
+<details>
+<summary><b>Works on your computer</b>: hands coding and longer tasks to Vivianne</summary>
+
+- Coding work waits on a card where you pick the model, the mode and how hard to think. Nothing starts until you confirm.
+- It finds the project and the conversation it belongs to, and asks when it is not sure.
+- Longer tasks, such as documents or research, run in the computer's Superbot section and the files come back to the chat.
+- <kbd>Needs you</kbd> lists the conversations that finished their turn and wait for you.
+- This needs the Vivianne desktop app, signed in to the same account and running. It is not part of this download.
+
+Try: <kbd>Fix the failing test in my website project</kbd>
+</details>
+
+<details>
+<summary><b>Finds places and the way there</b>, and searches the web</summary>
+
+- Places and directions on a map from OpenStreetMap's data, to walk, cycle or drive. Not buses or trains.
+- Web search for weather, news, prices and whatever else changes, through [Tavily](https://tavily.com).
+- Your location is asked for only when you want something near you. What you look for goes to the map's servers
+  (Photon and FOSSGIS), and for "near me" where you are, to about 100 metres. A way from where you are needs the exact start.
+
+Try: <kbd>Pharmacy near me</kbd>
+</details>
+
+<details>
+<summary><b>Asks before it matters</b></summary>
+
+- A question is a message, and you answer it like one.
+- It wants a yes before something is deleted, paid for, said to somebody in your name, or done on the word of
+  somebody else's text, such as an email.
+- Allowing something risky is held, not tapped.
+- Under <kbd>Settings</kbd> you can turn off acting by itself, notifications, calls, the microphone, or approving from this phone.
+</details>
 
 ## Sarvam products used
 
@@ -41,10 +126,10 @@ Vivianne and its service are older and are not part of this entry.
 | Token Factory models | the other models in the picker |
 | Saaras v4 | voice notes and calls, in all 22 languages |
 | Mayura and Sarvam-Translate | replies in the chosen language |
-| Bulbul v4 | speaking, in eleven of them |
+| Bulbul v4 flash and v3 | speaking, in eleven of them |
 | Document AI (Vision) | reading photos and documents |
 
-## Run it
+## Run it from source
 
 ```sh
 npm install
@@ -59,15 +144,30 @@ account, so there is no key to type for them.
 
 ## How it fits together
 
-`src/core` is the assistant, with no React and no Expo in it. `src/phone` gives it a phone: a store, sound,
-notifications and background time. `src/app` and `src/ui` draw it. `src/README.md` has the rest.
+```mermaid
+flowchart LR
+  You -->|text, voice, calls| Phone[Superbot on your phone]
+  Phone <-->|thinks, hears, speaks, reads| Sarvam
+  Phone <-->|conversations, memory| Service[Your account]
+  Service <--> Apps[Your apps via Composio]
+  Phone -->|signed jobs| Service
+  Service <--> PC[Vivianne on your computer]
+```
+
+`src/core` is the assistant, with no React and no Expo in it. `src/bot` holds the rules for acting by itself.
+`src/phone` gives it a phone: a store, sound, notifications and background time. `src/app` and `src/ui` draw it.
+[`src/README.md`](src/README.md) has the rest.
+
+<details>
+<summary><b>Devices and conversations</b></summary>
 
 Every device signed in to your account is connected; there is no code to type. Each phone makes a signing key of its
 own and puts the public half in your account. A message for your computer becomes a job signed with it, and the computer
-refuses one that no phone of yours signed. You can remove a phone under Settings, Devices.
+refuses one that no phone of yours signed. You can remove a phone under <kbd>Settings</kbd> → <kbd>Devices</kbd>.
 
 A conversation that began on a computer goes on there: the phone sends your next message to it, and the computer uses the
 folder and the model the conversation already has.
+</details>
 
 ## Good to know
 
@@ -75,7 +175,5 @@ folder and the model the conversation already has.
   Your computer still asks before it changes anything or runs a command.
 - Your Sarvam key is kept in your account too, encrypted, so you type it once. Whoever runs the service could read it.
 - The service can read what is synced through it: conversations and memory are not end-to-end encrypted.
-- Memory needs the newest version of the Vivianne service. Until it runs there, what should be remembered waits on the
-  phone and is sent later.
 - Android decides when a closed app may look around, at most every 15 minutes. Reminders do not depend on that.
-- A call takes turns: it listens until you stop, then answers. Tap to interrupt.
+- The download is a test build signed with a test key. A later build may need this one uninstalled first.
