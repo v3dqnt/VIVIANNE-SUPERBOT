@@ -72,7 +72,6 @@ export type Watch = Check & {
   why: string;
   thread: string;
   call?: boolean;
-  match?: Match;
   seen?: Seen;
   /** When it was last looked at, whether or not that worked. */
   checkedAt?: number;
@@ -83,13 +82,11 @@ export type Watch = Check & {
   /** How the last look went, with nothing of what was in it. */
   last?: { at: number; ok: boolean; changed: boolean; woke: boolean; delivered: boolean };
 };
-/** `words` may be several, parted by commas: any of them will do. */
-export type Match = { from?: string; words?: string; repo?: string };
 export type Seen = { ids: string[]; hash: string; text: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string; call?: boolean } & ({ before: string; after: string } | { trigger: string });
-export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping' };
+export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping'; /** News of a watch: not counted among what it says unasked. */ watched?: boolean };
 /** How often it has called them on a day: `times` without being asked to, `asked` about what they told it to watch. */
 export type Rang = { day: number; times: number; asked?: number };
 
@@ -110,6 +107,8 @@ export type World = {
   watches: Watch[];
   /** What they said should or should not ring them, in their words. */
   reach: string[];
+  /** What it last told them about, in the words they asked with. */
+  told?: string;
   log: Entry[];
   held: Held[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
@@ -173,6 +172,7 @@ export async function load(disk: Disk): Promise<World> {
   }
   world.unread = texts(saved.unread);
   world.reach = texts(saved.reach);
+  if (typeof saved.told === 'string') world.told = saved.told;
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
   const waiting = fields(saved.waiting);

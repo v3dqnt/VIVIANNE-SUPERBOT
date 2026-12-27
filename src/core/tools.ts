@@ -63,7 +63,6 @@ export const APPS: Tool[] = [
     every_minutes: { type: 'integer', description: '5 or more; 5 when they want a call.' },
     why: text('What they care about, no narrower than they said.'),
     call: { type: 'boolean', description: 'true: they asked to be called. false: only to be told quietly. Else leave out.' },
-    match: { type: 'object', description: 'Only when they named one: {from, words (comma = any), repo}.' },
   }, ['tool', 'args', 'every_minutes', 'why']),
 ];
 

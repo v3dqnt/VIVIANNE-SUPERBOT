@@ -12,16 +12,74 @@ async function start(script: Step[], more: Partial<Deps> = {}) {
   return { ...fake, bot: await assistant(fake.deps) };
 }
 
-test('a new item is found by its id, past any length, and only if it passes the filters', () => {
+test('a new item is found by its id, past any length, by the outer list, and an emptied list is not news', () => {
   const had = seenIn(mails('a@x.com', 'b@x.com', 'c@x.com', 'd@x.com'));
-  expect(itemsOf(mails('a@x.com'))).toHaveLength(1);
-  const more = mails('a@x.com', 'b@x.com', 'c@x.com', 'd@x.com', 'vedant@x.com');
+  const more = mails('a@x.com', 'b@x.com', 'c@x.com', 'd@x.com', 'vedant@x.com', 'e@x.com');
+  // Both new ones keep their sender, however long their words.
   expect(newIn(more, had)!.after).toContain('vedant@x.com');
-  expect(newIn(more, had, { from: 'priya' })).toBeNull();
-  expect(newIn(more, had, { from: 'Vedant' })).not.toBeNull();
-  expect(newIn(mails('a@x.com'), had)).toBeNull(); // One that went is not news.
-  expect(newIn(more, undefined)).toBeNull(); // The first look is the baseline.
-  expect(newIn('two', seenIn('one'))).toMatchObject({ before: 'one', after: 'two' });
+  expect(newIn(more, had)!.after).toContain('e@x.com');
+  expect(newIn(mails('a@x.com'), had)).toBeNull();
+  expect(newIn(JSON.stringify({ data: { messages: [] } }), had)).toBeNull();
+  expect(newIn(more, undefined)).toBeNull();
+  const issue = (...n: number[]) => JSON.stringify({ items: n.map((id) => ({ id, labels: [1, 2, 3].map((l) => ({ id: l })) })) });
+  expect(itemsOf(issue(7))).toMatchObject([{ id: 7 }]);
+  expect(newIn(issue(7, 8), seenIn(issue(7)))!.after).toContain('8');
+  expect(newIn('{"price":6,"tags":[]}', seenIn('{"price":5,"tags":[]}'))).not.toBeNull();
+});
+
+test('a second thing told in the same words still rings, and a garbled verdict is never shown', async () => {
+  let inbox = mails('a@x.com');
+  const apps = () => ({ run: async () => ({ ok: true, text: inbox }) }) as never;
+  const { bot, notes, clock } = await start([watching(), 'Ok.', 'NOTHING', 'A mail came.', 'A mail came.', '{"tell":"ca', ''], { apps });
+  await bot.send({ text: 'Call me' });
+  await bot.tick();
+  notes.length = 0;
+  for (const next of ['b', 'c', 'd', 'e']) {
+    clock.now += 6 * 60_000;
+    inbox = mails('a@x.com', next);
+    await bot.tick();
+  }
+  expect(notes.map((n) => [n.body.replace(/ \(.*/, ''), n.call])).toEqual([
+    ['A mail came.', 'asked'],
+    ['A mail came.', 'asked'],
+    ['Something new for "mail from Vedant"', 'asked'],
+    ['Something new for "mail from Vedant"', 'asked'],
+  ]);
+});
+
+test.each(['no key', 'no steps'])('with %s, what was asked for is still said', async (without) => {
+  let inbox = mails('a@x.com');
+  const apps = () => ({ run: async () => ({ ok: true, text: inbox }) }) as never;
+  const disk = fakeDisk();
+  const first = await start([watching(), 'Ok.', 'NOTHING'], { apps, disk });
+  await first.bot.send({ text: 'Call me' });
+  await first.bot.tick();
+  await first.bot.save();
+  const next = await start([], { apps, disk, ...(without === 'no key' ? { sarvam: () => null } : { steps: () => -1000 }) });
+  next.clock.now += 6 * 60_000;
+  inbox = mails('a@x.com', 'b@x.com');
+  await next.bot.tick();
+  expect(next.notes).toMatchObject([{ body: expect.stringContaining('Something new for'), call: 'asked' }]);
+});
+
+test('"do not call me for that", said where it rang, is kept in their words', async () => {
+  let inbox = mails('a@x.com');
+  const apps = () => ({ run: async () => ({ ok: true, text: inbox }) }) as never;
+  const { bot, clock, asked } = await start(
+    [watching(), 'Ok.', 'NOTHING', 'A mail came.', { calls: [['how_to_reach', { rule: 'ring for anything' }]] }, 'Understood.', 'NOTHING'],
+    { apps },
+  );
+  await bot.send({ text: 'Call me' });
+  await bot.tick();
+  clock.now += 6 * 60_000;
+  inbox = mails('a@x.com', 'b@x.com');
+  await bot.tick();
+  await bot.send({ text: "don't call me for that" });
+  expect(bot.world().reach).toEqual(['"don\'t call me for that" (after you told them about mail from Vedant)']);
+  clock.now += 6 * 60_000;
+  inbox = mails('a@x.com', 'c@x.com');
+  await bot.tick();
+  expect(asked.at(-1)!.talk[0]!.content).toContain("don't call me for that");
 });
 
 test('an asked-for watch rings though the model did not say CALL, at night too, and is made once', async () => {
@@ -109,6 +167,6 @@ test('asked only to be told, it pings whatever the model says, a garbled verdict
     inbox = mails('a@x.com', next);
     await bot.tick();
   }
-  expect(notes.map((n) => [n.body, n.call])).toEqual([['Ring!', undefined], ['{"tell": "shout', undefined]]);
+  expect(notes.map((n) => [n.body, n.call])).toEqual([['Ring!', undefined], [expect.stringContaining('Something new for'), undefined]]);
   expect(asked.at(-1)!.talk[0]!.content).toContain('- never call about receipts');
 });
