@@ -2,11 +2,12 @@ import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import type { Watch } from '../../core/world';
 import { type Day, type Did, week } from '../../logic/days';
 import { clock, day as nameOf } from '../../logic/when';
 import { STEPS } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
-import { Button, type Hue, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
+import { ago, Button, type Hue, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
 import { useWhileOpen } from '../../ui/live';
 import { useApp, useWorld } from '../../ui/state';
 
@@ -85,7 +86,8 @@ function Alone() {
   );
 }
 
-const NOTHING = 'Nothing worth telling.';
+/** A look that found nothing for them; the second wording is what older lines say. */
+const isQuiet = (d: Did) => /^(Kept quiet|Nothing worth telling)/.test(d.detail);
 
 /** One line for what happened again and again with the same outcome: the newest, and how often. */
 function folded(did: Did[]) {
@@ -103,12 +105,20 @@ function folded(did: Did[]) {
 function lookOf(d: Did): [IconName, Hue | undefined] {
   if (d.failed) return ['failed', 'danger'];
   if (d.thread && d.id.startsWith(`${d.thread}-`)) return ['chat', undefined];
-  if (/^(Called|Reminded) you/.test(d.detail)) return ['bell', 'time'];
+  if (/^Called you/.test(d.detail)) return ['phone', 'time'];
+  if (/^Reminded you/.test(d.detail)) return ['bell', 'time'];
+  if (/^Pinged you/.test(d.detail)) return ['bell', 'watch'];
   if (/^Finished on/.test(d.detail)) return ['done', 'work'];
   return ['eye', 'watch'];
 }
 
 const every = (minutes: number) => (minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : `every ${minutes} minutes`);
+/** How they are told, how often it looks, and how the last look went. */
+function watching(w: Watch, now: number) {
+  if (w.state === 'failing') return w.error ?? 'The last look did not work.';
+  const how = w.call === undefined ? '' : w.call ? 'Calls you. ' : 'Pings you. ';
+  return `${how}Looks ${every(w.every_minutes)}${w.checkedAt ? `, last ${ago(w.checkedAt, now)}` : ''}`;
+}
 const dayOf = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 /** Day by day: what was talked about and done, and for today what goes on and what is still to come. */
@@ -132,7 +142,7 @@ export default function Activity() {
     if (thread) void bot.open(thread).then(() => router.navigate('/'), () => {});
   };
   const [all, setAll] = useState(false);
-  const [quiet, told] = [shown.did.filter((d) => d.detail === NOTHING), shown.did.filter((d) => d.detail !== NOTHING)];
+  const [quiet, told] = [shown.did.filter(isQuiet), shown.did.filter((d) => !isQuiet(d))];
   const entry = ({ d, times }: { d: Did; times: number }) => {
     const known = d.thread && threads.some((t) => t.id === d.thread);
     const [icon, hue] = lookOf(d);
@@ -167,7 +177,15 @@ export default function Activity() {
         {!!watches.length && (
           <Section title="Watching">
             {watches.map((w) => (
-              <Row key={w.id} icon="search" hue="watch" title={w.why} detail={`${w.call ? 'Calls you. ' : ''}Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" fill="transparent" onPress={() => bot.stopKeeping(w.id)} />} />
+              <Row
+                key={w.id}
+                icon={w.state === 'failing' ? 'alert' : 'search'}
+                hue={w.state === 'failing' ? 'danger' : 'watch'}
+                title={w.why}
+                tone={w.state === 'failing' ? 'danger' : 'muted'}
+                detail={watching(w, now)}
+                action={<Round label={`Stop: ${w.why}`} icon="close" fill="transparent" onPress={() => bot.stopKeeping(w.id)} />}
+              />
             ))}
           </Section>
         )}
