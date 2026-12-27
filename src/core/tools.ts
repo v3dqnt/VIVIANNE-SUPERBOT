@@ -29,12 +29,12 @@ export const MEMORY: Tool[] = [
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
 ];
 
-export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents, research, data, converting, making things. When unsure, or when they name a project or a thread, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents and PDFs, research, data, converting, making things, even if a project was just talked about. When they name a project or a thread for it, or you cannot tell whether it touches code, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
   kind: { type: 'string', enum: ['code', 'superbot'] },
   title: text('What it is, in a few words.'),
   task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right. Keep their own names for projects and files.'),
   project: text('The project or thread they named, in their words. Leave it out if they named none.'),
-  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. Leave it out for something new.'),
+  thread: text('Only when they ask to go on in a conversation that exists: its id, as find_work gave it. A new request leaves it out, however alike an old one looks.'),
   model: text('Only when they ask for a model by name. work_status lists them.'),
   thinking: { type: 'string', enum: ['off', 'low', 'medium', 'high'], description: 'Only when they say how hard to think.' },
   place: { type: 'string', enum: ['pc', 'cloud'], description: 'Only when they say where.' },

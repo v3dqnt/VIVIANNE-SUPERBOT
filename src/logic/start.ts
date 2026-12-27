@@ -35,6 +35,20 @@ export const THINKING: { id: Thinking; label: string }[] = [
 const NEEDS = ['kind', 'mode'];
 const knows = (m: Machine, more: string[]) => [...NEEDS, ...more].every((part) => m.supports?.includes(part));
 
+/**
+ * A conversation whose computer is no longer on the account (set up again, or removed): the computers that are on, one
+ * of which the person may pick to start it anew. Empty while the old one is still listed. Nothing is picked for them.
+ */
+export function movedTo(machines: Machine[], worker: string | null): Machine[] {
+  return !worker || machines.some((m) => m.id === worker) ? [] : machines.filter((m) => !m.cloud && m.live);
+}
+
+/** Where a new conversation in that project goes on the computer they picked: its own project of that name, else found there. */
+export function spotOn(machine: Machine, folder: string) {
+  const found = machine.projects?.find((p) => p.name === folder);
+  return found ? { project: found.id, name: found.name, thread: null, title: null } : undefined;
+}
+
 /** The computers that can take it now, or why there are none. */
 export function takers(machines: Machine[], worker: string | null, more: string[] = []): { able: Machine[]; why: string | null } {
   const meant = machines.filter((m) => !m.cloud && (!worker || m.id === worker));
