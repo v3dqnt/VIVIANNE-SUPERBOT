@@ -18,3 +18,12 @@ const LEAN: Record<string, Fields> = {
   SLACK_FETCH_CONVERSATION_HISTORY: { limit: 15 },
 };
 export const lean = (slug: string, args: Fields): Fields => (LEAN[slug] ? { ...LEAN[slug], ...args } : args);
+
+const PAGE = ['max_results', 'maxResults', 'top', 'per_page', 'pageSize', 'limit'];
+/** How many a call asks for at once, when it says. */
+export const pageOf = (args: Fields) => PAGE.map((k) => Number(args[k])).find((n) => n > 0);
+/** What a watch looks at: as it was tried, but with a longer page where the page was ours, so that a burst is not missed. */
+export const watched = (slug: string, args: Fields): Fields => ({
+  ...lean(slug, args),
+  ...Object.fromEntries(PAGE.filter((k) => LEAN[slug]?.[k] !== undefined && args[k] === undefined).map((k) => [k, 25])),
+});

@@ -60,10 +60,16 @@ export const APPS: Tool[] = [
   tool('watch', 'Run a reading tool again and again and tell the user about new items. Try it with use_app first. No inputs that differ every time.', {
     tool: text('A tool that only reads, as find_app_tools gave it.'),
     args: { type: 'object', description: 'Its inputs.' },
-    every_minutes: { type: 'integer', description: '5 or more; 5 when they want a call.' },
     why: text('What they care about, no narrower than they said.'),
     call: { type: 'boolean', description: 'true: they asked to be called. false: only to be told quietly. Else leave out.' },
-  }, ['tool', 'args', 'every_minutes', 'why']),
+  }, ['tool', 'args', 'why']),
+  tool('what_watches_found', 'Read what something you keep an eye on found lately.', { id: text('The id shown under what you keep.') }),
+  tool('show_result', 'Show what a reading tool just gave, when you were told nothing of it is shown. Say where things are, as dotted paths; the values are read from the result.', {
+    tool: text('The tool, as you used it.'),
+    list: text('Path to the list of things: data.items. Empty when the result is one thing.'),
+    title: text("Path to each one's name, from the thing."),
+    values: { type: 'array', description: 'Up to six more to show.', items: { type: 'object', properties: { label: text('What it is.'), path: text('Path from the thing.'), type: { type: 'string', enum: ['text', 'number', 'money', 'date', 'person', 'status', 'progress', 'link'] } }, required: ['label', 'path'] } },
+  }, ['tool', 'title']),
 ];
 
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {

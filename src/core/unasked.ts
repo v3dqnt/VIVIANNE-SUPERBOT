@@ -5,7 +5,7 @@ import { outside, system } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import type { Verdict } from '../bot/unattended';
 import { checkKey } from '../bot/watch';
-import { isDue, newIn, seenIn, SHOWN } from './looks';
+import { full, isDue, newIn, seenIn, SHOWN } from './looks';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { clockOf, type Desk } from './desk';
@@ -16,10 +16,13 @@ import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
 import { type How, VERDICT, verdictOf } from './verdict';
-import { AHEAD, changed, due, finished, morning, PERSONA, SUBJECTS, today } from './words';
+import { AHEAD, changed, due, finished, morning, PERSONA, SUBJECTS, today, UNREACHED } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
+/** What one watch keeps of what it found. */
+const MOST_FOUND = 10;
+const FOUND = 2000;
 /** It does not break in with a question of its own while they are talking. */
 const SETTLED_MS = 20 * 60_000;
 const NEWS_MS = 36 * 60 * 60_000;
@@ -141,7 +144,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     try {
       const beside = await deps.memory()?.beside({ request: about, history: '', thread, begins: true });
       const talk: Line[] = [
-        { role: 'system', content: [system(me), VERDICT, today(deps.now()), keeping(desk), reaching(), beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
+        { role: 'system', content: [system(me), VERDICT, today(deps.now()), keeping(desk), reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
         { role: 'user', content: trigger },
       ];
       while (run.takeStep()) {
@@ -276,9 +279,14 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       const error = ok ? undefined : !reads_ || (ran && !ran.ok && ran.refused) ? 'That tool does more than read.' : 'The app could not be looked at.';
       if (error && first.error !== error) desk.log(`Cannot watch: ${first.why}`, error, 'failed', first.thread);
       // In one write with what is now taken for seen, so it is not lost if thinking about it fails.
-      desk.set({
-        watches: desk.world().watches.map((x) => (all.includes(x) ? { ...x, checkedAt: deps.now(), state: ok ? ('polling' as const) : ('failing' as const), error, ...(ran?.ok ? { seen: seenIn(ran.text, x.seen) } : {}), last: { at: deps.now(), ok, changed: !!change, woke: false, delivered: false } } : x)),
+      const looked_ = (x: Watch): Watch => ({
+        ...x, checkedAt: deps.now(), state: ok ? 'polling' : 'failing', error,
+        fails: ok ? 0 : (x.fails ?? 0) + 1, quiet: change ? 0 : (x.quiet ?? 0) + (ok ? 1 : 0),
+        ...(ran?.ok ? { seen: seenIn(ran.text, x.seen), cut: !!full(ran.text, x.args) } : {}),
+        ...(change ? { found: [...(x.found ?? []), { at: deps.now(), text: change.after.slice(0, FOUND) }].slice(-MOST_FOUND) } : {}),
+        last: { at: deps.now(), ok, changed: !!change, woke: false, delivered: false },
       });
+      desk.set({ watches: desk.world().watches.map((x) => (all.includes(x) ? looked_(x) : x)) });
       noted(first.id, {});
       if (!change) continue;
       const why = all.map((x) => x.why).join('; ');

@@ -1,6 +1,6 @@
 /** What a watch looked at, compared by the items in it: a new mail is a new id, however long the list is. */
 import { hashStr } from '../bot/rust';
-import { SOONEST_MINUTES } from '../bot/watch';
+import { pageOf } from '../logic/cards/lean';
 import { parse } from '../logic/cards/read';
 import type { Seen, Watch } from './world';
 
@@ -52,6 +52,22 @@ export function newIn(result: string, had: Seen | undefined): { before: string; 
   return seenIn(result).hash === had.hash ? null : { before: had.text, after: result.slice(0, SHOWN) };
 }
 
-/** A look that failed is tried again soon, whatever was asked for. */
-export const isDue = (watch: Watch, now: number) =>
-  now - (watch.checkedAt ?? 0) >= (watch.state === 'failing' ? SOONEST_MINUTES : Math.max(watch.every_minutes, SOONEST_MINUTES)) * 60_000;
+/** How many came, when that is as many as were asked for: there may be more. */
+export function full(result: string, args: unknown): number | undefined {
+  const page = pageOf((args ?? {}) as Item);
+  const came = itemsOf(result)?.length ?? 0;
+  return page && came >= page ? came : undefined;
+}
+
+/** Looks with nothing new after which one nobody asked to be called about is looked at less often. */
+const QUIET = 24;
+/**
+ * Minutes until the next look, set here and not by the model. Each tick when they want a call; one that keeps failing
+ * waits twice as long each time, to half an hour. `bot/watch.ts` keeps its own five minutes for the Rust crate.
+ */
+export function pace(watch: Watch): number {
+  if (watch.state === 'failing') return Math.min(2 ** ((watch.fails ?? 1) - 1), 30);
+  if (watch.call) return 1;
+  return (watch.quiet ?? 0) >= QUIET ? 15 : 5;
+}
+export const isDue = (watch: Watch, now: number) => now - (watch.checkedAt ?? 0) >= pace(watch) * 60_000;
