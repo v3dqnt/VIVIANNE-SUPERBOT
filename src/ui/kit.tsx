@@ -80,6 +80,18 @@ export function useKeyboardOpen(): boolean {
 }
 
 export type Tone = 'ink' | 'muted' | 'subtle' | 'danger' | 'warning' | 'success';
+export type Hue = 'work' | 'watch' | 'time' | 'success' | 'warning' | 'danger';
+
+/** An icon on a faint wash of its own colour, so what a row is can be told before it is read. */
+export function Tile({ icon, hue }: { icon: IconName; hue?: Hue }) {
+  const palette = usePalette();
+  const color = hue ? palette[hue] : palette.muted;
+  return (
+    <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: hue ? `${color}22` : palette.surface2 }}>
+      <Icon name={icon} size={20} color={color} />
+    </View>
+  );
+}
 
 export function T({ tone = 'ink', type = 'body', style, ...rest }: TextProps & { tone?: Tone; /** `inherit`: words inside other words, as those are. */ type?: keyof typeof TYPE | 'inherit' }) {
   const palette = usePalette();
@@ -188,6 +200,7 @@ export function Toggle({
   hint,
   explain,
   icon,
+  hue,
   value,
   onChange,
 }: {
@@ -196,6 +209,7 @@ export function Toggle({
   hint: string;
   explain?: boolean;
   icon: IconName;
+  hue?: Hue;
   value: boolean;
   onChange: (on: boolean) => void;
 }) {
@@ -219,7 +233,7 @@ export function Toggle({
         backgroundColor: pressed ? palette.surface2 : 'transparent',
       })}
     >
-      <Icon name={icon} size={22} color={palette.muted} />
+      <Tile icon={icon} hue={hue} />
       <View style={{ flex: 1 }}>
         <T type="row">{label}</T>
         {explain && (
@@ -305,7 +319,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** A row that leads somewhere, or does one thing. */
-export function Row({ title, detail, value, tone = 'muted', icon, mark, end = 'next', label, onPress, action }: { title: string; /** What pressing it does, when the title does not say. */ label?: string; end?: IconName; detail?: string; /** What is chosen now, at its end. */ value?: string; tone?: Tone; icon?: IconName; mark?: ReactNode; onPress?: () => void; action?: ReactNode }) {
+export function Row({ title, detail, value, tone = 'muted', icon, hue, mark, end = 'next', label, onPress, action }: { title: string; /** What pressing it does, when the title does not say. */ label?: string; end?: IconName; detail?: string; /** What is chosen now, at its end. */ value?: string; tone?: Tone; icon?: IconName; hue?: Hue; mark?: ReactNode; onPress?: () => void; action?: ReactNode }) {
   const palette = usePalette();
   return (
     <Pressable
@@ -316,7 +330,7 @@ export function Row({ title, detail, value, tone = 'muted', icon, mark, end = 'n
       onPress={onPress}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: pressed ? palette.surface2 : 'transparent' })}
     >
-      {mark ?? (icon && <Icon name={icon} size={22} color={palette.muted} />)}
+      {mark ?? (icon && <Tile icon={icon} hue={hue} />)}
       <View style={{ flex: 1, gap: 2 }}>
         <T type="row" numberOfLines={3}>
           {title}

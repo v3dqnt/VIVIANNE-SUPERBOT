@@ -7,14 +7,14 @@ import { nameOf } from '../../logic/language';
 import type { Switch } from '../../logic/settings';
 import type { IconName } from '../../ui/Icon';
 import { KeyBox } from '../../ui/KeyBox';
-import { AboveKeyboard, Button, Fade, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
+import { AboveKeyboard, Button, Fade, type Hue, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
 import { Profile } from '../../ui/Profile';
 import { useApp } from '../../ui/state';
 
-const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: IconName }[] = [
+const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: IconName; hue?: Hue }[] = [
   { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying, and shows you what it wrote to somebody before it goes.', icon: 'done' },
-  { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell' },
-  { key: 'botCalls', label: 'Calls from Superbot', hint: 'When it is urgent, or you asked for it. At night only if you asked.', icon: 'phone' },
+  { key: 'notifications', label: 'Notifications', hint: 'When something matters while you are away.', icon: 'bell', hue: 'time' },
+  { key: 'botCalls', label: 'Calls from Superbot', hint: 'When it is urgent, or you asked for it. At night only if you asked.', icon: 'phone', hue: 'time' },
   { key: 'microphone', label: 'Microphone', hint: 'For voice notes and calls. Android asks too.', icon: 'mic' },
   { key: 'approve', label: 'Approve from this phone', hint: 'When off, you can refuse here but not allow.', icon: 'inbox' },
 ];
@@ -60,15 +60,15 @@ export default function SettingsScreen() {
           <Profile />
 
           <Section title="Superbot">
-            {(sarvam || service) && <Row icon="chat" title="Model" value={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
+            {(sarvam || service) && <Row icon="chat" hue="work" title="Model" value={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
             <Row icon="globe" title="Reply language" detail="When it writes and speaks." value={nameOf(settings.language) || 'Automatic'} onPress={() => router.push('/language')} />
             <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} removal={person ? 'This removes it from all your devices. Superbot cannot think or speak without one.' : 'Superbot cannot think or speak without a key.'} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
           </Section>
 
           <Section title="Connected">
-            <Row icon="apps" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
-            {person && <Row icon="memory" title="Memory" onPress={() => router.push('/memory')} />}
-            {person && <Row icon="devices" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}
+            <Row icon="apps" hue="watch" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
+            {person && <Row icon="memory" hue="watch" title="Memory" onPress={() => router.push('/memory')} />}
+            {person && <Row icon="devices" hue="work" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}
           </Section>
 
           <Section title="Permissions">
