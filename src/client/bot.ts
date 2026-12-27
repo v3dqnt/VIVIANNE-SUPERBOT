@@ -177,11 +177,13 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   /** Tells what a job says until it is over. */
   async function follow(id: string, tell: Tell): Promise<void> {
     let cloud = { says: '', next: 0 };
+    // A machine being started is asked about step by step, so the read is not held meanwhile.
+    let waking = false;
     for (let missed = 0; ; ) {
       const asked = Date.now();
       let held = false;
       try {
-        const it = await read(id, true);
+        const it = await read(id, !waking);
         held = !!it.held;
         missed = 0;
         tell(reply(it, cloud.says));
@@ -192,6 +194,9 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
           const only = it.order.place === 'cloud';
           const needed = only ? !machines.some((m) => m.cloud && m.live) : whoRuns(machines, it.order).at === 'nobody';
           cloud = needed ? await wake(only) : { says: '', next: 0 };
+          waking = needed && Number.isFinite(cloud.next);
+        } else if (it.job.status !== 'queued') {
+          waking = false;
         }
       } catch (error) {
         if (status(error) === 404) throw new Error('This job is not kept any more.');
