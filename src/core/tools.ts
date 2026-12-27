@@ -85,6 +85,10 @@ export const PLANS: Tool[] = [
     call: { type: 'boolean', description: 'true when they ask to be called: you call them then, at any hour, and say it. To call them right now, use in_minutes 0.1.' },
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
   }, ['text']),
+  tool('learn_words', 'Keep names and words of theirs that hearing may get wrong: people, places, projects, slang. Keep one when they spell it for you, or correct how you heard it. They are kept with what you keep for them, so you read what they say with them in mind.', {
+    words: { type: 'array', items: { type: 'string' }, description: 'Each as they write it: Priya, Ninesi, VIVIANNE.' },
+    forget: { type: 'boolean', description: 'true to take these out again.' },
+  }, ['words']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];

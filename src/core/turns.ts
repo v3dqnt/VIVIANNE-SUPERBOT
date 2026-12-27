@@ -92,7 +92,11 @@ export function keeping(desk: Desk): string {
     ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
-  return all.length ? `What you keep for them:\n${all.join('\n')}` : '';
+  const { words } = desk.world();
+  const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
+  // Spoken words reach you as text, and a name hearing has not met comes out spelt some other way.
+  const dictionary = words.length ? `Their own names and words. What they say aloud may reach you spelt otherwise: read it as these, and write these: ${words.join(', ')}` : '';
+  return [kept, dictionary].filter(Boolean).join('\n\n');
 }
 
 /** Turns the person starts. They run one after another. */

@@ -84,6 +84,8 @@ export type World = {
   news: News[];
   /** Lines of the person's that no facts were drawn from yet. */
   unread: string[];
+  /** Their own names and words, which hearing may spell wrong: their dictionary. */
+  words: string[];
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
   paused: boolean;
@@ -97,7 +99,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -140,6 +142,7 @@ export async function load(disk: Disk): Promise<World> {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);
+  world.words = texts(saved.words);
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
   const waiting = fields(saved.waiting);
