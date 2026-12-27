@@ -198,6 +198,23 @@ test('where work belongs, and that it is code after all, come through the reply'
   }
 });
 
+test('a service that holds reads is asked again without the wait between looks; one that does not is not rushed', async () => {
+  for (const waited of [true, false]) {
+    const asked: string[] = [];
+    const call = async (method: string, path: string): Promise<unknown> => {
+      if (path === '/v1/workers') return { workers: [] };
+      asked.push(path);
+      return { id: 'j', chat: 'c', status: asked.length > 2 ? 'done' : 'running', error: '', worker: '', created_at: 1, updated_at: 1, order: JSON.stringify({ id: 'j', seat: 'sarvam', model: 'm', files: [] }), events: [], ...(waited ? { waited } : {}) };
+    };
+    const from = Date.now();
+    // A minute between looks of its own, so only held reads can finish in time.
+    const over = botClient(call as never, {} as never, waited ? 60_000 : 1).follow('j', () => {});
+    await over;
+    expect(asked.slice(0, 2)).toEqual(['/v1/jobs/j?after=0', '/v1/jobs/j?wait=10&was=running&after=0']);
+    if (waited) expect(Date.now() - from).toBeGreaterThanOrEqual(700);
+  }
+}, 20_000);
+
 test('a task waiting for one computer does not start a cloud machine', async () => {
   let woken = 0;
   let reads = 0;
