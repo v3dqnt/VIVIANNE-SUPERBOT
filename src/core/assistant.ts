@@ -14,7 +14,8 @@ import { works as makeWorks } from './works';
 import { timesSaid, unsent } from './threads';
 import type { Message } from '../client/types';
 import type { Spot } from '../logic/jobs';
-import { isCode, type Picks } from '../logic/start';
+import { isCode, movedTo, type Picks, spotOn } from '../logic/start';
+import { workThread } from './finds';
 import type { Listed, Thread } from './world';
 
 /** What did not reach a computer is said again now, so it does not stay in the way. */
@@ -181,15 +182,28 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     done: close,
 
     /** The person says yes to one stored call, once. It runs exactly as it was shown. */
-    async approve(id: number, picks?: Picks) {
+    /** `instead`: the computer they picked to start it anew on, when the conversation's own is gone. */
+    async approve(id: number, picks?: Picks, instead?: string) {
       // Coding work is looked at again before the yes is used up, so that what cannot start keeps its card.
       const asked = desk.world().waiting.items.find((n) => n.id === id);
       const coding = asked?.tool === WORK && isCode((asked.args ?? {}) as Record<string, unknown>);
       let ready: Awaited<ReturnType<typeof works.code>> | undefined;
+      // The project of a conversation started anew, for the computer to find.
+      let folder = '';
       if (coding) {
         if (!picks) throw new Error('Choose how to run it on its card first.');
         const a = (asked.args ?? {}) as Record<string, unknown>;
-        ready = await works.code({ title: String(a.title), ...(typeof a.thread === 'string' && a.thread ? { thread: a.thread } : {}), ...(a.spot ? { spot: a.spot as Spot, worker: String(a.worker) } : {}) }, picks);
+        const thread = typeof a.thread === 'string' && a.thread ? a.thread : undefined;
+        if (instead) {
+          const machines = (await deps.computers()?.machines()) ?? [];
+          const old = thread ? (await workThread(desk, thread))?.desktop : undefined;
+          const to = old && movedTo(machines, old.worker).find((m) => m.id === instead);
+          if (!old || !to) throw new Error('What can do this has changed. Pick again.');
+          folder = old.folder;
+          ready = await works.code({ title: String(a.title), worker: to.id, spot: spotOn(to, old.folder) }, picks);
+        } else {
+          ready = await works.code({ title: String(a.title), ...(thread ? { thread } : {}), ...(a.spot ? { spot: a.spot as Spot, worker: String(a.worker) } : {}) }, picks);
+        }
       }
       // Likewise a task for the Superbot section: where it can go is found out before the yes is used up.
       let found: Awaited<ReturnType<typeof works.section>> | undefined;
@@ -206,7 +220,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (item.tool === WORK) {
         if (ready) desk.set({ picks: ready.picks });
         // What they named goes along in their words: the computer looks for it.
-        const task = ready && !ready.into && !ready.spot && typeof args.project === 'string' && args.project ? `${String(args.task)}\n(They named: ${args.project})` : String(args.task);
+        const named = folder || (typeof args.project === 'string' ? args.project : '');
+        const task = ready && !ready.into && !ready.spot && named ? `${String(args.task)}\n(They named: ${named})` : String(args.task);
         const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
         works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
         return;
