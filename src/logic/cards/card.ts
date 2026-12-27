@@ -27,7 +27,14 @@ export type Item = {
   ids: Ids;
   /** What the person did to it from the card. */
   did?: string;
+  /** Typed values of a view, as `view.ts` read them. */
+  values?: Value[];
 };
+export const TYPES = ['text', 'number', 'money', 'date', 'person', 'status', 'progress', 'link'] as const;
+/** `currency` only where the result said which. */
+export type Value = { label: string; type: (typeof TYPES)[number]; value: string | number; currency?: string };
+export const BLOCKS = ['list', 'details', 'table', 'metrics', 'timeline', 'media', 'map'] as const;
+export type Block = (typeof BLOCKS)[number];
 export type Card = {
   kind: Kind;
   /** The app's short name, for its mark: `gmail`. */
@@ -36,12 +43,18 @@ export type Card = {
   rows?: string[][];
   /** The way between the places: an encoded line, how far and how long. */
   route?: { line: string; metres: number; seconds: number; by: string };
+  block?: Block;
+  /** Some were left out. */
+  cut?: boolean;
+  /** Which look made it, while the turn runs. Not kept. */
+  from?: string;
 };
 
 export const MOST_ITEMS = 20;
 const MOST_CARDS = 6;
-const MOST_ROWS = 30;
-const MOST_COLUMNS = 8;
+export const MOST_ROWS = 30;
+export const MOST_COLUMNS = 8;
+export const MOST_VALUES = 6;
 const LINE = 200;
 const TEXT = 2_000;
 /** Only from these are pictures fetched: one in a mail or a chat would tell its sender that it was looked at. */
@@ -62,6 +75,16 @@ const number = (value: unknown, most = Infinity) => (typeof value === 'number' &
 const moment = (value: unknown) => number(value, 8.64e15);
 const link = (value: unknown) => (typeof value === 'string' && value.length <= 2_000 && /^https:\/\/[^\s"'<>\\]+$/.test(value) ? value : undefined);
 
+function typed(value: unknown): Value | null {
+  const v = fields(value);
+  const type = TYPES.find((t) => t === v?.type);
+  const label = words(v?.label, 60);
+  if (!v || !type || !label) return null;
+  const said = typeof v.value === 'number' ? number(v.value) : type === 'link' ? link(v.value) : words(v.value, LINE);
+  const currency = typeof v.currency === 'string' && /^[A-Z]{3}$/.test(v.currency) ? v.currency : undefined;
+  return said === undefined ? null : { label, type, value: said, ...(currency ? { currency } : {}) };
+}
+
 function item(value: unknown): Item | null {
   const v = fields(value);
   const title = words(v?.title, LINE);
@@ -73,6 +96,7 @@ function item(value: unknown): Item | null {
   const more: Partial<Item> = {
     from: words(v.from, LINE), text: words(v.text, TEXT), at: moment(v.at), until: moment(v.until), url: link(v.url), state: words(v.state, 40), place: words(v.place, LINE),
     picture: picture && PICTURES.test(picture) ? picture : undefined, lat: number(v.lat, 90), lon: number(v.lon, 180), did: words(v.did, 60), facts: facts.length ? facts : undefined,
+    values: Array.isArray(v.values) ? v.values.map(typed).filter((x) => x !== null).slice(0, MOST_VALUES) : undefined,
     day: v.day === true || undefined, fresh: v.fresh === true || undefined, done: v.done === true || undefined,
   };
   for (const [key, one] of Object.entries(more)) if (one !== undefined) (made as Fields)[key] = one;
@@ -88,7 +112,8 @@ export function card(value: unknown): Card | null {
   if (!items.length && !rows.length) return null;
   const r = fields(v.route);
   const route = r && typeof r.line === 'string' && r.line.length <= 20_000 && typeof r.by === 'string' && number(r.metres) !== undefined && number(r.seconds) !== undefined ? { line: r.line, metres: r.metres as number, seconds: r.seconds as number, by: r.by.slice(0, 20) } : undefined;
-  return { kind: v.kind as Kind, app: v.app, items, ...(rows.length ? { rows } : {}), ...(route ? { route } : {}) };
+  const block = BLOCKS.find((b) => b === v.block);
+  return { kind: v.kind as Kind, app: v.app, items, ...(rows.length ? { rows } : {}), ...(route ? { route } : {}), ...(block ? { block } : {}), ...(v.cut === true ? { cut: true } : {}) };
 }
 
 export const cards = (value: unknown): Card[] => (Array.isArray(value) ? value.map(card).filter((c) => c !== null).slice(0, MOST_CARDS) : []);
@@ -104,7 +129,7 @@ function named(reply: string, one: Item): boolean {
 }
 
 /**
- * What goes under a reply. Of several looks at the same thing the last counts, and what the reply speaks of comes
+ * What goes under a reply. Of the same look made twice the last counts, and what the reply speaks of comes
  * first. A list nobody made a look for is shown only when the reply speaks of something in it: most of those are only
  * steps on the way.
  */
@@ -112,12 +137,12 @@ export function settle(all: Card[], reply: string): Card[] {
   const said = flat(reply);
   const last = new Map<string, Card>();
   for (const one of all) {
-    const key = `${one.app} ${one.kind}`;
+    const key = one.from ?? `${one.app} ${one.kind}`;
     last.delete(key);
     last.set(key, one);
   }
   const out: Card[] = [];
-  for (const one of last.values()) {
+  for (const { from: _, ...one } of last.values()) {
     const about = one.kind === 'place' ? [] : one.items.filter((i) => named(said, i));
     if (one.kind === 'record' && !about.length) continue;
     out.push(about.length ? { ...one, items: [...about, ...one.items.filter((i) => !about.includes(i))] } : one);
