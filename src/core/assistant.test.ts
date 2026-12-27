@@ -473,3 +473,34 @@ test('called about something to find out, it finds it out then and says that, on
   expect(JSON.stringify(asked.map((a) => a.talk))).toContain('they hear your reply when they pick up');
   expect(bot.world().threads[0]!.messages.filter((m) => m.text === said)).toHaveLength(1);
 });
+
+test('a call set for every morning calls with what it found out, then waits for the next morning', async () => {
+  const { bot, clock, notes } = await start(
+    [{ calls: [['remind', { text: 'what my day holds', at: '2026-12-26T08:00', call: true, find_out: true, every: 'day' }]] }, 'I will call you every morning at 8.', 'You have a call at 11 with Priya.'],
+  );
+  await bot.send({ text: 'Call me every morning at 8 with my day' });
+  const { id } = bot.world().reminders[0]!;
+  expect(bot.world().reminders).toMatchObject([{ id, at: new Date(2026, 11, 26, 8).getTime(), call: true, every: 'day' }]);
+  expect(last(bot).steps).toEqual([{ text: 'Reminder: what my day holds, every day', failed: false }]);
+  clock.now = new Date(2026, 11, 26, 8, 0, 5).getTime();
+  // The call screen and the clock both come to it, and it runs once.
+  const [said] = await Promise.all([bot.arrive(id), bot.tick()]);
+  await settle();
+  expect(said).toBe('You have a call at 11 with Priya.');
+  expect(bot.world().reminders).toMatchObject([{ id, at: new Date(2026, 11, 27, 8).getTime(), every: 'day' }]);
+  // Asked again that day, it is the same call, and tomorrow's does not run early.
+  clock.now = new Date(2026, 11, 26, 23).getTime();
+  await expect(bot.arrive(id)).resolves.toBe('You have a call at 11 with Priya.');
+  expect(bot.world().reminders).toMatchObject([{ id, at: new Date(2026, 11, 27, 8).getTime() }]);
+  expect(notes.filter((n) => n.call)).toEqual([]);
+});
+
+test('a plain reminder that comes again stays in the list at its next time', async () => {
+  const { bot, clock } = await start([{ calls: [['remind', { text: 'Water the plants', at: '2026-12-25T12:30', every: 'weekday' }]] }, 'Set.', 'NOTHING']);
+  await bot.send({ text: 'Remind me to water the plants every weekday at 12:30' });
+  clock.now = NOON + 31 * 60_000;
+  await bot.tick();
+  expect(last(bot).text).toBe('Reminder: Water the plants');
+  // 25 December 2026 is a Friday, so the next one is on Monday.
+  expect(bot.world().reminders).toMatchObject([{ text: 'Water the plants', at: new Date(2026, 11, 28, 12, 30).getTime(), every: 'weekday' }]);
+});

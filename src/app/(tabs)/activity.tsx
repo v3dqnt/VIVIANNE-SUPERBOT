@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { type Day, week } from '../../logic/days';
+import { spokenEvery } from '../../logic/repeat';
 import { clock, day as nameOf } from '../../logic/when';
 import { STEPS } from '../../phone/engine';
 import { Button, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
@@ -125,7 +126,7 @@ export default function Activity() {
                 key={r.id}
                 icon={r.call ? 'phone' : 'bell'}
                 title={r.text}
-                detail={`${dayOf(r.at) === today ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}`}
+                detail={`${dayOf(r.at) === today ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}`}
                 action={<Round label={`Forget: ${r.text}`} icon="close" onPress={() => bot.stopKeeping(r.id)} />}
               />
             ))}
