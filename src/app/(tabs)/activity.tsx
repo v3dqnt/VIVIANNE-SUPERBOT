@@ -87,6 +87,18 @@ function Alone() {
 
 const NOTHING = 'Nothing worth telling.';
 
+/** One line for what happened again and again with the same outcome: the newest, and how often. */
+function folded(did: Did[]) {
+  const same = new Map<string, { d: Did; times: number }>();
+  for (const d of did) {
+    const key = `${d.thread ?? ''}|${d.title.toLowerCase()}|${d.detail}`;
+    const had = same.get(key);
+    if (had) had.times += 1;
+    else same.set(key, { d, times: 1 });
+  }
+  return [...same.values()];
+}
+
 /** What a line of the day is about: talk stays plain, and each other kind has its colour. */
 function lookOf(d: Did): [IconName, Hue | undefined] {
   if (d.failed) return ['failed', 'danger'];
@@ -121,10 +133,10 @@ export default function Activity() {
   };
   const [all, setAll] = useState(false);
   const [quiet, told] = [shown.did.filter((d) => d.detail === NOTHING), shown.did.filter((d) => d.detail !== NOTHING)];
-  const entry = (d: Did) => {
+  const entry = ({ d, times }: { d: Did; times: number }) => {
     const known = d.thread && threads.some((t) => t.id === d.thread);
     const [icon, hue] = lookOf(d);
-    return <Row key={d.id} icon={icon} hue={hue} title={d.title} detail={d.detail} value={clock(d.at)} onPress={known ? () => go(d.thread) : undefined} />;
+    return <Row key={d.id} icon={icon} hue={hue} title={d.title} detail={times > 1 ? `${d.detail} ${times} times.` : d.detail} value={clock(d.at)} onPress={known ? () => go(d.thread) : undefined} />;
   };
   return (
     <Screen>
@@ -162,8 +174,8 @@ export default function Activity() {
         <View style={{ gap: 12 }}>
           <Week days={days} chosen={shown.start} now={now} onChoose={(start) => { setAll(false); setPicked(start === today ? null : start); }} />
           <Section title={nameOf(shown.start, now)}>
-            {told.map(entry)}
-            {all && quiet.map(entry)}
+            {folded(told).map(entry)}
+            {all && folded(quiet).map(entry)}
             {!!quiet.length && <Row title={`${quiet.length} ${quiet.length === 1 ? 'look' : 'looks'} with nothing to tell`} end="down" label={all ? 'Hide the looks with nothing to tell' : 'Show the looks with nothing to tell'} onPress={() => setAll(!all)} />}
             {!shown.did.length && (
               <T tone="muted" style={{ padding: 20 }}>
