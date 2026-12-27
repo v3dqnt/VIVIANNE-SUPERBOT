@@ -67,11 +67,29 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
 /** `call`: they asked to be called about it. */
-export type Watch = Check & { id: string; why: string; thread: string; call?: boolean };
+export type Watch = Check & {
+  id: string;
+  why: string;
+  thread: string;
+  call?: boolean;
+  match?: Match;
+  seen?: Seen;
+  /** When it was last looked at, whether or not that worked. */
+  checkedAt?: number;
+  /** `live` is for a service that pushes; a phone that looks is `polling`. */
+  state?: 'live' | 'polling' | 'failing';
+  /** Why the last look failed. */
+  error?: string;
+  /** How the last look went, with nothing of what was in it. */
+  last?: { at: number; ok: boolean; changed: boolean; woke: boolean; delivered: boolean };
+};
+/** `words` may be several, parted by commas: any of them will do. */
+export type Match = { from?: string; words?: string; repo?: string };
+export type Seen = { ids: string[]; hash: string; text: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string; call?: boolean } & ({ before: string; after: string } | { trigger: string });
-export type Held = { thread: string; text: string; at?: number };
+export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping' };
 /** How often it has called them on a day: `times` without being asked to, `asked` about what they told it to watch. */
 export type Rang = { day: number; times: number; asked?: number };
 
@@ -90,6 +108,8 @@ export type World = {
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
   watches: Watch[];
+  /** What they said should or should not ring them, in their words. */
+  reach: string[];
   log: Entry[];
   held: Held[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
@@ -109,7 +129,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], reach: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -152,6 +172,7 @@ export async function load(disk: Disk): Promise<World> {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);
+  world.reach = texts(saved.reach);
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
   const waiting = fields(saved.waiting);

@@ -1,5 +1,5 @@
 import { outside } from '../bot/prompt';
-import type { Json } from '../bot/rust';
+import { display, type Json } from '../bot/rust';
 import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
 import type { Card } from '../logic/cards/card';
@@ -12,6 +12,7 @@ import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
 import { findWork, workThread } from './finds';
+import { seenIn } from './looks';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
@@ -127,17 +128,22 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const step = `Keeping an eye on: ${why}`;
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
-    if (desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
+    const input = fields(args.args);
+    const match = Object.fromEntries(Object.entries(fields(args.match)).filter(([key, value]) => ['from', 'words', 'repo'].includes(key) && text(value)));
+    const only = Object.keys(match).length ? match : undefined;
+    // Asked for again, it takes the place of the one before it. Two reasons on one look are two watches.
+    const same = (tool: string, reason: string, filters: unknown) => `${tool} ${reason.toLowerCase()} ${display((filters ?? null) as Json)}`;
+    const asked_ = same(ruled(String(slug)), why, only);
+    const had = desk.world().watches.find((w) => same(w.tool, w.why, w.match) === asked_);
+    if (!had && desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step, failed: true };
-    const input = fields(args.args);
     const first = await apps.run('look', slug, input);
     if (!first.ok) return { text: outside(slug, first.text), step, failed: true };
     met(slug, true);
-    const id = deps.uuid().slice(0, 8);
-    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || (args.call === true ? SOONEST_MINUTES : 15)), ...(args.call === true ? { call: true } : {}) };
-    desk.set({ watches: [...desk.world().watches, check] });
-    desk.limits((ledger) => ledger.saw(check, first.text, deps.now()));
+    const id = had?.id ?? deps.uuid().slice(0, 8);
+    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || (args.call === true ? SOONEST_MINUTES : 15)), ...(typeof args.call === 'boolean' ? { call: args.call } : {}), ...(only ? { match: only } : {}), seen: seenIn(first.text), checkedAt: deps.now(), state: 'polling' as const };
+    desk.set({ watches: [...desk.world().watches.filter((w) => w !== had), check] });
     return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step };
   }
 
@@ -242,6 +248,13 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return await watch(turn, args);
         case 'remind':
           return remind(turn, args);
+        case 'how_to_reach': {
+          const rule = text(args.rule);
+          // Only the person says how they are reached, never something that was read.
+          if (!rule || turn.outside === 2) return { text: 'Error: ask them to say it again in a new message.', step: 'How to reach you', failed: true };
+          desk.set({ reach: [...desk.world().reach.filter((r) => r !== rule), rule].slice(-20) });
+          return { text: 'Kept.', step: `Reaching you: ${rule}` };
+        }
         case 'stop_keeping':
           return stop(text(args.id));
         case 'ask_person': {

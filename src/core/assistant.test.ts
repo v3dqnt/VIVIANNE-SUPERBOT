@@ -14,6 +14,7 @@ const PC = { id: 'm', name: 'PC', cloud: false, live: true, seen_at: 0, supports
 const chore = (more: object = {}) => ({ calls: [['start_work', { kind: 'superbot', title: 'x', task: 'Fix it', ...more }]] }) as Step;
 const picks = { choice: { seat: 'harness', model: 'claude', name: 'Claude' }, mode: 'ask' as const };
 
+const ring = (say: string) => JSON.stringify({ tell: 'call', why: 'urgent', say });
 const settle = () => new Promise((done) => setTimeout(done, 5));
 const last = (bot: Awaited<ReturnType<typeof assistant>>) => bot.world().threads.find((t) => t.id === bot.world().current)!.messages.at(-1)!;
 
@@ -44,7 +45,7 @@ test('a message is thought over with tools, and what memory holds goes beside it
   expect(last(bot)).toMatchObject({ from: 'bot', text: 'I will remind you tomorrow at 9.', streaming: false, failed: false });
   expect(last(bot).steps).toEqual([{ text: 'Remembered something', failed: false }, { text: 'Reminder: Call Priya', failed: false }]);
   expect(asked[0]!.talk[0]!.content).toContain('Asha is vegetarian.');
-  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'find_places', 'directions', 'remind', 'stop_keeping', 'ask_person']);
+  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'find_places', 'directions', 'remind', 'how_to_reach', 'stop_keeping', 'ask_person']);
   // What the person typed is what makes a fact theirs.
   expect(memory.wrote[0]).toMatchObject({ do: 'remember', heard: { lines: ['Remind me to call my sister Priya tomorrow at 9'] } });
   expect(bot.world().reminders).toMatchObject([{ text: 'Call Priya', at: new Date(2026, 11, 26, 9).getTime() }]);
@@ -520,7 +521,7 @@ test('the phone uses the apps itself, whatever model was picked for the work on 
 test('something urgent rings, a few times a day at most, and never at night unasked', async () => {
   let mails = 0;
   const run = jest.fn(async () => ({ ok: true, text: `${mails} mails` }));
-  const told = ['CALL: The server is down.', 'CALL: The bank wants an answer.', 'CALL: Buy this now.', 'CALL: Fire alarm.'];
+  const told = [ring('The server is down.'), ring('The bank wants an answer.'), ring('Buy this now.'), ring('Fire alarm.')];
   const { bot, notes, clock } = await start([{ calls: [['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, every_minutes: 5, why: 'mail' }]] }, 'Ok.', 'NOTHING', ...told], { apps: () => ({ run }) as never });
   await bot.send({ text: 'Watch my mail and call me when it is urgent' });
   await settle();
@@ -533,7 +534,7 @@ test('something urgent rings, a few times a day at most, and never at night unas
   for (let i = 0; i < 3; i++) await next(10 * 60_000);
   const rung = () => notes.filter((n) => n.call).map((n) => n.body);
   expect(rung()).toEqual(['The server is down.', 'The bank wants an answer.']);
-  expect(JSON.stringify(bot.world().threads)).not.toContain('CALL:');
+  expect(JSON.stringify(bot.world().threads)).not.toContain('"tell"');
   // The next day, at two in the night: it waits, and rings in the morning.
   await next(13.5 * 60 * 60_000);
   expect(rung()).toHaveLength(2);
@@ -547,9 +548,9 @@ const watching = (why: string, more: object = {}): [string, Record<string, unkno
 test('what they asked to be called about rings, whatever it said unasked that day, and at night', async () => {
   let mails = 0;
   const run = jest.fn(async () => ({ ok: true, text: `${mails} mails` }));
-  const chatter = ['One.', 'Two.', 'Three.', 'CALL: Four.', 'CALL: Five.'];
+  const chatter = ['One.', 'Two.', 'Three.', ring('Four.'), ring('Five.')];
   const { bot, notes, clock, asked } = await start(
-    [{ calls: [watching('mail')] }, 'Ok.', 'NOTHING', ...chatter, { calls: [watching('trouble with our servers', { call: true })] }, 'I will call.', 'CALL: The servers are down.', 'CALL: They are still down.'],
+    [{ calls: [watching('mail')] }, 'Ok.', 'NOTHING', ...chatter, { calls: [watching('trouble with our servers', { call: true })] }, 'I will call.', ring('The servers are down.'), ring('They are still down.')],
     { apps: () => ({ run }) as never },
   );
   const next = async (after: number) => {
@@ -567,7 +568,7 @@ test('what they asked to be called about rings, whatever it said unasked that da
   notes.length = 0;
   await next(6 * 60_000);
   expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
-  expect(JSON.stringify(asked.at(-1)!.talk)).toContain('They asked you to call them about this');
+  expect(JSON.stringify(asked.at(-1)!.talk)).toContain('they asked to be called about it');
   clock.now = new Date(2026, 11, 25, 23, 30).getTime();
   await next(0);
   expect(notes.map((n) => n.body)).toEqual(['The servers are down.', 'They are still down.']);
@@ -577,7 +578,7 @@ test('what they asked to be called about rings, whatever it said unasked that da
 test('two things watched with the same look are both thought about when it changes', async () => {
   let inbox = 'a';
   const { bot, notes, clock, asked } = await start(
-    [{ calls: [watching('mail from Priya', { every_minutes: 5 }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', 'CALL: The servers are down.'],
+    [{ calls: [watching('mail from Priya', { every_minutes: 5 }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', ring('The servers are down.')],
     { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never },
   );
   await bot.send({ text: 'Watch for Priya, and call me about our servers' });
@@ -606,7 +607,7 @@ test('the app closing while it thinks costs a few steps, not the day, and the ca
   inbox = 'b';
   void second.bot.tick();
   await settle();
-  const third = await start(['CALL: The servers are down.'], { apps, disk });
+  const third = await start([ring('The servers are down.')], { apps, disk });
   third.clock.now += 7 * 60_000;
   expect(third.bot.used()).toBeLessThanOrEqual(13);
   await third.bot.tick();
@@ -616,7 +617,7 @@ test('the app closing while it thinks costs a few steps, not the day, and the ca
 test('with the steps of the day used up, what they asked to be called about still rings', async () => {
   let inbox = 'a';
   let steps = 40;
-  const { bot, notes, clock } = await start([{ calls: [watching('our servers', { call: true })] }, 'I will call.', 'NOTHING', 'CALL: The servers are down.'], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps });
+  const { bot, notes, clock } = await start([{ calls: [watching('our servers', { call: true })] }, 'I will call.', 'NOTHING', ring('The servers are down.')], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps });
   await bot.send({ text: 'Call me about our servers' });
   await bot.tick();
   steps = 1;
@@ -631,7 +632,7 @@ test('news that has to wait for tomorrow does not hold up a call they asked for'
   let inbox = 'a';
   let n = 0;
   let steps = 40;
-  const { bot, notes, clock } = await start([{ calls: [watching('mail from Priya', { every_minutes: 5, args: { q: 'priya' } }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', 'CALL: The servers are down.'], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps, uuid: () => `${String(++n).padStart(8, '0')}-0000-4000-8000-000000000000` });
+  const { bot, notes, clock } = await start([{ calls: [watching('mail from Priya', { every_minutes: 5, args: { q: 'priya' } }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', ring('The servers are down.')], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps, uuid: () => `${String(++n).padStart(8, '0')}-0000-4000-8000-000000000000` });
   await bot.send({ text: 'Watch for Priya, and call me about our servers' });
   await bot.tick();
   steps = 1;
@@ -644,7 +645,7 @@ test('news that has to wait for tomorrow does not hold up a call they asked for'
 });
 
 test('a call kept back for longer than a night is told and does not ring', async () => {
-  const disk = fakeDisk(new Map([['world.json', JSON.stringify({ threads: [], held: [{ thread: '', text: 'CALL: The servers are down.' }] })]]));
+  const disk = fakeDisk(new Map([['world.json', JSON.stringify({ threads: [], held: [{ thread: '', text: 'The servers are down.', how: 'call' }] })]]));
   const { bot, notes } = await start(['NOTHING'], { disk });
   await bot.tick();
   expect(notes.map((n) => [n.body, n.call])).toEqual([['The servers are down.', undefined]]);

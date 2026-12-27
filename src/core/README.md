@@ -3,7 +3,7 @@
 The assistant itself. No React and no Expo here (a lint rule holds that), so another client can host it later.
 
 - `assistant.ts`: what the app calls. `turns.ts` is one turn, `hands.ts` runs the tools listed in `tools.ts`, and
-  `unasked.ts` is what it does by itself, by the rules in `../bot`.
+  `unasked.ts` is what it does by itself, by the rules in `../bot`. `looks.ts`: what is new in a watched app, by the items in it. `verdict.ts`: whether something rings, pings or waits, as the model judged it.
 - `desk.ts`: what those share. It gives the account, memory and computers only to the person the world belongs to.
 - `world.ts`: everything it keeps, and reading that back safely. `disk.ts` writes it.
 - `memory.ts`: the memory in the person's account, with a queue for when there is no connection.

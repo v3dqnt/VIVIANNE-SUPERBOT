@@ -57,12 +57,13 @@ export const APPS: Tool[] = [
   FIND_APPS,
   USE_APP,
   tool('connect_app', 'Give the user the page where they connect an app that is not connected yet.', { app: text('Its short name, as find_app_tools gave it: gmail.') }),
-  tool('watch', 'Keep an eye on something in an app: this reading tool is run again and again, and you are woken when what it returns has changed. Try it with use_app first. Leave out inputs that differ every time, such as the time now.', {
-    tool: text('A tool that only reads, exactly as find_app_tools gave it.'),
-    args: { type: 'object', description: 'Its inputs, always the same.' },
-    every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things, 5 what they want to be called about.' },
-    why: text('What the user cares about in it, no narrower than they said it: a mail from Priya about the lease.'),
-    call: { type: 'boolean', description: 'true when they ask to be called about it.' },
+  tool('watch', 'Run a reading tool again and again and tell the user about new items. Try it with use_app first. No inputs that differ every time.', {
+    tool: text('A tool that only reads, as find_app_tools gave it.'),
+    args: { type: 'object', description: 'Its inputs.' },
+    every_minutes: { type: 'integer', description: '5 or more; 5 when they want a call.' },
+    why: text('What they care about, no narrower than they said.'),
+    call: { type: 'boolean', description: 'true: they asked to be called. false: only to be told quietly. Else leave out.' },
+    match: { type: 'object', description: 'Only when they named one: {from, words (comma = any), repo}.' },
   }, ['tool', 'args', 'every_minutes', 'why']),
 ];
 
@@ -91,6 +92,7 @@ export const PLANS: Tool[] = [
     call: { type: 'boolean', description: 'true when they ask to be called: you call them then, at any hour, and say it. To call them right now, use in_minutes 0.1.' },
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
   }, ['text']),
+  tool('how_to_reach', 'They said what should or should not ring them, or that you should have called: keep it in their words.', { rule: text('Their rule, with what it is about.') }, ['rule']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];
