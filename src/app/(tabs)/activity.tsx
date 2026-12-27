@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { type Day, week } from '../../logic/days';
+import { record, spokenRecord } from '../../logic/record';
 import { clock, day as nameOf } from '../../logic/when';
 import { STEPS } from '../../phone/engine';
 import { Button, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
@@ -50,12 +51,22 @@ function Alone() {
   const palette = usePalette();
   const { bot } = useApp();
   const paused = useWorld((w) => w.paused);
+  const log = useWorld((w) => w.log);
+  const works = useWorld((w) => w.works);
   const [spent, setSpent] = useState<{ used: number | null; of: number } | null>(null);
-  useWhileOpen(useCallback(async () => setSpent({ used: bot.used(), of: STEPS }), [bot]));
+  const [now, setNow] = useState(Date.now);
+  useWhileOpen(useCallback(async () => {
+    setSpent({ used: bot.used(), of: STEPS });
+    setNow(Date.now());
+  }, [bot]));
+  const track = useMemo(() => spokenRecord(record(log, works, now)), [log, works, now]);
   const part = spent?.used ? Math.min(1, spent.used / spent.of) : 0;
   return (
     <View style={{ paddingHorizontal: 8, gap: 12 }}>
       <T type="heading">{paused ? 'Paused' : 'Working by itself'}</T>
+      <T type="small" tone="muted">
+        {track}
+      </T>
       {spent && spent.used !== null && (
         <>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface2, overflow: 'hidden' }}>
