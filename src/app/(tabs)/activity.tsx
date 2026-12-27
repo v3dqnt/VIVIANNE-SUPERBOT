@@ -2,10 +2,11 @@ import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
-import { type Day, week } from '../../logic/days';
+import { type Day, type Did, week } from '../../logic/days';
 import { clock, day as nameOf } from '../../logic/when';
 import { STEPS } from '../../phone/engine';
-import { Button, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
+import type { IconName } from '../../ui/Icon';
+import { Button, type Hue, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
 import { useWhileOpen } from '../../ui/live';
 import { useApp, useWorld } from '../../ui/state';
 
@@ -45,42 +46,66 @@ function Week({ days, chosen, now, onChoose }: { days: Day[]; chosen: number; no
   );
 }
 
-/** What it may still spend today by itself, and the switch that stops all of it. */
+/** Whether it works by itself, what it may still spend today, and the switch that stops it: one line. */
 function Alone() {
   const palette = usePalette();
   const { bot } = useApp();
   const paused = useWorld((w) => w.paused);
   const [spent, setSpent] = useState<{ used: number | null; of: number } | null>(null);
   useWhileOpen(useCallback(async () => setSpent({ used: bot.used(), of: STEPS }), [bot]));
-  const part = spent?.used ? Math.min(1, spent.used / spent.of) : 0;
+  if (spent?.used === null) {
+    return (
+      <View style={{ paddingHorizontal: 8, gap: 12 }}>
+        <T tone="warning">Today’s limit could not be read, so nothing runs by itself.</T>
+        <Button
+          label="Start the day over"
+          onPress={() => {
+            bot.startDayOver();
+            setSpent({ used: 0, of: STEPS });
+          }}
+        />
+      </View>
+    );
+  }
+  const used = Math.min(spent?.used ?? 0, spent?.of ?? STEPS);
+  const color = paused || used >= STEPS * 0.9 ? palette.warning : palette.success;
   return (
-    <View style={{ paddingHorizontal: 8, gap: 12 }}>
-      <T type="heading">{paused ? 'Paused' : 'Working by itself'}</T>
-      {spent && spent.used !== null && (
-        <>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface2, overflow: 'hidden' }}>
-            <View style={{ height: 6, borderRadius: 3, width: `${part * 100}%`, backgroundColor: part < 0.9 ? palette.ink : palette.warning }} />
-          </View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8 }}>
+      <View aria-hidden style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
+      <View style={{ flex: 1 }}>
+        <T type="row">{paused ? 'Paused' : 'Working by itself'}</T>
+        {!!spent && (
           <T type="small" tone="muted">
-            {Math.min(spent.used ?? 0, spent.of)} of {spent.of} steps today
+            {used} of {spent.of} steps today
           </T>
-        </>
-      )}
-      {spent?.used === null && (
-        <>
-          <T tone="warning">Today’s limit could not be read, so nothing runs by itself.</T>
-          <Button
-            label="Start the day over"
-            onPress={() => {
-              bot.startDayOver();
-              setSpent({ used: 0, of: STEPS });
-            }}
-          />
-        </>
-      )}
-      <Button label={paused ? 'Resume' : 'Pause'} icon={paused ? 'play' : 'pause'} onPress={() => bot.pause(!paused)} />
+        )}
+      </View>
+      <Round label={paused ? 'Resume' : 'Pause'} icon={paused ? 'play' : 'pause'} onPress={() => bot.pause(!paused)} />
     </View>
   );
+}
+
+const NOTHING = 'Nothing worth telling.';
+
+/** One line for what happened again and again with the same outcome: the newest, and how often. */
+function folded(did: Did[]) {
+  const same = new Map<string, { d: Did; times: number }>();
+  for (const d of did) {
+    const key = `${d.thread ?? ''}|${d.title.toLowerCase()}|${d.detail}`;
+    const had = same.get(key);
+    if (had) had.times += 1;
+    else same.set(key, { d, times: 1 });
+  }
+  return [...same.values()];
+}
+
+/** What a line of the day is about: talk stays plain, and each other kind has its colour. */
+function lookOf(d: Did): [IconName, Hue | undefined] {
+  if (d.failed) return ['failed', 'danger'];
+  if (d.thread && d.id.startsWith(`${d.thread}-`)) return ['chat', undefined];
+  if (/^(Called|Reminded) you/.test(d.detail)) return ['bell', 'time'];
+  if (/^Finished on/.test(d.detail)) return ['done', 'work'];
+  return ['eye', 'watch'];
 }
 
 const every = (minutes: number) => (minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : `every ${minutes} minutes`);
@@ -106,50 +131,59 @@ export default function Activity() {
   const go = (thread?: string) => {
     if (thread) void bot.open(thread).then(() => router.navigate('/'), () => {});
   };
+  const [all, setAll] = useState(false);
+  const [quiet, told] = [shown.did.filter((d) => d.detail === NOTHING), shown.did.filter((d) => d.detail !== NOTHING)];
+  const entry = ({ d, times }: { d: Did; times: number }) => {
+    const known = d.thread && threads.some((t) => t.id === d.thread);
+    const [icon, hue] = lookOf(d);
+    return <Row key={d.id} icon={icon} hue={hue} title={d.title} detail={times > 1 ? `${d.detail} ${times} times.` : d.detail} value={clock(d.at)} onPress={known ? () => go(d.thread) : undefined} />;
+  };
   return (
     <Screen>
       <Title>Activity</Title>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
-        <Week days={days} chosen={shown.start} now={now} onChoose={(start) => setPicked(start === today ? null : start)} />
-        {isToday && !!running.length && (
-          <Section title="Working on">
+        <Alone />
+        {!!running.length && (
+          <Section title="Now">
             {running.map((w) => (
-              <Row key={w.id} icon="eye" title={w.title} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => go(w.thread)} />
+              <Row key={w.id} icon="eye" hue="work" title={w.title} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => go(w.thread)} />
             ))}
           </Section>
         )}
-        {isToday && !!reminders.length && (
+        {!!reminders.length && (
           <Section title="Coming up">
             {[...reminders].sort((a, b) => a.at - b.at).map((r) => (
               <Row
                 key={r.id}
                 icon={r.call ? 'phone' : 'bell'}
+                hue="time"
                 title={r.text}
                 detail={`${dayOf(r.at) === today ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}`}
-                action={<Round label={`Forget: ${r.text}`} icon="close" onPress={() => bot.stopKeeping(r.id)} />}
+                action={<Round label={`Forget: ${r.text}`} icon="close" fill="transparent" onPress={() => bot.stopKeeping(r.id)} />}
               />
             ))}
           </Section>
         )}
-        <Section title={nameOf(shown.start, now)}>
-          {shown.did.map((d) => {
-            const known = d.thread && threads.some((t) => t.id === d.thread);
-            return <Row key={d.id} icon={d.failed ? 'failed' : d.id.startsWith(`${d.thread}-`) ? 'chat' : 'done'} title={d.title} detail={`${clock(d.at)}. ${d.detail}`} onPress={known ? () => go(d.thread) : undefined} />;
-          })}
-          {!shown.did.length && (
-            <T tone="muted" style={{ padding: 20 }}>
-              {isToday ? 'Nothing yet today' : 'Nothing on this day'}
-            </T>
-          )}
-        </Section>
-        {isToday && !!watches.length && (
+        {!!watches.length && (
           <Section title="Watching">
             {watches.map((w) => (
-              <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
+              <Row key={w.id} icon="search" hue="watch" title={w.why} detail={`${w.call ? 'Calls you. ' : ''}Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" fill="transparent" onPress={() => bot.stopKeeping(w.id)} />} />
             ))}
           </Section>
         )}
-        {isToday && <Alone />}
+        <View style={{ gap: 12 }}>
+          <Week days={days} chosen={shown.start} now={now} onChoose={(start) => { setAll(false); setPicked(start === today ? null : start); }} />
+          <Section title={nameOf(shown.start, now)}>
+            {folded(told).map(entry)}
+            {all && folded(quiet).map(entry)}
+            {!!quiet.length && <Row title={`${quiet.length} ${quiet.length === 1 ? 'look' : 'looks'} with nothing to tell`} end="down" label={all ? 'Hide the looks with nothing to tell' : 'Show the looks with nothing to tell'} onPress={() => setAll(!all)} />}
+            {!shown.did.length && (
+              <T tone="muted" style={{ padding: 20 }}>
+                {isToday ? 'Nothing yet today' : 'Nothing on this day'}
+              </T>
+            )}
+          </Section>
+        </View>
       </ScrollView>
     </Screen>
   );
