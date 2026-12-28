@@ -7,6 +7,7 @@ import type { Verdict } from '../bot/unattended';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { afterDue } from '../logic/repeat';
+import { step as stepOf } from '../logic/geofence';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
@@ -210,6 +211,29 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     }
   }
 
+  /**
+   * Where the phone is, against the places it waits for. One they just reached becomes a reminder due now, so it comes the
+   * way one at a time does, then it is gone. Where they are is asked only while one waits, and stays on the phone.
+   */
+  async function places() {
+    if (!desk.world().placed.length) return;
+    const here = await deps.where().catch(() => null);
+    if (!here || desk.closed()) return;
+    const now = deps.now();
+    const looked = desk.world().placed.map((p) => ({ p, ...stepOf(p, p.inside, here) }));
+    const come = looked.filter((x) => x.entered).map((x) => x.p);
+    desk.set({
+      placed: looked.filter((x) => !x.entered).map((x) => ({ ...x.p, inside: x.inside })),
+      reminders: [...desk.world().reminders, ...come.map(({ id, thread, text, call, first }) => ({ id, thread, at: now, text, ...(call ? { call } : {}), ...(first ? { first } : {}) }))].sort((a, b) => a.at - b.at),
+    });
+    // The phone had nothing planned for these, so it is told here: a ring for a call, a note for the rest.
+    for (const r of come) {
+      const into = desk.thread(r.thread) ? r.thread : desk.here();
+      if (r.call) void (deps.sarvam() ? arrive(r.id) : Promise.resolve(null)).catch(() => null).then((said) => deps.notify({ title: 'Superbot', body: said ?? r.text, thread: into, call: 'asked' }));
+      else if (!(r.first && deps.sarvam()) && deps.looking() !== into) deps.notify({ title: 'Reminder', body: r.text, thread: into });
+    }
+  }
+
   function held() {
     const waiting = desk.world().held;
     if (!waiting.length || stopped()) return;
@@ -241,7 +265,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const { day: now, minute } = clockOf(deps.now());
     const world = desk.world();
     if (minute < QUIET_TO || world.morning >= now || stopped() || !deps.sarvam()) return;
-    if (!deps.memory() && !world.watches.length && !world.reminders.length) return;
+    if (!deps.memory() && !world.watches.length && !world.reminders.length && !world.placed.length) return;
     desk.set({ morning: now });
     tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())), about: AHEAD, title: 'Looked at the day ahead' });
   }
@@ -267,6 +291,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   return {
     arrive,
     async tick() {
+      await places();
       reminders();
       held();
       await checks();

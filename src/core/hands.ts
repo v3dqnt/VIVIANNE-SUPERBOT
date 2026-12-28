@@ -9,6 +9,7 @@ import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
 import { isEvery, spokenEvery } from '../logic/repeat';
+import { inside, radiusOf } from '../logic/geofence';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
@@ -129,6 +130,26 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.`, step: `Reminder: ${what}${often ? `, ${often}` : ''}` };
   }
 
+  /** Found on the map now, so that only where they are has to be known later, and that never leaves the phone. */
+  async function remindAtPlace(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+    const [what, place] = [text(args.text), text(args.place)];
+    const step = `Reminder at ${place || 'a place'}`;
+    if (!what || !place) return { text: 'Error: it needs text and a place.', step, failed: true };
+    // Only the words go to the map. Where they are stays on the phone, to know if they are there already.
+    const found = await deps.places.one(place);
+    if (!found || typeof found.lat !== 'number' || typeof found.lon !== 'number') return { text: `Error: ${place} is not on the map. Ask for the place with its town, or its address.`, step, failed: true };
+    const id = deps.uuid().slice(0, 8);
+    const radius = radiusOf(args.radius_m);
+    const here = await deps.where().catch(() => null);
+    const named = [found.title, found.place].filter(Boolean).join(', ');
+    const there = !!here && inside({ lat: found.lat, lon: found.lon, radius }, here);
+    // What they called it is kept, not the map's words, since it goes beside later turns.
+    desk.set({ placed: [...desk.world().placed, { id, thread: turn.thread, text: what, place: place.slice(0, 120), lat: found.lat, lon: found.lon, radius, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(here ? { inside: there } : {}) }] });
+    turn.outside = 2;
+    const note = there ? ' They are there now, so it comes the next time they arrive.' : here ? '' : ' Where they are is not known yet: the phone was not allowed to say, or could not find out. It comes once it can tell.';
+    return { text: `Set (id ${id}), for within ${radius} m of ${outside('the map', named)}.${note} Say which place it took, so they can tell if it is the wrong one.`, step: `Reminder at ${place}: ${what}` };
+  }
+
   async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
     const slug = args.tool;
     const why = text(args.why);
@@ -165,10 +186,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   }
 
   function stop(id: string): Done {
-    const { reminders, watches } = desk.world();
-    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
+    const { reminders, watches, placed } = desk.world();
+    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...placed.map((p) => ({ id: p.id, what: p.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
     if (!found) return { text: 'Error: nothing has that id.', step: 'Stop', failed: true };
-    desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+    desk.set({ reminders: reminders.filter((r) => r.id !== id), placed: placed.filter((p) => p.id !== id), watches: watches.filter((w) => w.id !== id) });
     deps.schedule(desk.world().reminders);
     return { text: 'Stopped.', step: `Stopped: ${found.what}` };
   }
@@ -256,6 +277,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return await watch(turn, args);
         case 'remind':
           return remind(turn, args);
+        case 'remind_at_place':
+          return await remindAtPlace(turn, args);
         case 'learn_words':
           // They go beside every turn, so only the person's own words may add to them, never an app's or a page's.
           if (turn.outside === 2 && args.forget !== true) return { text: 'Error: not after reading an app or the web. Ask them to say the words themselves.', step: 'Words', failed: true };

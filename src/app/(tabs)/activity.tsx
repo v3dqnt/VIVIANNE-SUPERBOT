@@ -104,6 +104,7 @@ export default function Activity() {
   const works = useWorld((w) => w.works);
   const watches = useWorld((w) => w.watches);
   const reminders = useWorld((w) => w.reminders);
+  const placed = useWorld((w) => w.placed);
   const log = useWorld((w) => w.log);
   const threads = useWorld((w) => w.threads);
   const [now, setNow] = useState(Date.now);
@@ -130,7 +131,7 @@ export default function Activity() {
             ))}
           </Section>
         )}
-        {isToday && !!reminders.length && (
+        {isToday && !!(reminders.length || placed.length) && (
           <Section title="Coming up">
             {[...reminders].sort((a, b) => a.at - b.at).map((r) => (
               <Row
@@ -139,6 +140,15 @@ export default function Activity() {
                 title={r.text}
                 detail={`${dayOf(r.at) === today ? 'Today' : new Date(r.at).toDateString().slice(4, 10)}, ${clock(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}`}
                 action={<Round label={`Forget: ${r.text}`} icon="close" onPress={() => bot.stopKeeping(r.id)} />}
+              />
+            ))}
+            {placed.map((p) => (
+              <Row
+                key={p.id}
+                icon={p.call ? 'phone' : 'place'}
+                title={p.text}
+                detail={`When you reach ${p.place}`}
+                action={<Round label={`Forget: ${p.text}`} icon="close" onPress={() => bot.stopKeeping(p.id)} />}
               />
             ))}
           </Section>

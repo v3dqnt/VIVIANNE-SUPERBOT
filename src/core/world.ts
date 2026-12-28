@@ -57,6 +57,8 @@ export type Question = { id: string; thread: string; at: number; text: string } 
   | { kind: 'connect'; app: string; url: string }
 );
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
+/** A reminder for when they reach a place. `inside`: where they were at the last look; not known at first. */
+export type Placed = { id: string; thread: string; text: string; place: string; lat: number; lon: number; radius: number; call?: boolean; first?: boolean; inside?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
 export type Watch = Check & { id: string; why: string; thread: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
@@ -78,6 +80,8 @@ export type World = {
   waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[] })[] };
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
+  /** Reminders that wait for a place instead of a time. */
+  placed: Placed[];
   watches: Watch[];
   log: Entry[];
   held: Held[];
@@ -100,7 +104,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], placed: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -142,6 +146,7 @@ export async function load(disk: Disk): Promise<World> {
   for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
+  if (Array.isArray(saved.placed)) world.placed = (saved.placed as Placed[]).filter((p) => fields(p) && typeof p.id === 'string' && typeof p.text === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.radius));
   world.unread = texts(saved.unread);
   world.words = texts(saved.words);
   const tools = fields(saved.tools);

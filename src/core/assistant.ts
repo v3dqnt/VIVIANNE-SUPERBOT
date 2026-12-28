@@ -235,8 +235,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       }
     },
     stopKeeping(id: string) {
-      const { reminders, watches } = desk.world();
-      desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+      const { reminders, placed, watches } = desk.world();
+      desk.set({ reminders: reminders.filter((r) => r.id !== id), placed: placed.filter((p) => p.id !== id), watches: watches.filter((w) => w.id !== id) });
       deps.schedule(desk.world().reminders);
     },
     pause: (paused: boolean) => desk.set({ paused }),

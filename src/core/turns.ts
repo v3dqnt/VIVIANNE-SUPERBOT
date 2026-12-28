@@ -87,9 +87,10 @@ const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === '
 
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
-  const { reminders, watches, questions } = desk.world();
+  const { reminders, placed, watches, questions } = desk.world();
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
+    ...placed.map((p) => `- reminder ${p.id}, on reaching ${p.place}${p.call ? ', with a call' : ''}: ${p.text}`),
     ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];

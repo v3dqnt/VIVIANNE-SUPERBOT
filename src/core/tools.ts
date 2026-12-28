@@ -92,6 +92,13 @@ export const PLANS: Tool[] = [
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
     every: { type: 'string', enum: ['day', 'weekday'], description: 'Only when they want it again at the same time each day, or each day from Monday to Friday. A morning or evening call with their day is call, find_out and every together.' },
   }, ['text']),
+  tool('remind_at_place', 'Remind the user of something when they reach a place, instead of at a time: when I get to the office, next time I am at the station. It comes once, then it is gone. The phone looks where it is while the app is open, and about every 15 to 30 minutes when it is closed, so it can come a little late. Not for a time; use remind for that.', {
+    text: text('What it is about, in full: then you only have this. For something to find out then, write what: the trains from Dadar.'),
+    place: text('The place, as the map knows it, with its town: Phoenix Mall, Pune. Their home or office only by its address.'),
+    radius_m: { type: 'integer', description: 'How near counts as there, in metres: 150 if they did not say; 50 to 5000.' },
+    call: { type: 'boolean', description: 'true when they ask to be called when they get there.' },
+    find_out: { type: 'boolean', description: 'true when it is something to look up or do then, not only to say.' },
+  }, ['text', 'place']),
   tool('learn_words', 'Keep names and words of theirs that hearing may get wrong: people, places, projects, slang. Keep one when they spell it for you, or correct how you heard it. They are kept with what you keep for them, so you read what they say with them in mind.', {
     words: { type: 'array', items: { type: 'string' }, description: 'Each as they write it: Priya, Ninesi, VIVIANNE.' },
     forget: { type: 'boolean', description: 'true to take these out again.' },
