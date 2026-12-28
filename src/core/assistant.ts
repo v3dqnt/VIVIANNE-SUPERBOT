@@ -248,6 +248,13 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** One app tool, taken away until it is allowed again, as on Settings, Permissions. */
     revoke: allowed.revoke,
     allow: allowed.allow,
+    /** All of one app, by its short name, `gmail`, also the tools it has not met yet. */
+    revokeApp: allowed.revokeApp,
+    allowApp: allowed.allowApp,
+    /** Watches stopped by taking something away, now that it is allowed again: started again, or let go. */
+    offered: allowed.offered,
+    watchAgain: allowed.watchAgain,
+    letGo: allowed.letGo,
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
 

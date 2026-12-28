@@ -6,6 +6,7 @@ import type { Json } from '../bot/rust';
 import type { Verdict } from '../bot/unattended';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
+import { off } from '../logic/permissions';
 import { afterDue } from '../logic/repeat';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
@@ -36,10 +37,11 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   const stopped = () => paused(mark, ID);
 
   function bot(): Bot {
-    const { tools, watches } = desk.world();
+    const { tools, watches, revoked } = desk.world();
     return {
       ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
-      read_tools: [...OWN_READS, ...tools.read], act_tools: [WORK, ...tools.act],
+      // What they took away is not one of its tools, while it stays sorted for when they allow it again.
+      read_tools: [...OWN_READS, ...tools.read.filter((t) => !off(revoked, t))], act_tools: [WORK, ...tools.act.filter((t) => !off(revoked, t))],
       checks: watches.map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
     };
@@ -116,7 +118,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
           if (call.name !== 'use_app' || !isSlug(slug)) return { call, tool: own(call.name), args: (call.args ?? {}) as Json };
           const tool = ruled(slug);
           // Met for the first time in this run: it is sorted before it is judged. One they took away is not one of its tools.
-          if (!run.offers(tool) && !desk.world().revoked.includes(tool)) (reads(slug) ? (run.read as Set<string>) : (run.act as Set<string>)).add(tool);
+          if (!run.offers(tool) && !off(desk.world().revoked, tool)) (reads(slug) ? (run.read as Set<string>) : (run.act as Set<string>)).add(tool);
           return { call, tool, args: (call.args?.args ?? {}) as Json };
         });
         const verdicts = run.admit(calls);
@@ -147,7 +149,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   /** One admitted call. All of them only look. */
   async function look(tool: string, args: Json, verdict: Verdict, halt: (verdict: Verdict) => void): Promise<string> {
-    if (verdict !== 'Run' || desk.world().revoked.includes(tool)) return 'Error: that is not one of your tools.';
+    if (verdict !== 'Run' || off(desk.world().revoked, tool)) return 'Error: that is not one of your tools.';
     const given = args as Record<string, unknown>;
     try {
       if (tool === own('recall')) return (await deps.memory()?.recall(given))?.text ?? 'Nothing found.';

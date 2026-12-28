@@ -11,6 +11,7 @@ import { translates, written } from './tongue';
 import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
+import { takenAway } from './permissions';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -92,7 +93,8 @@ export function keeping(desk: Desk): string {
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
     ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
-  ];
+    takenAway(desk.world()),
+  ].filter(Boolean);
   const { words } = desk.world();
   const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
   // Spoken words reach you as text, and a name hearing has not met comes out spelt some other way.

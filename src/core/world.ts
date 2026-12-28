@@ -91,6 +91,8 @@ export type World = {
   tools: { read: string[]; act: string[] };
   /** App tools the person took away, as the bot's rules name them. Nothing runs or watches them until they allow it again. */
   revoked: string[];
+  /** Watches stopped when their tool was taken away, offered back once it is allowed. */
+  parked: Watch[];
   paused: boolean;
   /** As `Ledger.save` wrote it. What cannot be read stops everything unasked until the person starts it over. */
   ledger: string | null;
@@ -102,7 +104,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, revoked: [], paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, revoked: [], parked: [], paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -141,7 +143,7 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news', 'parked'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);

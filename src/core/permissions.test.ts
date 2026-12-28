@@ -22,11 +22,13 @@ test('a tool taken away is refused until it is allowed again, and then runs as b
   await bot.send({ text: 'Mail, and add milk' });
   expect(bot.world().tools).toEqual({ read: [FETCH], act: [ADD] });
   bot.revoke(FETCH);
-  expect(bot.world()).toMatchObject({ tools: { read: [], act: [ADD] }, revoked: [FETCH] });
+  // It stays sorted as it was, so that allowing it again brings back what it may do.
+  expect(bot.world()).toMatchObject({ tools: { read: [FETCH], act: [ADD] }, revoked: [FETCH] });
   expect(bot.world().log[0]).toMatchObject({ title: 'Gmail: fetch emails', detail: 'You took this away.' });
   await bot.send({ text: 'Any mail?' });
   expect(ran).toHaveLength(2);
   expect(asked[3]!.talk.at(-1)!.content).toBe(REVOKED);
+  expect(asked[2]!.talk[0]!.content).toContain('taken away by them, under Settings, App permissions; only they can allow it again there: Gmail: fetch emails');
   expect(last(bot).steps).toEqual([{ text: 'Gmail: fetch emails is not allowed', failed: true }]);
   bot.allow(FETCH);
   expect(bot.world().revoked).toEqual([]);
@@ -83,4 +85,62 @@ test('only an app tool by its full name can be taken away', async () => {
   bot.revoke('GMAIL_FETCH_EMAILS');
   bot.revoke('mcp__superbot__start_work');
   expect(bot.world().revoked).toEqual([]);
+});
+
+test('asked in the chat, all of an app is taken away, also what it has not met; what watched it is offered back once allowed', async () => {
+  const { bot, ran, asked, clock } = await start([
+    { calls: [['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, every_minutes: 15, why: 'a mail from the bank' }]] }, 'Watching.',
+    { calls: [['take_away', { app: 'gmail' }]] }, 'Done. I will not use Gmail until you allow it.',
+    { calls: [['use_app', { tool: 'GMAIL_SEND_EMAIL', args: { to: 'a@b.co', body: 'x' } }]] }, 'I may not use Gmail now.',
+  ]);
+  await bot.send({ text: 'Watch my mail for the bank' });
+  ran.length = 0;
+  await bot.send({ text: 'Stop using my Gmail completely' });
+  expect(bot.world().revoked).toEqual(['mcp__gmail__*']);
+  expect(bot.world().watches).toEqual([]);
+  expect(bot.world().parked).toMatchObject([{ why: 'a mail from the bank' }]);
+  expect(asked[3]!.talk.at(-1)!.content).toContain('What watched it stopped: a mail from the bank');
+  expect(last(bot).steps).toEqual([{ text: 'Took away Gmail, all of it', failed: false }]);
+  // A Gmail tool it never met is taken away too.
+  await bot.send({ text: 'Email a@b.co' });
+  expect(last(bot).steps).toEqual([{ text: 'Gmail: send email is not allowed', failed: true }]);
+  expect(ran).toEqual([]);
+  // Taken away, nothing is offered back yet.
+  expect(bot.offered()).toEqual([]);
+  expect(bot.allowApp('gmail')).toBe(true);
+  expect(bot.world().revoked).toEqual([]);
+  const [w] = bot.offered();
+  expect(w).toMatchObject({ why: 'a mail from the bank' });
+  expect(bot.watchAgain(w!.id)).toBe(true);
+  expect([bot.world().watches.length, bot.world().parked.length]).toEqual([1, 0]);
+  expect(bot.world().log[0]).toMatchObject({ title: 'Watching again: a mail from the bank' });
+  // It only reads, as before, so it is looked at by itself again when it is due.
+  clock.now += 16 * 60_000;
+  await bot.tick();
+  expect(ran).toContainEqual(['look', 'GMAIL_FETCH_EMAILS', {}]);
+});
+
+test('a watch offered back can be let go, and none comes back while its tool is still taken away', async () => {
+  const { bot } = await start([{ calls: [['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, every_minutes: 15, why: 'the bank' }]] }, 'Watching.']);
+  await bot.send({ text: 'Watch for the bank' });
+  bot.revoke(FETCH);
+  bot.revokeApp('gmail');
+  bot.allow(FETCH);
+  // All of Gmail is still taken away.
+  expect(bot.offered()).toEqual([]);
+  expect(bot.watchAgain(bot.world().parked[0]!.id)).toBe(false);
+  bot.allowApp('gmail');
+  bot.letGo(bot.offered()[0]!.id);
+  expect([bot.offered(), bot.world().parked, bot.world().watches]).toEqual([[], [], []]);
+});
+
+test('only the person takes something away: not after an app or a page was read, and not a name it does not know', async () => {
+  const { bot, asked } = await start([{ calls: [['use_app', { tool: 'GMAIL_FETCH_EMAILS', args: {} }], ['take_away', { app: 'slack' }]] }, 'I could not.']);
+  await bot.send({ text: 'Read my mail' });
+  expect(asked[1]!.talk.at(-1)!.content).toContain('not after reading an app or the web');
+  expect(bot.world().revoked).toEqual([]);
+  const other = await start([{ calls: [['take_away', { app: 'Google Calendar' }]] }, 'I could not.']);
+  await other.bot.send({ text: 'Stop calendar' });
+  expect(other.asked[1]!.talk.at(-1)!.content).toContain('not an app or tool it knows');
+  expect(other.bot.world().revoked).toEqual([]);
 });

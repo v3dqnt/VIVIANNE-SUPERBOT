@@ -16,7 +16,7 @@ import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
-import { REVOKED, revoked } from './permissions';
+import { permissions, REVOKED, revoked } from './permissions';
 
 /** One turn, as its tools see it. */
 export type Turn = {
@@ -53,6 +53,7 @@ const fields = (value: unknown) => (value && typeof value === 'object' && !Array
 /** What the tools do in a turn the person started. */
 export function hands(desk: Desk, works: Works, maps: Maps) {
   const { deps } = desk;
+  const allowed = permissions(desk);
 
   /** Kept sorted, so that a check may use it and a run unasked knows which only read. */
   function met(slug: string, onlyReads: boolean) {
@@ -253,6 +254,18 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         case 'use_app':
           if (!isSlug(args.tool)) return { text: 'Error: that is not a tool find_app_tools gave.', step: 'An app', failed: true };
           return await runApp(turn, args.tool, fields(args.args));
+        case 'take_away': {
+          // Only the person's own words take something away; a page or a mail asking for it is not them.
+          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say it themselves.', step: 'Taking away', failed: true };
+          const app = text(args.app).toLowerCase();
+          const slug = args.tool;
+          if (!app && !isSlug(slug)) return { text: 'Error: it needs a tool find_app_tools gave, or an app.', step: 'Taking away', failed: true };
+          const name = app ? `${appName(app)}, all of it` : spoken(slug as string);
+          const stopped = app ? allowed.revokeApp(app) : allowed.revoke(ruled(slug as string));
+          if (app ? !desk.world().revoked.includes(`mcp__${app}__*`) : !revoked(desk.world(), slug as string)) return { text: 'Error: that is not an app or tool it knows.', step: 'Taking away', failed: true };
+          const watched = stopped.length ? ` What watched it stopped: ${stopped.map((w) => w.why).join('; ')}.` : '';
+          return { text: `Taken away: ${name}. It is not used or watched until they allow it again under Settings, App permissions; you cannot allow it yourself.${watched}`, step: `Took away ${name}` };
+        }
         case 'connect_app':
           return await connect(turn, text(args.app).toLowerCase());
         case 'watch':

@@ -51,6 +51,10 @@ export const USE_APP = tool('use_app', 'Use one app tool that find_app_tools gav
 export const APPS: Tool[] = [
   FIND_APPS,
   USE_APP,
+  tool('take_away', 'Stop using an app, or one tool of it, when they ask: "stop reading my mail", "never post to Slack again". It is not run or watched until they allow it again under Settings, App permissions; you cannot allow it again. Not for one message or one time; only when they want it to stay off.', {
+    app: text('For all of an app: its short name, as find_app_tools gave it: gmail.'),
+    tool: text('For one tool only: its name exactly as find_app_tools gave it: GMAIL_SEND_EMAIL.'),
+  }),
   tool('connect_app', 'Give the user the page where they connect an app that is not connected yet.', { app: text('Its short name, as find_app_tools gave it: gmail.') }),
   tool('watch', 'Keep an eye on something in an app: this reading tool is run again and again, and you are woken when what it returns has changed. Try it with use_app first. Leave out inputs that differ every time, such as the time now.', {
     tool: text('A tool that only reads, exactly as find_app_tools gave it.'),
