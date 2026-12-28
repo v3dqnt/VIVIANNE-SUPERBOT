@@ -21,4 +21,5 @@
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.
 - `conversations.tsx`: every conversation of the account. One opens in the chat.
 - `share-bot.tsx`: Bots. Which bot it speaks as, with Back to Superbot; the kept bots, to use, share, rename or forget; the bot as a file, through the share sheet; and a pasted one compared with it before it is kept.
+- `live.tsx`: Work. What is being worked on now and what ended lately; one run as it goes, line by line with times, following the end, with its screen, the controls its source has, how it ended, and the conversation one press away. Opened from Activity and from the eye beside a reply that is working.
 - `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.
