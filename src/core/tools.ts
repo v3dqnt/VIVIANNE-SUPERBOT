@@ -53,9 +53,16 @@ export const USE_APP = tool('use_app', 'Use one app tool that find_app_tools gav
   tool: text('Its name, exactly.'),
   args: { type: 'object', description: 'Its inputs.' },
 });
+/** A change for them to decide on: nothing runs before their yes. */
+export const PROPOSE = tool('propose', 'Suggest a change in their apps that they did not ask for, such as moving an event: it waits on a card for their yes.', {
+  tool: text('The tool that would make it, as find_app_tools gave it.'),
+  args: { type: 'object', description: 'All of its inputs.' },
+  why: text('Why, in one line they will read.'),
+});
 export const APPS: Tool[] = [
   FIND_APPS,
   USE_APP,
+  PROPOSE,
   tool('connect_app', 'Give the user the page where they connect an app that is not connected yet.', { app: text('Its short name, as find_app_tools gave it: gmail.') }),
   tool('watch', 'Run a reading tool again and again and tell the user about new items. Try it with use_app first. No inputs that differ every time.', {
     tool: text('A tool that only reads, as find_app_tools gave it.'),

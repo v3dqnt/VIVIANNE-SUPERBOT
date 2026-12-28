@@ -234,14 +234,23 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
       void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2, undefined, card ? [card] : undefined);
     },
-    /** Not as it is: it writes the letter again, with what the person wants changed. What was written is gone, so it cannot be sent any more. */
+    /**
+     * Not as it is: it puts it forward again with what they said. The old card is used up first, so it cannot be run any
+     * more, and whatever the turn makes of the comment waits on a card of its own, in auto mode too.
+     */
     revise(id: number, wish: string) {
       const item = desk.approved(id);
-      if (!item) throw new Error('That draft is no longer open.');
+      if (!item) throw new Error('That card is no longer open.');
       const slug = slugOf(item.tool);
       desk.log(spoken(slug), 'You asked for changes.', 'done', item.thread);
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
-      void turns.goOn(thread, `(They want this changed before it is sent: ${wish}\nNothing was sent. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it.)`, 2);
+      const said = `(They want this changed before it is done: ${wish}\nNothing was done. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it, or say why not.)`;
+      void desk
+        .save()
+        .then(() => turns.goOn(thread, said, 2, undefined, undefined, true))
+        // Their comment could not be taken up: the card comes back, so it is not lost.
+        .then(({ failed }) => void (failed && desk.needs(item.tool, item.args, thread, item.why ?? '', (item.files ?? []).map(deps.file), item.earlier)))
+        .catch(() => {});
     },
     refuse(id: number) {
       const item = desk.approved(id);

@@ -5,13 +5,13 @@ import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanim
 import type { Approval, CallApproval, JobApproval } from '../client/types';
 import { argRows, destructive, plain, press, type Press, type Step, timeLeft, toolTitle } from '../logic/approvals';
 import { draftOf } from '../logic/cards/drafts';
-import { slugOf } from '../core/apps';
+import { slugOf, WORK } from '../core/apps';
 import type { Say } from '../logic/jobs';
 import { DraftCard } from './cards/DraftCard';
 import { feel } from './feel';
 import { HoldButton } from './HoldButton';
 import { Icon } from './Icon';
-import { Button, T, usePalette } from './kit';
+import { Button, Field, T, usePalette } from './kit';
 import { useApp, useWorld } from './state';
 
 type Answered = (said: string) => void;
@@ -115,6 +115,8 @@ function CallCard({ approval, onAnswered }: { approval: CallApproval; onAnswered
   const { bot, settings } = useApp();
   const [step, setStep] = useState<Step>('asking');
   const [problem, setProblem] = useState('');
+  // `null`: they are not writing a comment.
+  const [comment, setComment] = useState<string | null>(null);
   const [shownAt] = useState(Date.now);
   // Read by the next tap before React has redrawn.
   const current = useRef<Step>('asking');
@@ -147,6 +149,16 @@ function CallCard({ approval, onAnswered }: { approval: CallApproval; onAnswered
     } catch (error) {
       go('asking');
       setProblem(error instanceof Error ? error.message : 'Your answer did not count. Try again.');
+    }
+  }
+
+  function send() {
+    if (!comment?.trim()) return;
+    try {
+      bot.revise(Number(approval.id), comment.trim());
+      onAnswered(`Commented on: ${what}`);
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Your comment did not arrive. Try again.');
     }
   }
 
@@ -196,7 +208,17 @@ function CallCard({ approval, onAnswered }: { approval: CallApproval; onAnswered
         </T>
       )}
 
-      {step === 'asking' && (
+      {step === 'asking' && approval.tool !== WORK && comment !== null && (
+        <View style={{ gap: 10 }}>
+          <Field accessibilityLabel="Your comment" placeholder="What should change" multiline maxLength={2_000} value={comment} onChangeText={setComment} style={{ maxHeight: 140 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button label="Go back" style={{ flex: 1 }} onPress={() => setComment(null)} />
+            <Button label="Send comment" kind="primary" disabled={!comment.trim()} style={{ flex: 1 }} onPress={send} />
+          </View>
+        </View>
+      )}
+      {step === 'asking' && comment === null && approval.tool !== WORK && <Button label="Comment" onPress={() => setComment('')} />}
+      {step === 'asking' && comment === null && (
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button label="Refuse" style={{ flex: 1 }} onPress={() => void on('refuse')} />
           <Button

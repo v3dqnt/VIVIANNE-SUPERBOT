@@ -81,7 +81,7 @@ export function lines(messages: Message[]): Line[] {
   return out[0]?.role === 'assistant' ? [{ role: 'user', content: '(You wrote first.)' }, ...out] : out;
 }
 
-type Hidden = { text: string; outside: Turn['outside']; /** To be seen under the reply. */ cards?: Card[] };
+type Hidden = { text: string; outside: Turn['outside']; /** To be seen under the reply. */ cards?: Card[]; cardsOnly?: boolean };
 type Reply = { text: string; outside: Turn['outside']; cards?: Card[]; /** The chosen language it was written in. */ tongue?: string };
 /** Whose words a message in the conversation may carry. */
 const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === 'bot' && m.job) ? 1 : 0);
@@ -142,6 +142,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       files,
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
       aloud: !!aloud,
+      ...(hidden?.cardsOnly ? { cardsOnly: true } : {}),
     };
     const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
@@ -277,9 +278,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       return queue(() => take(id, mine.id, reply.id, said));
     },
     /** Goes on after something happened that the person agreed to. */
-    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string, cards?: Card[]) {
+    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string, cards?: Card[], cardsOnly?: boolean) {
       const reply = desk.say(id, '', { streaming: true });
-      return queue(() => run(id, reply.id, aloud, [], { text, outside, ...(cards ? { cards } : {}) }));
+      return queue(() => run(id, reply.id, aloud, [], { text, outside, ...(cards ? { cards } : {}), ...(cardsOnly ? { cardsOnly } : {}) }));
     },
     stop: (reply: string) => void stopped.add(reply),
   };

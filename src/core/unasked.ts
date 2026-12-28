@@ -14,7 +14,8 @@ import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News, Watch } from './world';
 import { translates, written } from './tongue';
-import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
+import { proposal } from './proposals';
+import { FIND_APPS, MEMORY, PROPOSE, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
 import { type How, VERDICT, verdictOf } from './verdict';
 import { AHEAD, changed, due, finished, morning, PERSONA, SUBJECTS, today, UNREACHED } from './words';
@@ -84,7 +85,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   }
 
   function offered() {
-    return [...(deps.memory() ? RECALL : []), ...(deps.apps() ? [FIND_APPS, USE_APP] : []), ...(deps.computers() ? [START_WORK] : [])];
+    return [...(deps.memory() ? RECALL : []), ...(deps.apps() ? [FIND_APPS, USE_APP, PROPOSE] : []), ...(deps.computers() ? [START_WORK] : [])];
   }
 
   /** Kept until it was thought about. News of a kind that still waits becomes one, from the first `before` to the last `after`. */
@@ -144,6 +145,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const run = policy(me, left, stopped);
     let text = '';
     let done = true;
+    // The reason each suggested call came with, for its card.
+    const whys = new Map<Json, string>();
     try {
       const beside = await deps.memory()?.beside({ request: about, history: '', thread, begins: true });
       const talk: Line[] = [
@@ -156,6 +159,15 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
         if (!thought.calls.length) break;
         const calls = thought.calls.map((call) => {
           const slug = call.args?.tool;
+          const made = call.name === 'propose' ? proposal(desk.world().tools, call.args) : null;
+          if (made) {
+            // It is never run here: as something that acts, it ends the run on the person's list.
+            const tool = ruled(made.slug);
+            (run.read as Set<string>).delete(tool);
+            (run.act as Set<string>).add(tool);
+            whys.set(made.args as Json, made.why);
+            return { call, tool, args: made.args as Json };
+          }
           if (call.name !== 'use_app' || !isSlug(slug)) return { call, tool: own(call.name), args: (call.args ?? {}) as Json };
           const tool = ruled(slug);
           // Met for the first time in this run: it is sorted before it is judged.
@@ -179,7 +191,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const halt = run.halted();
     const verdict = verdictOf(text);
     if (halt?.verdict === 'NeedsYou') {
-      desk.needs(halt.tool, halt.args, thread, verdict.say || 'It thinks this is the next step.');
+      desk.needs(halt.tool, halt.args, thread, whys.get(halt.args) ?? (verdict.say || 'It thinks this is the next step.'));
       desk.log('Wants to do something', verdict.say || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
       // What they chose for this holds: the model only judges whether there is anything to say.

@@ -18,6 +18,7 @@ import { full, pace, seenIn } from './looks';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
+import { CARDS_ONLY, NOT_A_PROPOSAL, proposal } from './proposals';
 import { stamp } from './words';
 
 /** One turn, as its tools see it. */
@@ -33,6 +34,8 @@ export type Turn = {
   outside: 0 | Outside;
   /** They listen, and may not be looking. */
   aloud?: boolean;
+  /** This turn only puts things forward: it looks, and whatever acts waits on a card. */
+  cardsOnly?: boolean;
   /** What reading tools gave in this turn, for showing it. */
   results?: Map<string, { text: string; from: string }>;
 };
@@ -66,6 +69,22 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     desk.set({ tools: onlyReads ? { read: [...read, tool], act: act.filter((t) => t !== tool) } : { read: read.filter((t) => t !== tool), act: [...act, tool] } });
   }
 
+  /** One exact call on a card. A letter written again takes the place of the one before it. */
+  function onCard(turn: Turn, slug: string, args: Record<string, unknown>, why: string) {
+    if (tells(slug)) {
+      const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
+      for (const n of old) desk.approved(n.id);
+    }
+    desk.needs(ruled(slug), args as Json, turn.thread, why);
+  }
+
+  function propose(turn: Turn, args: Record<string, unknown>): Done {
+    const made = proposal(desk.world().tools, args);
+    if (!made) return { text: NOT_A_PROPOSAL, step: 'A suggestion', failed: true };
+    onCard(turn, made.slug, made.args, made.why);
+    return { text: 'Not done: it is on a card here with your reason, and waits for their yes.', step: `${spoken(made.slug)} is suggested` };
+  }
+
   async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };
@@ -74,24 +93,21 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const letter = tells(slug);
     const wait = (): Done => {
       if (letter) {
-        // Written again, it takes the place of the one before it.
-        const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
-        for (const n of old) desk.approved(n.id);
-        desk.needs(ruled(slug), args as Json, turn.thread, '');
+        onCard(turn, slug, args, '');
         return { text: `Not sent yet: they see it on a card here, with Send, Revise and Cancel. Say in one short line that it is ready${turn.aloud ? ', who it is for and what it says in short' : ', and do not repeat it'}.`, step: `${spoken(slug)} is ready for you to send` };
       }
-      desk.needs(ruled(slug), args as Json, turn.thread, `It wants to do this in ${spoken(slug).split(':')[0]}.`);
+      onCard(turn, slug, args, `It wants to do this in ${spoken(slug).split(':')[0]}.`);
       return { text: 'Not done yet: this one waits for the person to say yes, on a card right here in the conversation. Tell them so, and what it is.', step: `${spoken(slug)} waits for your yes` };
     };
     let only = reads(slug) && !desk.world().tools.act.includes(ruled(slug));
-    if (!only && (letter || grave(slug) || !deps.auto() || (turn.outside && outward(slug, args)))) return wait();
+    if (!only && (letter || grave(slug) || !deps.auto() || turn.cardsOnly || (turn.outside && outward(slug, args)))) return wait();
     if (only && turn.outside && leads(args)) return wait();
     let ran = await apps.run(only ? 'look' : 'act', slug, args);
     if (!ran.ok && ran.refused && only) {
       // Its name says it reads and Composio says it does not.
       only = false;
       met(slug, false);
-      if (!deps.auto() || (turn.outside && outward(slug, args))) return wait();
+      if (!deps.auto() || turn.cardsOnly || (turn.outside && outward(slug, args))) return wait();
       ran = await apps.run('act', slug, args);
     }
     if (!ran.ok && ran.refused) return wait();
@@ -253,7 +269,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
       card('code', `Run this on your computer: ${title}`);
       return { text: 'Not started. On a card right here in the conversation they pick the model, the mode and how hard it thinks, then start it; their computer finds the project. Say so in one short line.', step: `${title} waits for your pick` };
     }
-    if (!deps.auto() || turn.outside === 2) {
+    if (!deps.auto() || turn.cardsOnly || turn.outside === 2) {
       card('superbot', `Give this to your computer: ${title}`);
       return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
     }
@@ -266,6 +282,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   async function use(turn: Turn, name: string, args: Record<string, unknown> | null): Promise<Done> {
     if (!args) return { text: 'Error: the inputs were not readable JSON.', step: name, failed: true };
     if (desk.closed()) return { text: 'Error: the person signed out.', step: name, failed: true };
+    if (turn.cardsOnly && !CARDS_ONLY.includes(name)) return { text: 'Error: not while changing a suggestion.', step: name.replaceAll('_', ' '), failed: true };
     try {
       switch (name) {
         case 'remember':
@@ -317,6 +334,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         case 'use_app':
           if (!isSlug(args.tool)) return { text: 'Error: that is not a tool find_app_tools gave.', step: 'An app', failed: true };
           return await runApp(turn, args.tool, fields(args.args));
+        case 'propose':
+          return propose(turn, args);
         case 'connect_app':
           return await connect(turn, text(args.app).toLowerCase());
         case 'watch':
