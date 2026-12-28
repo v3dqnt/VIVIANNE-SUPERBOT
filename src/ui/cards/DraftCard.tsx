@@ -22,7 +22,7 @@ function Line({ name, value }: { name: string; value: string }) {
       <T type="small" tone="muted" style={{ width: 56 }}>
         {name}
       </T>
-      <T type="small" selectable style={{ flex: 1, fontFamily: 'Quicksand-SemiBold' }}>
+      <T type="small" selectable style={{ flex: 1, fontFamily: 'GeneralSans-Semibold' }}>
         {value}
       </T>
     </View>
@@ -93,7 +93,7 @@ export function DraftCard({ approval, draft, onAnswered }: { approval: CallAppro
         {!!draft.body && <T selectable>{whole ? draft.body : `${draft.body.slice(0, LONG).trimEnd()}…`}</T>}
         {!whole && (
           <Pressable accessibilityRole="button" onPress={() => setWhole(true)} style={{ minHeight: 48, justifyContent: 'center' }}>
-            <T type="small" style={{ fontFamily: 'Quicksand-Bold' }}>
+            <T type="small" style={{ fontFamily: 'GeneralSans-Bold' }}>
               Read all of it
             </T>
           </Pressable>

@@ -57,7 +57,7 @@ export const START_WORK = tool('start_work', "Give work to Vivianne on the user'
   call: { type: 'boolean', description: 'true when they ask to be called once it is done.' },
   then: then('it is done'),
 }, ['kind', 'title', 'task']);
-export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
+export const FIND_WORK = tool('find_work', "Search work memory including delegated jobs, cloud sandbox runs, and conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
   words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
 });
 
@@ -111,7 +111,7 @@ export const APPS: Tool[] = [
     title: text("Path to each one's name, from the thing."),
     values: { type: 'array', description: 'Up to six more to show.', items: { type: 'object', properties: { label: text('What it is.'), path: text('Path from the thing.'), type: { type: 'string', enum: ['text', 'number', 'money', 'date', 'person', 'status', 'progress', 'link'] } }, required: ['label', 'path'] } },
   }, ['tool', 'title']),
-  tool('ask_for_me', 'Ask someone or a service for information the user needs, for them: you write the message, they see it on a card and press Send, and you watch for the answer and tell them what it says. Only when they asked you to find something out from someone. Not to just send a message, and not to agree, buy or promise anything. It stops by itself once you told them the answer.', {
+  tool('ask_for_me', 'Ask someone or a service for information the user needs, for them: you write the message, they see it on a card and press Send, and you watch for the answer and tell them what it says. First check authorized read tools for missing facts. If the task needs an answer from a known recipient, prepare the question without requiring a separate instruction. Always leave sending to the user. Not to just send a message, and not to agree, buy or promise anything. It stops by itself once you told them the answer.', {
     who: text('Who is asked: Priya, or the gas company.'),
     question: text('What they want to know, in a sentence: when the lease starts.'),
     send_tool: text('The tool that sends the message, exactly as find_app_tools gave it: GMAIL_SEND_EMAIL.'),

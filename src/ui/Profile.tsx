@@ -81,6 +81,7 @@ export function Profile() {
             <View accessibilityLabel="Loading your account" style={{ width: 168, height: 12, marginVertical: 4, borderRadius: 6, backgroundColor: palette.surface3 }} />
           )}
         </View>
+        <T type="small" tone="muted">Hub requests · {now ? account?.requests ?? 'Unavailable' : 'Loading…'}</T>
         {!!account?.bio.trim() && <T numberOfLines={6}>{account.bio.trim()}</T>}
         {!!trouble && (
           <T type="small" tone="warning" accessibilityLiveRegion="polite">

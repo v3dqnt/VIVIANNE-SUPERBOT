@@ -86,7 +86,7 @@ export function Thing({ card, item, spot, open, onOpen, onFirst }: { card: Card;
         <Lead kind={kind} item={item} index={spot.item} />
         <View style={{ flex: 1, minWidth: 0, justifyContent: 'center', gap: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            <T type="row" numberOfLines={open ? undefined : spoken ? 1 : 2} style={{ flex: 1, ...(item.fresh ? { fontFamily: 'Quicksand-Bold' } : {}), ...(item.done && kind === 'task' ? { textDecorationLine: 'line-through', color: palette.muted } : {}) }}>
+            <T type="row" numberOfLines={open ? undefined : spoken ? 1 : 2} style={{ flex: 1, ...(item.fresh ? { fontFamily: 'GeneralSans-Bold' } : {}), ...(item.done && kind === 'task' ? { textDecorationLine: 'line-through', color: palette.muted } : {}) }}>
               {top}
             </T>
             {!!time && (

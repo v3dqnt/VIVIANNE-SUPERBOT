@@ -69,6 +69,7 @@ export function deedsOf(app: string, kind: Kind, item: Item): Deed[] {
   }
   if (kind === 'task' && has(item, 'task') && !item.done) {
     if (app === 'googletasks' && has(item, 'list')) add('done', 'tap', 'Mark done', 'Done', 'GOOGLETASKS_PATCH_TASK', { tasklist_id: ids.list, task_id: ids.task, status: 'completed' });
+    if (app === 'clickup') add('more', 'look', 'View task', '', 'CLICKUP_GET_TASK', { task_id: ids.task });
     if (app === 'todoist') add('done', 'tap', 'Mark done', 'Done', 'TODOIST_CLOSE_TASK', { task_id: ids.task });
     if (app === 'asana') add('done', 'tap', 'Mark done', 'Done', 'ASANA_UPDATE_A_TASK', { task_gid: ids.task, data: { completed: true } });
     if (app === 'asana') write('comment', 'Comment', 'Comment sent', 'ASANA_CREATE_TASK_COMMENT', { task_id: ids.task }, 'text', 'Your comment');

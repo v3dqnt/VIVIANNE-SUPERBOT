@@ -41,7 +41,20 @@ export async function findWork(desk: Desk, query: string): Promise<string> {
     .filter((f) => !wanted.length || f.score > 0)
     .sort((a, b) => b.score - a.score || b.t.at - a.t.at)
     .slice(0, MOST);
-  return found
+  const jobs = workHistory(desk.world()).filter((j) => wanted.every((w) => j.search.includes(w))).slice(0, MOST)
+    .map(({ work, detail }) => '- Job ' + oneLine(work.title) + ' · ' + stamp(work.at) + ' · ' + oneLine(detail));
+  const conversations = found
     .map(({ t, home, text }) => `- id ${t.id}: ${oneLine(t.title) || 'untitled'}. Project ${home.folder || 'none'}, on ${home.name}. ${home.over ? 'Its turn is over' : 'In the middle of a turn'}, ${stamp(t.at)}.${text ? ` "${oneLine(text)}"` : ''}`)
     .join('\n');
+  return [conversations, ...jobs].filter(Boolean).join('\n');
+}
+
+export function workHistory({ threads, works }: Pick<ReturnType<Desk['world']>, 'threads' | 'works'>) {
+  const byId = new Map(threads.map((thread) => [thread.id, thread]));
+  return [...works].sort((a, b) => b.at - a.at).map((work) => {
+    const message = byId.get(work.thread)?.messages.find((m) => m.id === work.message);
+    const detail = [work.on, work.state, work.handed, message?.doing, message?.text].filter(Boolean).join(' · ');
+    const search = [work.title, work.job, detail, ...(message?.steps ?? []).map((s) => s.text)].join(' ').toLowerCase();
+    return { work, detail, search };
+  });
 }

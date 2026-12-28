@@ -225,6 +225,11 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       // One after another: what a call may do depends on what the one before it read.
       for (const call of thought.calls) {
         const began = deps.now();
+        const subject = call.name === 'web_search' ? call.args?.query : call.name === 'find_work' ? call.args?.words : undefined;
+        const label = call.name === 'use_app' && typeof call.args?.tool === 'string'
+          ? call.args.tool.replaceAll('_', ' ').toLowerCase()
+          : ({ web_search: 'Searching the web', find_work: 'Searching work memory', recall: 'Checking memory', find_app_tools: 'Finding app actions', ask_for_me: 'Preparing a question', start_work: 'Starting a job', find_places: 'Looking up places' } as Record<string, string>)[call.name] ?? call.name.replaceAll('_', ' ');
+        desk.patch(id, reply, { doing: label + (typeof subject === 'string' && subject.trim() ? ' · ' + subject.trim().slice(0, 64) : '…') });
         const done: Done = stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
         stats.longestMs = Math.max(stats.longestMs, deps.now() - began);
         stats.output += done.text.length;
@@ -232,7 +237,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
         found.push({ step: done.step, text: done.text });
         steps.push({ text: done.step, failed: !!done.failed });
         if (done.card) cards.push(done.card);
-        desk.patch(id, reply, { steps: [...steps] });
+        desk.patch(id, reply, { steps: [...steps], doing: undefined });
         talk.push({ role: 'tool', tool_call_id: call.id, content: done.text });
       }
       // Code to run, too much read, or a step too slow: it stops here rather than go on to its last step.

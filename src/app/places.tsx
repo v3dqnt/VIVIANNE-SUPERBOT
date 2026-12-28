@@ -62,7 +62,48 @@ export default function Places() {
           Save a place, then ask in chat for a reminder when you arrive. Turn on background location below for reminders while the app is closed.
         </T>
         {!!saved && <T type="small" tone="success" accessibilityLiveRegion="polite" style={{ paddingHorizontal: 20 }}>{saved}</T>}
-        <Section title="Waiting for a place">
+        <Section title="Your places">
+          {named.length ? (
+            named.map((n) => <Row key={n.name} icon="place" title={title(n.name)} detail={n.label} action={<Round label={`Forget ${n.name}`} icon="close" onPress={() => bot.forgetPlace(n.name)} />} />)
+          ) : (
+            <T tone="muted" style={{ padding: 20 }}>
+              None yet. Save home or work here, or say in the chat: this is home.
+            </T>
+          )}
+        </Section>
+
+        <Section title="Use current location">
+          <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {QUICK.map((q) => (
+                <Button key={q} label={busy === q ? 'Saving…' : `Set ${q}`} disabled={!!busy} style={{ flex: 1 }} onPress={() => void save(q, { here: true })} />
+              ))}
+            </View>
+            {problem?.quick && (
+              <T type="small" tone="danger" accessibilityLiveRegion="polite">
+                {problem.why}
+              </T>
+            )}
+          </View>
+        </Section>
+
+        <Section title="Add a place">
+          <View style={{ padding: 20, gap: 12 }}>
+            <Field accessibilityLabel="Name" placeholder="Name, such as gym" value={name} onChangeText={setName} autoCorrect={false} maxLength={40} />
+            <T type="small" tone="muted">Pick a point on the map, or enter an address and tap Save.</T>
+            <Field accessibilityLabel="Address"  placeholder="Street address and city" value={address} onChangeText={setAddress} />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button label="Pick on map" icon="place" disabled={!name.trim() || !!busy} style={{ flex: 1 }} onPress={() => router.push({ pathname: '/pick-place', params: { name: name.trim() } })} />
+              <Button label={busy && busy === name.trim() ? 'Saving…' : 'Save'} kind="primary" disabled={!name.trim() || !address.trim() || !!busy} style={{ flex: 1 }} onPress={() => void save(name.trim(), { address: address.trim() })} />
+            </View>
+            {problem && !problem.quick && (
+              <T type="small" tone="danger" accessibilityLiveRegion="polite">
+                {problem.why}
+              </T>
+            )}
+          </View>
+        </Section>
+        <Section title="Arrival reminders">
           {placed.length ? (
             placed.map((p) => (
               <Row
@@ -92,51 +133,11 @@ export default function Places() {
               <T type="small" tone="muted">
                 Allow background location so your phone can report arrivals while the app is closed. Delivery can depend on Android settings.
               </T>
-              <Button label="Allow all the time" icon="place" onPress={() => void allow()} />
+              <Button label="Enable background location" icon="place" onPress={() => void allow()} />
             </View>
           )}
         </Section>
 
-        <Section title="Your places">
-          {named.length ? (
-            named.map((n) => <Row key={n.name} icon="place" title={title(n.name)} detail={n.label} action={<Round label={`Forget ${n.name}`} icon="close" onPress={() => bot.forgetPlace(n.name)} />} />)
-          ) : (
-            <T tone="muted" style={{ padding: 20 }}>
-              None yet. Save home or work here, or say in the chat: this is home.
-            </T>
-          )}
-        </Section>
-
-        <Section title="Save where you are now">
-          <View style={{ padding: 20, gap: 12 }}>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              {QUICK.map((q) => (
-                <Button key={q} label={busy === q ? 'Saving…' : `This is ${q}`} disabled={!!busy} style={{ flex: 1 }} onPress={() => void save(q, { here: true })} />
-              ))}
-            </View>
-            {problem?.quick && (
-              <T type="small" tone="danger" accessibilityLiveRegion="polite">
-                {problem.why}
-              </T>
-            )}
-          </View>
-        </Section>
-
-        <Section title="Save another place">
-          <View style={{ padding: 20, gap: 12 }}>
-            <Field accessibilityLabel="Name" placeholder="Name, such as gym" value={name} onChangeText={setName} autoCorrect={false} maxLength={40} />
-            <Field accessibilityLabel="Address" placeholder="Address, with its town" value={address} onChangeText={setAddress} />
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Button label="On the map" icon="place" disabled={!name.trim() || !!busy} style={{ flex: 1 }} onPress={() => router.push({ pathname: '/pick-place', params: { name: name.trim() } })} />
-              <Button label={busy && busy === name.trim() ? 'Saving…' : 'Save'} kind="primary" disabled={!name.trim() || !address.trim() || !!busy} style={{ flex: 1 }} onPress={() => void save(name.trim(), { address: address.trim() })} />
-            </View>
-            {problem && !problem.quick && (
-              <T type="small" tone="danger" accessibilityLiveRegion="polite">
-                {problem.why}
-              </T>
-            )}
-          </View>
-        </Section>
       </ScrollView>
     </Screen>
   );

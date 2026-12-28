@@ -204,3 +204,14 @@ test('days before and after now', () => {
   expect(span({ at: at(27, 23), until: at(28, 1) }, now)).toBe('Tomorrow, 23:00 to Mon, 01:00');
   expect(span({ at: at(27, 0), until: at(27, 0), day: true }, now)).toBe('Tomorrow, all day');
 });
+
+test('ClickUp keeps its nested status and opens the exact task', () => {
+  const card = give('CLICKUP_GET_TASKS', { tasks: [{ id: 'ab', name: 'Release', status: { status: 'review' } }] })!;
+  expect(card.items[0]).toMatchObject({ title: 'Release', state: 'Review' });
+  expect(deedsOf(card.app, card.kind, card.items[0]!)[0]).toMatchObject({ slug: 'CLICKUP_GET_TASK', args: { task_id: 'ab' } });
+});
+
+test('Bitbucket pull requests use the web link and provider id', () => {
+  const card = give('BITBUCKET_LIST_PULL_REQUESTS', { values: [{ id: 7, title: 'Ship', links: { html: { href: 'https://bitbucket.org/a/b/pull-requests/7' } } }] })!;
+  expect(card.items[0]).toMatchObject({ title: 'Ship', ids: { number: '7' }, url: 'https://bitbucket.org/a/b/pull-requests/7' });
+});

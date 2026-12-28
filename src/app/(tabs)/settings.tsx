@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { STEPS } from '../../phone/engine';
+import { useWhileOpen } from '../../ui/live';
+import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { BRAIN } from '../../core/sarvam';
@@ -48,6 +50,9 @@ function Leave() {
 
 export default function SettingsScreen() {
   const { engine, sarvam, shared, apps, settings, person, service, models, machines } = useApp();
+  const { bot } = useApp();
+  const [spent, setSpent] = useState<number | null>(null);
+  useWhileOpen(useCallback(async () => setSpent(bot.used()), [bot]));
   const whatIfs = useWorld((w) => w.whatIfs.length);
   const bots = useWorld((w) => w.bots.length);
   const wearing = useWorld((w) => w.wearing);
@@ -62,11 +67,14 @@ export default function SettingsScreen() {
         <Fade to="up" height={12} />
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 32, gap: 28 }}>
           <Profile />
+          <Section title="Usage and limits">
+            <Row icon="clock" title="Background steps today" value={spent == null ? 'Unavailable' : spent + ' / ' + STEPS} detail="Resets daily. Chat messages don’t count toward this limit." />
+          </Section>
 
           <Section title="Superbot">
             {(sarvam || service) && <Row icon="chat" hue="work" title="Model" value={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
-            <Row icon="place" hue="work" title="Places" detail="Reminders for a place, and home and work." onPress={() => router.push('/places')} />
-            <Row icon="user" hue="work" title="Bots" detail="Speak as a kept bot, share this one, or import one." value={wearing?.name ?? 'Superbot'} onPress={() => router.push('/share-bot')} />
+            <Row icon="place" hue="work" title="Places" detail="Save locations and manage arrival reminders." onPress={() => router.push('/places')} />
+            <Row icon="user" hue="work" title="Bots" detail="Create, switch, share or import a bot." value={wearing?.name ?? 'Superbot'} onPress={() => router.push('/share-bot')} />
             <Row icon="globe" title="Reply language" detail="When it writes and speaks." value={nameOf(settings.language) || 'Automatic'} onPress={() => router.push('/language')} />
             <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} removal={person ? 'This removes it from all your devices. Superbot cannot think or speak without one.' : 'Superbot cannot think or speak without a key.'} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
           </Section>

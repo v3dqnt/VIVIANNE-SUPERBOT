@@ -1,3 +1,4 @@
+import { workHistory } from './finds';
 import type { Bot as Computers } from '../client/bot';
 import type { Tell } from '../client/types';
 import { assistant } from './assistant';
@@ -160,4 +161,11 @@ test('from a chat message to the work it gave, watched as it goes and listed onc
   expect(source.runs()).toEqual([]);
   expect(source.ended!()[0]).toMatchObject({ title: 'Bakery page', state: 'done', thread: bot.world().current });
   expect(heard.at(-1)!.lines.at(-1)).toMatchObject({ text: 'The page is ready.', kind: 'output' });
+});
+
+test('work memory finds delegated steps and results on a cloud run', () => {
+  const jobs = workHistory({ works: [{ ...work, state: 'done', handed: 'Needs a sandbox' }],
+    threads: [thread({ text: 'Deployed', steps: [{ text: 'Checked dependencies' }] })] });
+  expect(jobs[0]?.search).toContain('checked dependencies');
+  expect(jobs[0]?.detail).toContain('Cloud · done · Needs a sandbox · Deployed');
 });
