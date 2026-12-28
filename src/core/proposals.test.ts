@@ -53,3 +53,12 @@ test('a reading tool cannot be suggested', async () => {
   await bot.send({ text: 'Ideas?' });
   expect(bot.world().waiting.items).toEqual([]);
 });
+
+test('a turn that broke off after making the changed card does not bring the old one back', async () => {
+  const later = { ...EVENT, start: '08:00' };
+  const { bot } = await start([suggest, 'Ok.', { calls: [['use_app', { tool: 'GOOGLECALENDAR_PATCH_EVENT', args: later }]] }, new Error('Sarvam is busy.')]);
+  await bot.send({ text: 'Ideas?' });
+  bot.revise(bot.world().waiting.items[0]!.id, 'Make it 8');
+  await settle();
+  expect(bot.world().waiting.items.map((n) => n.args)).toEqual([later]);
+});

@@ -18,6 +18,7 @@ import { full, pace, seenIn } from './looks';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
+import { ready } from './ahead';
 import { CARDS_ONLY, NOT_A_PROPOSAL, proposal } from './proposals';
 import { stamp } from './words';
 
@@ -335,7 +336,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           if (!isSlug(args.tool)) return { text: 'Error: that is not a tool find_app_tools gave.', step: 'An app', failed: true };
           return await runApp(turn, args.tool, fields(args.args));
         case 'what_was_prepared': {
-          const kept = desk.world().ahead?.answers ?? [];
+          const kept = ready(desk.world(), deps.now());
           turn.outside = 2;
           return { text: kept.length ? outside('what you prepared', kept.map((a) => `${a.ask}\n${a.text}`).join('\n\n')) : 'Nothing was got ready.', step: 'Looked at what was prepared' };
         }

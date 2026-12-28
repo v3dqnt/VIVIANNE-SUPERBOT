@@ -12,6 +12,7 @@ async function start(script: Step[], more: Partial<Deps> = {}) {
   const fake = fakeDeps(script, { apps: () => apps, ...more });
   const bot = await assistant(fake.deps);
   await bot.send({ text: 'Any mail?' });
+  fake.clock.now += 30 * 60_000;
   return { ...fake, ran, bot };
 }
 
@@ -67,4 +68,28 @@ test('the morning look hears of it, and reading what was prepared marks the turn
   await bot.send({ text: 'Any mail from the bank?' });
   const thread = bot.world().threads.find((t) => t.id === bot.world().current)!;
   expect(thread.messages.at(-1)!.outside).toBe(2);
+});
+
+test('the night asks for an answer and not a verdict, and old answers are not offered again', async () => {
+  const { bot, clock, asked } = await start(['No.', GUESS, 'A form is due.', 'NOTHING', 'Hello.']);
+  clock.now = night;
+  await bot.tick();
+  expect(asked[2]!.talk[0]!.content).not.toContain('{"tell"');
+  clock.now = new Date(2026, 11, 28, 12).getTime();
+  await bot.send({ text: 'Hi' });
+  expect(asked.at(-1)!.tools).not.toContain('what_was_prepared');
+  expect(JSON.stringify(asked.at(-1)!.talk)).not.toContain('got ready overnight');
+});
+
+test('cards from the night are pinged in the morning even when the model would keep quiet', async () => {
+  const memory = { flush: async () => {}, waiting: () => 0, trouble: () => null, beside: async () => null, write: async () => [] };
+  const quiet = '{"tell":"quiet","why":"nothing","say":""}';
+  const { bot, notes, clock, asked } = await start(['No.', 'NOTHING', '["Move my gym?"]', act, quiet], { memory: () => memory as never });
+  clock.now = night;
+  await bot.tick();
+  notes.length = 0;
+  clock.now = new Date(2026, 11, 26, 9).getTime();
+  await bot.tick();
+  expect(asked.at(-1)!.talk[0]!.content).toContain('{"tell"');
+  expect(notes).toMatchObject([{ body: '1 suggestion waits for your yes.' }]);
 });

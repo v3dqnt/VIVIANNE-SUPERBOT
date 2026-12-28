@@ -22,6 +22,7 @@ import { type How, VERDICT, verdictOf } from './verdict';
 import { AHEAD, changed, due, finished, morning, PERSONA, SUBJECTS, today, UNREACHED } from './words';
 
 const ID = 'superbot';
+const MORNING = 'Looked at the day ahead';
 const MOST_HELD = 20;
 /** What one watch keeps of what it found. */
 const MOST_FOUND = 10;
@@ -132,7 +133,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   }
 
   /** The model and its reading tools, until it has answered or the run is halted. `why`: what a suggested call came with. */
-  const loop: Run = async (thread, trigger, about, run) => {
+  const loop: Run = async (thread, trigger, about, run, night) => {
     let text = '';
     let done = true;
     // The reason each suggested call came with, for its card.
@@ -143,7 +144,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       const me = bot();
       const beside = await deps.memory()?.beside({ request: about, history: '', thread, begins: true });
       const talk: Line[] = [
-        { role: 'system', content: [system(me), VERDICT, today(deps.now()), keeping(desk), reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
+        { role: 'system', content: [system(me), night ? '' : VERDICT, today(deps.now()), keeping(desk), night ? '' : reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
         { role: 'user', content: trigger },
       ];
       while (run.takeStep()) {
@@ -182,6 +183,11 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     return { text, done, why: halted ? whys.get(halted.args) : undefined };
   };
   const nights = ahead(desk, bot, stopped, loop);
+  /** How many cards the night left, when this run is the morning look: they rang nothing, so it must say so. */
+  const nightCards = (title: string) => {
+    const made = desk.world().ahead;
+    return title === MORNING && made?.day === clockOf(deps.now()).day ? made.cards : 0;
+  };
 
   /**
    * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
@@ -207,9 +213,12 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       desk.log('Wants to do something', verdict.say || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
       // What they chose for this holds: the model only judges whether there is anything to say.
-      const how: How = verdict.how === 'quiet' ? 'quiet' : asked === undefined ? verdict.how : asked ? 'call' : 'ping';
+      const cards = nightCards(title);
+      const how: How = verdict.how === 'quiet' && !cards ? 'quiet' : cards ? 'ping' : asked === undefined ? verdict.how : asked ? 'call' : 'ping';
       // With nothing to show, it is still said that something came.
-      let said = how === 'quiet' ? '' : verdict.say || plainly(about);
+      const waiting = cards === 1 ? '1 suggestion waits for your yes.' : `${cards} suggestions wait for your yes.`;
+      // A verdict of quiet has no words for them, so these are the app's own.
+      let said = how === 'quiet' ? '' : cards && verdict.how === 'quiet' ? waiting : verdict.say || plainly(about);
       if (translates(deps.language()) && how !== 'quiet' && said) said = (await written(sarvam, said, deps.language())).text;
       delivered = deliver(thread, said, how, asked, watched ? about : undefined);
       const done_ = how === 'quiet' ? 'Kept quiet' : !delivered ? 'Kept for later' : how === 'call' ? 'Called you' : 'Pinged you';
@@ -342,7 +351,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     if (minute < QUIET_TO || world.morning >= now || stopped() || !deps.sarvam()) return;
     if (!deps.memory() && !world.watches.length && !world.reminders.length) return;
     desk.set({ morning: now });
-    tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + nights.told(now), about: AHEAD, title: 'Looked at the day ahead' });
+    tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + nights.told(now), about: AHEAD, title: MORNING });
   }
 
   function curious() {

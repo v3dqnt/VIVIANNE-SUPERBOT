@@ -8,6 +8,7 @@ import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
+import { ready } from './ahead';
 import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, PREPARED, SEARCH, TRANSLATE, WORK } from './tools';
 import type { Watch } from './world';
@@ -103,8 +104,8 @@ export function keeping(desk: Desk): string {
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
   // Their wording is the model's, from what may have been read: only how many there are is said here.
-  const ready = desk.world().ahead?.answers.length;
-  if (ready) all.push(`- ${ready} answers got ready overnight: what_was_prepared reads them`);
+  const prepared = ready(desk.world(), desk.deps.now()).length;
+  if (prepared) all.push(`- ${prepared} answers got ready overnight: what_was_prepared reads them`);
   const { words } = desk.world();
   const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
   // Spoken words reach you as text, and a name hearing has not met comes out spelt some other way.
@@ -119,7 +120,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(desk.world().ahead?.answers.length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
+    return [...(ready(desk.world(), deps.now()).length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
   }
 
   /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */

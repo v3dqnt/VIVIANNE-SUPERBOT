@@ -245,11 +245,14 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       desk.log(spoken(slug), 'You asked for changes.', 'done', item.thread);
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
       const said = `(They want this changed before it is done: ${wish}\nNothing was done. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it, or say why not.)`;
+      const before = desk.world().waiting.next;
+      // A new card of this conversation took its place already, even if the turn broke off afterwards.
+      const replaced = () => desk.world().waiting.items.some((n) => n.id > before && n.thread === thread);
       void desk
         .save()
         .then(() => turns.goOn(thread, said, 2, undefined, undefined, true))
         // Their comment could not be taken up: the card comes back, so it is not lost.
-        .then(({ failed }) => void (failed && desk.needs(item.tool, item.args, thread, item.why ?? '', (item.files ?? []).map(deps.file), item.earlier)))
+        .then(({ failed }) => void (failed && !replaced() && desk.needs(item.tool, item.args, thread, item.why ?? '', (item.files ?? []).map(deps.file), item.earlier)))
         .catch(() => {});
     },
     refuse(id: number) {
