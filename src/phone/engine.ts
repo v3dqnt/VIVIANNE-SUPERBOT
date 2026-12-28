@@ -162,8 +162,19 @@ async function start() {
   now.bot.resume();
   void now.service?.computers.join().catch(() => {});
 
+  /** The wake signal is listened for only while the app is in front and someone is signed in. */
+  let inFront = false;
+  let hearing: { of: Service; stop: () => void } | null = null;
+  function hear() {
+    const want = inFront && !now.stale ? now.service : null;
+    if ((hearing?.of ?? null) === want) return;
+    hearing?.stop();
+    hearing = want && { of: want, stop: want.computers.listen() };
+  }
+
   function set(part: Partial<Now>) {
     now = { ...now, ...part };
+    hear();
     listeners.forEach((run) => run());
   }
 
@@ -311,8 +322,12 @@ async function start() {
         void now.bot.tick().catch(() => {});
       };
       run();
+      inFront = true;
+      hear();
       const timer = setInterval(run, TICK_MS);
       return () => {
+        inFront = false;
+        hear();
         clearInterval(timer);
         void now.bot.save().catch(() => {});
       };
