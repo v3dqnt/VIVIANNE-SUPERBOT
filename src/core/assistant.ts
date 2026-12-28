@@ -327,6 +327,17 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** A name of theirs for where the phone is now, a point on the map, or an address. Says why when it could not. */
     namePlace: (name: string, where: Naming) => hands.namePlace(name, where).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : 'It could not be saved.' })),
     forgetPlace: (name: string) => void hands.forgetPlace(name),
+    /** Keeps or lets go of a what-if, from the Memory screen. Its conversation is told. */
+    async endWhatIf(id: string, keep: boolean) {
+      const open = desk.world().whatIfs.find((w) => w.id === id);
+      const done = await hands.endWhatIf(id, keep);
+      if (done.failed && !done.text.startsWith('Kept')) throw new Error(done.text.replace(/^Error: /, ''));
+      if (open && desk.thread(open.thread)) desk.say(open.thread, done.text);
+      return done.text;
+    },
+    /** Takes a fact back from the Memory or History screen. `later`: it waits for a connection. */
+    forget: hands.forgetKnown,
+    erase: hands.eraseKnown,
     pause: (paused: boolean) => desk.set({ paused }),
     /** One app tool, taken away until it is allowed again, as on Settings, Permissions. */
     revoke: allowed.revoke,

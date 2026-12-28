@@ -17,6 +17,7 @@ import { APPS, MEMORY, PLACES, PLANS, PREPARED, SEARCH, TRANSLATE, WORK } from '
 import type { Outgoing, Watch } from './world';
 import { array, asked, EXTRACT, reads, tongue, stamp, UNREACHED } from './words';
 import { takenAway } from './permissions';
+import { told, whatIfOf } from '../logic/history';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -103,7 +104,7 @@ function doing(w: Watch, now: number): string {
 
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
-  const { reminders, placed, named, watches, questions, chains, asks } = desk.world();
+  const { reminders, placed, named, watches, questions, chains, asks, whatIfs } = desk.world();
   const sets = (chain?: string) => (chain && chains.some((c) => c.id === chain) ? ` (sets off chain ${chain})` : '');
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}${r.run === undefined ? sets(r.chain) : ''}`),
@@ -113,6 +114,7 @@ export function keeping(desk: Desk): string {
     ...chains.map((c) => `- chain ${c.id}, once ${c.when}: ${spokenSteps(c.steps)}. ${waitsFor(c, reminders, desk.deps.now())}`),
     ...asks.filter(isOpen).map((a) => `- asked for them ${a.id}, ${stamp(a.at)}: ${a.who}, ${a.question} (${a.sent ? 'sent, waits for the answer' : 'the message waits for their Send'})`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
+    ...whatIfs.map((w) => `- what-if, open in its own conversation: ${w.name}, ${w.guesses.length} tried out. They keep it or let it go there, or on the Memory screen.`),
     takenAway(desk.world()),
   ].filter(Boolean);
   // Their wording is the model's, from what may have been read: only how many there are is said here.
@@ -166,7 +168,8 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     };
     // Times in what waited were meant from when it was said, not from now.
     const waited = late && at >= 0 && deps.now() - thread.messages[at]!.at > LATE_MS ? `What you answer now was said at ${stamp(thread.messages[at]!.at)}, while the phone had no connection, and reaches you only now. Where a time in it counts from then, say so and count from then.` : '';
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), waited, beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
+    const whatIf = whatIfOf(desk.world().whatIfs, id);
+    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), waited, whatIf ? told(whatIf) : '', beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     // It goes on in the language of the lines before unless it is told beside the request.
     const last = talk.at(-1);
@@ -318,6 +321,8 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   function learnFrom(id: string, reply: string, text: string, result: { text: string; failed: boolean }, at: number) {
     const forgot = desk.thread(id)?.messages.find((m) => m.id === reply)?.steps?.some((s) => s.text === FORGOT);
     if (forgot) desk.set({ unread: [] });
+    // What is tried out in a what-if is not true yet, so no facts are drawn from it.
+    else if (whatIfOf(desk.world().whatIfs, id)) return;
     else if (!result.failed) void learn(id, text, result.text, at).catch(() => {});
   }
 

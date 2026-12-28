@@ -45,7 +45,7 @@ test('a message is thought over with tools, and what memory holds goes beside it
   expect(last(bot)).toMatchObject({ from: 'bot', text: 'I will remind you tomorrow at 9.', streaming: false, failed: false });
   expect(last(bot).steps).toEqual([{ text: 'Remembered something', failed: false }, { text: 'Reminder: Call Priya', failed: false }]);
   expect(asked[0]!.talk[0]!.content).toContain('Asha is vegetarian.');
-  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'translate', 'find_places', 'directions', 'remind', 'how_to_reach', 'remind_at_place', 'save_place', 'learn_words', 'stop_keeping', 'ask_person']);
+  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'memory_history', 'what_if_start', 'what_if_end', 'translate', 'find_places', 'directions', 'remind', 'how_to_reach', 'remind_at_place', 'save_place', 'learn_words', 'stop_keeping', 'ask_person']);
   // What the person typed is what makes a fact theirs.
   expect(memory.wrote[0]).toMatchObject({ do: 'remember', heard: { lines: ['Remind me to call my sister Priya tomorrow at 9'] } });
   expect(bot.world().reminders).toMatchObject([{ text: 'Call Priya', at: new Date(2026, 11, 26, 9).getTime() }]);

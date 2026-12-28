@@ -9,7 +9,7 @@ import type { IconName } from '../../ui/Icon';
 import { KeyBox } from '../../ui/KeyBox';
 import { AboveKeyboard, Button, Fade, type Hue, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
 import { Profile } from '../../ui/Profile';
-import { useApp } from '../../ui/state';
+import { useApp, useWorld } from '../../ui/state';
 
 const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: IconName; hue?: Hue }[] = [
   { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying, and shows you what it wrote to somebody before it goes.', icon: 'done' },
@@ -48,6 +48,7 @@ function Leave() {
 
 export default function SettingsScreen() {
   const { engine, sarvam, shared, apps, settings, person, service, models, machines } = useApp();
+  const whatIfs = useWorld((w) => w.whatIfs.length);
   const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
   // Not said before the first look is back.
   const off = machines.data?.length && (!machines.old || machines.failed) ? machines.data.map((m) => m.name).join(', ') : '';
@@ -69,7 +70,8 @@ export default function SettingsScreen() {
 
           <Section title="Connected">
             <Row icon="apps" hue="watch" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
-            {person && <Row icon="memory" hue="watch" title="Memory" onPress={() => router.push('/memory')} />}
+            {person && <Row icon="memory" hue="watch" title="Memory" detail={whatIfs ? `${whatIfs} what-if${whatIfs === 1 ? '' : 's'} open` : undefined} onPress={() => router.push('/memory')} />}
+            {person && <Row icon="clock" hue="watch" title="Memory history" detail="What changed, and what you said that changed it" onPress={() => router.push('/history')} />}
             {person && <Row icon="devices" hue="work" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}
           </Section>
 

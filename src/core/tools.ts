@@ -33,6 +33,16 @@ export const MEMORY: Tool[] = [
     reply: text('yes, no, the number of the one they meant, new (someone else), or never (do not ask again).'),
   }),
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
+  tool('memory_history', "Why you believe something: the changes this phone made to memory, newest first, each with the user's own line that made it. Use it when they ask why you think something, or when or how you learned it. Not for what is known now, which is recall.", {
+    about: text('Words of who or what it is about, or of the fact: Priya, Pune. Leave out for the latest changes.'),
+    id: text("A change's id, or a fact's id as recall shows it."),
+  }, []),
+  tool('what_if_start', 'Open a what-if in this conversation, when the user wants to try something out without it being true yet: "what if I moved to Pune", "suppose I take the Bangalore job". While it is open, what you remember here stays in this conversation only and memory does not change. Not for plans they have decided on, which you just remember.', {
+    name: text('What they try out, in a few words: moving to Pune.'),
+  }),
+  tool('what_if_end', "End this conversation's what-if. keep true when they say to keep it or that it is decided: what was tried out goes into memory. keep false when they let it go: none of it is kept.", {
+    keep: { type: 'boolean', description: 'true to put what was tried out into memory, false to let it go.' },
+  }),
 ];
 
 export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents and PDFs, research, data, converting, making things, even if a project was just talked about. When they name a project or a thread for it, or you cannot tell whether it touches code, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
