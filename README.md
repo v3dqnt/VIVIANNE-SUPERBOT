@@ -95,7 +95,7 @@ Tap the chat title to open Inbox. Tap Prime to open one persistent direct messag
 
 To turn a chat into a bot, open the chat, choose the gear and Create a child bot, then choose Turn this chat into a bot. The model reads the message text available on this phone. Review the draft for private information before saving or sharing. You can also draft instructions from a job description. Export a .bot.json file under Manage bots or import a file or pasted DNA from Inbox.
 
-Every bot has Prime as its father. When another bot creates it, that bot is its mother. Only a parent chat can retire a bot through Manage bots. Names and exported files do not carry deletion rights. Type @ to consult up to four other local bots in order. They receive the request, recent context and earlier opinions without tools. External messages still wait for Send.
+Every bot has Prime as its father. When another bot creates it, that bot is its mother. Only a parent chat can retire a bot through Manage bots. Names and exported files do not carry deletion rights. Type @ to consult up to four other local bots in order. They receive the request and earlier opinions without tools. Each bot has private personal and work facts on this phone. Shared account facts live in Settings → Memory. Open Prime’s gear and select a specialist to grant or revoke connected apps. Calls use Prime unless you requested a specialist callback. External messages still wait for Send.
 
 [Inbox and bot DNA #50](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/50) · [Direct creation #49](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) · [Share and import #43](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/43) · [Bot-to-bot messages #42](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/42)
 

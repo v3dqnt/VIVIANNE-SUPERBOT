@@ -1,3 +1,4 @@
+import { permitted } from './permissions';
 import { outside } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import type { FileToSend, Outside } from '../client/types';
@@ -106,7 +107,7 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
   function propose(turn: Turn, args: Record<string, unknown>): Done {
     const made = proposal(desk.world().tools, args);
     if (!made) return { text: NOT_A_PROPOSAL, step: 'A suggestion', failed: true };
-    if (revoked(desk.world(), made.slug)) return { text: REVOKED, step: `${spoken(made.slug)} is not allowed`, failed: true };
+    if (!permitted(desk.world(), turn.thread, made.slug)) return { text: REVOKED, step: `${spoken(made.slug)} is not allowed`, failed: true };
     onCard(turn, made.slug, made.args, made.why);
     return { text: 'Not done: it is on a card here with your reason, and waits for their yes.', step: `${spoken(made.slug)} is suggested` };
   }
@@ -134,7 +135,7 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
   async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };
-    if (revoked(desk.world(), slug)) return { text: REVOKED, step: `${spoken(slug)} is not allowed`, failed: true };
+    if (!permitted(desk.world(), turn.thread, slug)) return { text: REVOKED, step: `${spoken(slug)} is not allowed`, failed: true };
     if (blind(slug)) return { text: 'Not sent: by its number alone, they could not see what is in it. Use the tool that sends a new one, with all of its text and who it goes to. They see it before it goes.', step: `${spoken(slug)} was not used`, failed: true };
     const args = lean(slug, given);
     const letter = tells(slug);
@@ -260,6 +261,34 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
   async function memory(turn: Turn, name: 'remember' | 'recall' | 'answer' | 'forget', args: Record<string, unknown>): Promise<Done> {
     const mind = deps.memory();
     const step = { remember: 'Remembered something', recall: 'Looked in memory', answer: 'Settled a question', forget: FORGOT }[name];
+    const world = desk.world();
+    const specialist = world.keptBots.find((b) => b.thread === turn.thread);
+    const owner = specialist?.id ?? 'prime';
+    const facts = world.botFacts ?? [];
+    const local = facts.filter((f) => f.owner === owner);
+    const part = args.category === 'work' || args.kind === 'project' ? 'code' : 'life';
+    if (name === 'remember' && (specialist || args.scope === 'private')) {
+      const value = text(args.text);
+      if (!value || value.length > 1000 || turn.outside || whatIfOf(world.whatIfs, turn.thread))
+        return { text: 'Private facts need a direct message, up to 1000 characters.', step: 'Not saved', failed: true };
+      if (!local.some((f) => f.part === part && f.text === value)) {
+        if (local.length >= 200) return { text: 'Private memory is full.', step: 'Not saved', failed: true };
+        desk.set({ botFacts: [...facts, { owner, part, text: value, about: text(args.about).slice(0, 120), id: deps.uuid() }] });
+      }
+      return { text: 'Saved privately for this bot only.', step: part === 'code' ? 'Saved private work fact' : 'Saved private personal fact' };
+    }
+    if (name === 'forget' && local.some((f) => f.id === args.id)) {
+      desk.set({ botFacts: facts.filter((f) => f.owner !== owner || f.id !== args.id) });
+      return { text: 'Forgot private fact.', step };
+    }
+    if (specialist && name !== 'recall') return { text: 'Only Prime can change shared facts.', step: 'Shared memory unchanged', failed: true };
+    if (name === 'recall' && local.length) {
+      const terms = text(args.query).toLowerCase().split(/\s+/);
+      const match = local.map((f) => ({ f, n: terms.filter((t) => (f.about + ' ' + f.text).toLowerCase().includes(t)).length }))
+        .sort((a, b) => b.n - a.n).slice(0, 12).map(({ f }) => f.id + ' ' + (f.part === 'code' ? 'work' : 'personal') + ' ' + f.text);
+      const shared = await mind?.recall(args).catch(() => null);
+      return { text: outside('private facts', match.join('\n')) + '\nShared: ' + (shared?.text ?? 'Unavailable'), step };
+    }
     if (!mind) return { text: NO_MEMORY, step: 'No memory while signed out', failed: true };
     if (name === 'recall') {
       const { text: found = '', failed } = await mind.recall(args);
@@ -269,9 +298,10 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
     if (open && name === 'remember') return guess(turn, open, args);
     if (open && name === 'forget' && open.guesses.some((g) => g.id === text(args.id))) return unguess(open, text(args.id));
     const deed = name === 'forget' ? { do: name, args } : { do: name, args, heard: turn.heard };
-    const replies = await mind.write('life', [deed]);
+    const { category: _category, scope: _scope, ...payload } = args;
+    const replies = await mind.write(part, [{ ...deed, args: payload }]);
     const said = replies?.[0];
-    if (!said?.failed) record(name, args, said?.id, whyOf(turn.heard.lines), turn.thread);
+    if (part === 'life' && !said?.failed) record(name, args, said?.id, whyOf(turn.heard.lines), turn.thread);
     if (!replies) return { text: 'Kept on the phone. It goes into memory when the service can be reached.', step };
     if (said?.asks) {
       const id = said.asks;
@@ -471,7 +501,7 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
     const input = watched(String(slug), fields(args.args));
-    if (revoked(desk.world(), slug)) return { text: REVOKED, step, failed: true };
+    if (!permitted(desk.world(), turn.thread, slug)) return { text: REVOKED, step, failed: true };
     // Asked for again, it takes the place of the one before it. Two reasons on one look are two watches.
     const had = ask ? undefined : desk.world().watches.find((w) => w.tool === ruled(String(slug)) && w.why.toLowerCase() === why.toLowerCase() && !desk.world().asks.some((a) => a.watch === w.id));
     if (!had && desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
@@ -678,6 +708,15 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
   async function use(turn: Turn, name: string, args: Record<string, unknown> | null): Promise<Done> {
     if (!args) return { text: 'Error: the inputs were not readable JSON.', step: name, failed: true };
     if (desk.closed()) return { text: 'Error: the person signed out.', step: name, failed: true };
+    const specialist = desk.world().keptBots.some((b) => b.thread === turn.thread);
+    if (specialist && args.call === true) {
+      const request = turn.heard.lines.at(-1) ?? '';
+      const direct = /\b(?:call|ring|phone) me\b|मुझे कॉल|मुझे फोन/i.test(request)
+        && !/\b(?:not|never|don.t|dont|no)\b|मत|नहीं/i.test(request);
+      if (!direct || turn.outside) args = { ...args, call: false };
+    }
+    if (specialist && ['take_away', 'connect_app', 'what_if_start', 'what_if_end', 'memory_history', 'use_bot'].includes(name))
+      return { text: 'Open Prime to manage shared settings and history.', step: 'Prime only', failed: true };
     if (turn.cardsOnly && !CARDS_ONLY.includes(name)) return { text: 'Error: not while changing a suggestion.', step: name.replaceAll('_', ' '), failed: true };
     try {
       switch (name) {
@@ -814,6 +853,11 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
           return await remindOwed(turn, args);
         case 'stop_keeping':
           return stop(text(args.id));
+        case 'manage_bot': {
+          if (turn.outside || !kept?.().manage(turn.thread, text(args.action), text(args.name), text(args.value)))
+            return { text: 'Cannot make this proposal. Check the name, parent rights and any pending changes.', step: 'No change', failed: true };
+          return { text: 'Pending user review. Nothing has changed yet.', step: 'Proposed a bot change' };
+        }
         case 'edit_prompt': {
           if (turn.outside || !kept?.().propose(turn.thread, text(args.name), text(args.instructions))) {
             return { text: 'Cannot propose this prompt. Only the bot itself or its parents can edit it, with one pending draft per chat.', step: 'Prompt unchanged', failed: true };

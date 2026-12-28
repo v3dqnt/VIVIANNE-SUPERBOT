@@ -1,3 +1,4 @@
+import { permitted } from './permissions';
 import { dnaText, parseDna } from '../logic/dna';
 import { assistant } from './assistant';
 import type { Deps } from './desk';
@@ -319,4 +320,54 @@ test('Prime opens one fresh DM, keeps legacy history and resumes after restart',
   expect(next.world().current).toBe(prime);
   expect(next.world().threads.find((t) => t.id === prime)?.messages.at(-1)?.text).toBe('Hello');
   expect(next.world().threads.some((t) => t.id === 't-private')).toBe(true);
+});
+
+test('Prime grants connected tools after review, and specialist calls require explicit routing', async () => {
+  const { deps } = fakeDeps([{ calls: [['manage_bot', { action: 'grant', name: 'Scheduler', value: 'gmail' }]] }, 'Review']);
+  const bot = await assistant(deps);
+  bot.createBot('Scheduler', 'Schedule');
+  await bot.chatBot('Scheduler');
+  const thread = bot.world().current!;
+  const id = bot.world().keptBots[0]!.id!;
+  expect(bot.grantApp(id, 'gmail', true)).toBe(false);
+  expect(bot.saveLocal('prime', 'life', 'Wrong bot')).toBe(false);
+  expect(bot.saveLocal(id, 'code', 'Monday planning')).toBe(true);
+  await bot.openCall(thread, false);
+  expect(bot.world().current).toBe(bot.world().primeThread);
+  await bot.send({ text: 'Let Scheduler read Gmail' });
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(false);
+  expect(bot.decideBotChange(true)).toBe(true);
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(true);
+  expect(permitted(bot.world(), thread, 'SLACK_LIST_CHANNELS')).toBe(false);
+  await bot.openCall(thread, true);
+  expect(bot.world().current).toBe(thread);
+  await bot.openCall();
+  expect(bot.grantApp(id, 'gmail', false)).toBe(true);
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(false);
+  bot.forgetKept('Scheduler');
+  expect(bot.world().botFacts).toEqual([]);
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(false);
+});
+
+test('private work and personal facts stay with their bot, survive restart and never enter exported DNA', async () => {
+  const { deps, asked } = fakeDeps([{ calls: [
+    ['remember', { text: 'Release on Tuesday', about: 'Work', category: 'work' }],
+    ['remember', { text: 'I like jasmine', about: 'me', category: 'personal' }],
+  ] }, 'Saved', 'Other reply', 'Here']);
+  const bot = await assistant(deps);
+  bot.createBot('Alpha', 'Plan');
+  bot.createBot('Beta', 'Read');
+  await bot.chatBot('Alpha');
+  await bot.send({ text: 'Remember Release on Tuesday and I like jasmine' });
+  expect(bot.world().botFacts?.map((f) => f.part)).toEqual(['code', 'life']);
+  expect(JSON.stringify(bot.keptBot('Alpha'))).not.toContain('jasmine');
+  await bot.save();
+  const next = await assistant(deps);
+  await next.chatBot('Beta');
+  await next.send({ text: 'Hello' });
+  expect(JSON.stringify(asked[2])).not.toContain('jasmine');
+  await next.chatBot('Alpha');
+  await next.send({ text: 'What do you know?' });
+  expect(asked[3]!.talk[0]!.content).toContain('Work: Release on Tuesday');
+  expect(asked[3]!.talk[0]!.content).toContain('Personal: I like jasmine');
 });

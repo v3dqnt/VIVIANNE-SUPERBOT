@@ -14,6 +14,8 @@ const then = (once: string) => ({
 /** Vivianne's own words for these (`crates/memory/src/agent.rs`), without what is about a repository. */
 export const MEMORY: Tool[] = [
   tool('remember', 'Save one lasting fact, so it is known in later conversations: about the user, or someone or something in their life. One fact per call: two people, or two things about one, are two calls. Not for what only matters now. The reply says how it was filed, or what to ask the user first.', {
+    category: { type: 'string', enum: ['personal', 'work'], description: 'Work for professional and project facts, personal otherwise.' },
+    scope: { type: 'string', enum: ['private', 'shared'], description: 'Prime defaults to shared. Use private for facts only this bot should remember. Specialists always save privately.' },
     text: text('The fact as one sentence, with names and not she or it.'),
     about: text('me (the user), or the name of who or what it is about.'),
     slot: text('What it tells: relationship, works_at, job_title, lives_in, birthday, phone, email, diet, likes, dislikes, interested_in, prefers, plays, food, visited, studied_at, located_in, speaks, has, goal, routine, event, deadline, decided, health. Leave out if none fits.'),
@@ -134,6 +136,11 @@ export const TRANSLATE = tool('translate', "Put a text into another language wit
   from: text('The language it is in, only if they said. Leave it out and it is found.'),
 }, ['text', 'to']);
 
+export const MANAGE_BOT = tool('manage_bot', 'Propose a bot change for user review. Only on direct request. Create a bot from a job description, rename or retire your child, or as Prime grant or revoke a connected app for a bot. Never claim a proposal is complete until accepted.', {
+  action: { type: 'string', enum: ['create', 'rename', 'retire', 'grant', 'revoke'] },
+  name: text('Bot name, new for create.'),
+  value: text('For create give complete reusable instructions, for rename the new name, for grant or revoke the lowercase app slug. For retire leave empty.'),
+});
 export const EDIT_PROMPT = tool('edit_prompt', 'Only when the user asks to change bot instructions. Propose the full new prompt for yourself or a direct child. Prime may propose changes for any bot. The user reviews and saves it. Never claim it is already saved.', {
   name: text('self or the exact name of the bot'),
   instructions: text('Complete replacement instructions, up to 2000 characters. No private information or credentials.'),

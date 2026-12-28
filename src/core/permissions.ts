@@ -1,3 +1,4 @@
+import { appOf as provider } from '../logic/cards/kinds';
 import { isOpen } from '../logic/asks';
 import { appName } from '../logic/cards/names';
 import { appOf, isApp, off, whole } from '../logic/permissions';
@@ -12,6 +13,12 @@ export const TAKEN = 'You took this away under Settings, App permissions. Allow 
 const MOST_WATCHES = 20;
 
 /** By its name, `GMAIL_SEND_EMAIL`. */
+export function permitted(world: World, thread: string | undefined, slug: string) {
+  if (thread && world.retiredThreads?.includes(thread)) return false;
+  const bot = world.keptBots.find((b) => b.thread && b.thread === thread);
+  return !revoked(world, slug) && (!bot || bot.apps?.includes(provider(slug)) === true);
+}
+
 export const revoked = (world: World, slug: string) => off(world.revoked, ruled(slug));
 
 /** What was taken away, for the model, so that it does not try and can say why. */

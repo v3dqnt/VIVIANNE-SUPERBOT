@@ -146,7 +146,8 @@ export type Outgoing = {
   hidden?: { text: string; outside: 0 | Outside; cards?: Card[] };
 };
 /** A shared bot the person took in, as its file, under the name they gave it. */
-export type KeptBot = { id?: string; mother?: string; thread?: string; name: string; at: number; dna: string };
+export type BotFact = { id: string; owner: string; part: 'life' | 'code'; text: string; about: string };
+export type KeptBot = { apps?: string[]; id?: string; mother?: string; thread?: string; name: string; at: number; dna: string };
 /** A kept bot it speaks as now: its name and persona, and the model and language it had before, to go back to. */
 export type Wearing = { name: string; persona: string; at: number; before: { model: string; language: string } };
 
@@ -215,7 +216,10 @@ export type World = {
   /** When this phone first saw the account: what ended before is not news. */
   since: number;
   /** Copies of bots shared with them. They do not run; what the person chose of one runs as this bot. */
+  management?: { actor: string; thread: string; action: string; target: string; name: string; value: string };
+  retiredThreads?: string[];
   promptDrafts?: { thread: string; actor: string; target: string; instructions: string }[];
+  botFacts?: BotFact[];
   primeThread?: string;
   primeInstructions?: string;
   keptBots: KeptBot[];
@@ -311,6 +315,10 @@ export async function load(disk: Disk): Promise<World> {
   if (Array.isArray(saved.promptDrafts)) world.promptDrafts = saved.promptDrafts.filter((d) =>
     d && typeof d.thread === 'string' && typeof d.actor === 'string' && typeof d.target === 'string' &&
     typeof d.instructions === 'string' && d.instructions.length <= 2000);
+  world.retiredThreads = texts(saved.retiredThreads);
+  if (Array.isArray(saved.botFacts)) world.botFacts = saved.botFacts.filter((f) =>
+    f && typeof f.id === 'string' && typeof f.owner === 'string' && typeof f.about === 'string' &&
+    typeof f.text === 'string' && (f.part === 'life' || f.part === 'code'));
   if (typeof saved.primeThread === 'string' && saved.primeThread) world.primeThread = saved.primeThread;
   if (typeof saved.primeInstructions === 'string') world.primeInstructions = saved.primeInstructions.slice(0, 2000);
   const wearing = fields(saved.wearing);

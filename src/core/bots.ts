@@ -201,6 +201,9 @@ export function bots(desk: Desk, me: () => Bot) {
     const deleted = desk.world().keptBots.find((b) => b.name === name);
     desk.set({
       keptBots: desk.world().keptBots.filter((b) => b.name !== name),
+      retiredThreads: deleted?.thread ? [...(desk.world().retiredThreads ?? []), deleted.thread] : desk.world().retiredThreads,
+      management: undefined,
+      botFacts: desk.world().botFacts?.filter((f) => f.owner !== deleted?.id),
       promptDrafts: desk.world().promptDrafts?.filter((d) => d.actor !== deleted?.id && d.target !== deleted?.id),
     });
     return true;
@@ -224,6 +227,48 @@ export function bots(desk: Desk, me: () => Bot) {
     return true;
   }
 
-  return { propose, dismissDraft, mayEdit, update, chat, mayForget, mine, create, take, kept, wear, unwear, rename, forget };
+  function grant(id: string, app: string, allow: boolean) {
+    if (actor() || desk.world().wearing || !/^[a-z0-9_]+$/.test(app)) return false;
+    const target = desk.world().keptBots.find((b) => b.id === id);
+    if (!target) return false;
+    const apps = new Set(target.apps);
+    if (allow) apps.add(app);
+    else apps.delete(app);
+    desk.set({ keptBots: desk.world().keptBots.map((b) => b === target ? { ...b, apps: [...apps] } : b) });
+    return true;
+  }
+
+  // Only the local UI can accept a proposal, never the model or an imported file.
+  function manage(thread: string, action: string, name: string, value: string) {
+    const world = desk.world();
+    if (thread !== world.current || world.wearing || world.management || !name || name.length > 64 || value.length > 2000) return false;
+    const author = actor()?.id ?? 'prime';
+    const bot = world.keptBots.find((b) => b.name.toLowerCase() === name.toLowerCase());
+    if (action === 'create') {
+      if (bot || !value.trim()) return false;
+    } else {
+      if (!bot?.id || !mayForget(bot.name)) return false;
+      if (!['rename', 'retire', 'grant', 'revoke'].includes(action)) return false;
+      if (['grant', 'revoke'].includes(action) && (author !== 'prime' || !/^[a-z0-9_]+$/.test(value))) return false;
+    }
+    desk.set({ management: { actor: author, thread, action, target: bot?.id ?? '', name: bot?.name ?? name, value } });
+    return true;
+  }
+
+  function decide(accept: boolean) {
+    const draft = desk.world().management;
+    if (!draft || draft.thread !== desk.world().current) return false;
+    desk.set({ management: undefined });
+    if (!accept) return true;
+    if (draft.actor !== (actor()?.id ?? 'prime') || desk.world().wearing) return false;
+    const { name, action, target, value } = draft;
+    if (action === 'create') return create(name, value).ok;
+    if (!desk.world().keptBots.some((b) => b.id === target && b.name === name) || !mayForget(name)) return false;
+    if (action === 'retire') return forget(name);
+    if (action === 'rename') return rename(name, value);
+    return grant(target, value, action === 'grant');
+  }
+
+  return { manage, decide, grant, propose, dismissDraft, mayEdit, update, chat, mayForget, mine, create, take, kept, wear, unwear, rename, forget };
 }
 export type Bots = ReturnType<typeof bots>;

@@ -242,7 +242,7 @@ export default function ShareBot() {
                   setCreateProblem('');
                 }} multiline style={{ minHeight: 100, textAlignVertical: 'top' }} />
                 <T type="small" tone="muted">
-                  Starts with your current model and reply language. Your apps, permissions and watches stay the same.
+                  Starts with your current model and reply language. Prime controls app access for each bot. New bots start without app access.
                 </T>
                 {!!createProblem && <T type="small" tone="danger" accessibilityLiveRegion="polite">{createProblem}</T>}
                 <Button label={parent ? 'Ask ' + parent.name + ' to design this bot' : 'Draft from job description'} disabled={drafting || !instructions.trim()} onPress={() => void draft(instructions)} />

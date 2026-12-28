@@ -1,3 +1,4 @@
+import { permitted } from './permissions';
 import { type Bot, DEFAULT, paused, perDay, policy, problems } from '../bot/bot';
 import { Curious } from '../bot/curious';
 import { maySpeak, QUIET_TO } from '../bot/pacing';
@@ -69,7 +70,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   function bot(chain = false): Bot {
     const { tools, watches, revoked, wearing } = desk.world();
     return {
-      ...DEFAULT, id: ID, ...self(wearing), model: deps.brain(), daily_steps: deps.steps(),
+      ...DEFAULT, id: ID, ...self(desk.world().primeInstructions ? { name: 'Superbot', persona: desk.world().primeInstructions! } : wearing), model: deps.brain(), daily_steps: deps.steps(),
       read_tools: [...OWN_READS, ...(chain ? [own('remind')] : []), ...tools.read.filter((t) => !off(revoked, t))], act_tools: [WORK, ...tools.act.filter((t) => !off(revoked, t))],
       checks: watches.filter((w) => tools.read.includes(w.tool)).map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
@@ -355,6 +356,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
         halt('NeedsYou');
         return 'Not done.';
       }
+      if (!permitted(desk.world(), thread, slugOf(tool))) return 'Error: app access is disabled.';
       const ran = await apps.run('look', slugOf(tool), given);
       if (!ran.ok && ran.refused) {
         hands.met(slugOf(tool), false);
@@ -477,9 +479,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     for (const first of desk.world().watches.filter((w) => !unsent.has(w.id))) {
       // One look serves all who watch the same thing the same way.
       const key = keyOf(first);
-      if (looked.has(key) || !isDue(first, deps.now())) continue;
+      if (!permitted(desk.world(), first.thread, slugOf(first.tool)) || looked.has(key) || !isDue(first, deps.now())) continue;
       looked.add(key);
-      const all = desk.world().watches.filter((x) => keyOf(x) === key);
+      const all = desk.world().watches.filter((x) => keyOf(x) === key && permitted(desk.world(), x.thread, slugOf(x.tool)));
       const slug = slugOf(first.tool);
       // What turned out to change things is not run. The watch stays, and says why it does nothing.
       const reads_ = desk.world().tools.read.includes(first.tool);

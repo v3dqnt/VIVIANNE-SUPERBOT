@@ -139,6 +139,7 @@ export default function Chat() {
   );
   useWhileOpen(refresh);
   const current = useWorld((w) => w.current);
+  const management = useWorld((w) => w.management?.thread === w.current ? w.management : undefined);
   const proposal = useWorld((w) => w.promptDrafts?.find((d) => d.thread === w.current));
   const ids = useSyncExternalStore(chat.subscribeIds, chat.ids, chat.ids);
   const [away, setAway] = useState(false);
@@ -202,6 +203,7 @@ export default function Chat() {
             <Button label="Sign in again" icon="user" kind="primary" onPress={() => router.push('/sign-in')} />
           </View>
         )}
+        {management && <Button label={'Review ' + management.action + ' · ' + management.name} onPress={() => router.push('/bot-change')} />}
         {proposal && <Button label="Review proposed prompt" onPress={() => router.push({ pathname: '/bot-dna', params: { target: proposal.target, review: 'yes' } })} />}
         <Composer />
       </AboveKeyboard>
