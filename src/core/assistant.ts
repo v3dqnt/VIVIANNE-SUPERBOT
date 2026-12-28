@@ -10,6 +10,7 @@ import { onCard, relinked, settled } from '../logic/asks';
 import { hands as makeHands, type Naming } from './hands';
 import { permissions, revoked, TAKEN } from './permissions';
 import { nudge } from '../logic/owes';
+import { palName } from '../logic/pals';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
@@ -243,6 +244,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const slug = slugOf(item.tool);
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
       const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
+      if (ran.ok) hands.sent(slug, args);
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
       alone.answered(id, item, { ok: ran.ok });
       // What it asked someone for them: from now on the answer can come.
@@ -350,6 +352,23 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       desk.change(id, (t) => ({ ...t, title: `Remind ${who}` }));
       void turns.goOn(id, `(They pressed Remind for ${JSON.stringify(who)} on the Who owes what screen. Find where they talk to ${who}: recall, then find_app_tools for Slack, Telegram, WhatsApp or mail. Then use remind_owed, so that they see the message before it goes. If you cannot tell where to send it, ask them in one line.)`, 0);
       return id;
+    },
+    /** From the Other bots screen: their words go into a new conversation, where a message to that bot is written for their Send. */
+    askBot(id: string, words: string) {
+      const pal = desk.world().bots.find((p) => p.id === id);
+      if (!pal) throw new Error('That bot is not in your list any more.');
+      if (!deps.apps()) throw new Error('Messages to bots go through your apps. Connect one under Settings, Apps.');
+      desk.open(null);
+      const thread = desk.here();
+      void turns.send(thread, { text: `Ask ${pal.owner ? `${pal.owner}'s bot` : pal.bot}: ${words.trim()}` });
+      return thread;
+    },
+    /** Takes a bot out of the list. What was said with it stays in its conversations. */
+    forgetBot(id: string) {
+      const pal = desk.world().bots.find((p) => p.id === id);
+      if (!pal) return;
+      desk.set({ bots: desk.world().bots.filter((p) => p !== pal) });
+      desk.log(`Forgot ${palName(pal)}`, 'Taken out of Other bots.', 'done');
     },
     pause: (paused: boolean) => desk.set({ paused }),
     /** One app tool, taken away until it is allowed again, as on Settings, Permissions. */

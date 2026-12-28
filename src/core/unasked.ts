@@ -6,7 +6,7 @@ import type { Json } from '../bot/rust';
 import type { Unattended, Verdict } from '../bot/unattended';
 import { checkKey } from '../bot/watch';
 import { full, isDue, newIn, seenIn, SHOWN } from './looks';
-import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
+import { isSlug, leads, OWN_READS, reads, ruled, slugOf, spoken, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { isOpen, overdue, settled } from '../logic/asks';
 import { begun, onCard, resting, stepped } from '../logic/chains';
@@ -187,7 +187,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
         continue;
       }
       if (old && chain) end(chain, 'It came too late, so the rest did not run.', 'failed');
-      const base = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after, news.call);
+      // A watch may bring another bot's message: it is read out, and kept as outside text.
+      const from = desk.world().watches.find((w) => news.key === `watch:${w.id}`);
+      const base = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after, news.call) + hands.heard(news.after, from ? spoken(slugOf(from.tool)).split(':')[0]! : '');
       const ask = askOf(news);
       const told = ask ? `${base}\n${answerOf(ask.who, ask.question)}` : base;
       const trigger = chain ? `${told}\n${chained(chain.when, chain.steps, chain.next)}` : told;

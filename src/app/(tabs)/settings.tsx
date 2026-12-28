@@ -49,6 +49,7 @@ function Leave() {
 export default function SettingsScreen() {
   const { engine, sarvam, shared, apps, settings, person, service, models, machines } = useApp();
   const whatIfs = useWorld((w) => w.whatIfs.length);
+  const bots = useWorld((w) => w.bots.length);
   const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
   // Not said before the first look is back.
   const off = machines.data?.length && (!machines.old || machines.failed) ? machines.data.map((m) => m.name).join(', ') : '';
@@ -70,6 +71,7 @@ export default function SettingsScreen() {
 
           <Section title="Connected">
             <Row icon="apps" hue="watch" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
+            <Row icon="chat" hue="work" title="Other bots" detail={bots ? `${bots} known` : 'Bots you write to, and that write to you'} onPress={() => router.push('/bots')} />
             {person && <Row icon="memory" hue="watch" title="Memory" detail={whatIfs ? `${whatIfs} what-if${whatIfs === 1 ? '' : 's'} open` : undefined} onPress={() => router.push('/memory')} />}
             {person && <Row icon="clock" hue="watch" title="Memory history" detail="What changed, and what you said that changed it" onPress={() => router.push('/history')} />}
             {person && <Row icon="devices" hue="work" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}

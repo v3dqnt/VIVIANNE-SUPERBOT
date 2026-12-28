@@ -15,7 +15,7 @@ export function tells(slug: string): boolean {
 /** Sends something by its number alone, so nobody could see what it is. */
 export const blind = (slug: string) => /_SEND_(\w+_)?DRAFT$|_PUBLISH_(\w+_)?DRAFT$/.test(slug);
 
-const TO = ['recipient_email', 'to', 'to_email', 'to_emails', 'extra_recipients', 'to_recipients', 'recipients', 'to_number', 'channel', 'channel_id', 'chat_id', 'subreddit', 'participant_id', 'user'];
+export const TO = ['recipient_email', 'to', 'to_email', 'to_emails', 'extra_recipients', 'to_recipients', 'recipients', 'to_number', 'channel', 'channel_id', 'chat_id', 'subreddit', 'participant_id', 'user'];
 const CC = ['cc', 'cc_emails', 'cc_recipients'];
 const BCC = ['bcc', 'bcc_emails', 'bcc_recipients'];
 const SUBJECT = ['subject', 'title'];

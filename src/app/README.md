@@ -14,6 +14,7 @@
 - `memory.tsx`: what is known, taking it back, and the what-ifs that are open, to keep or let go.
 - `history.tsx`: every change to memory made from this phone, with what they said that made it; a fact can be taken back there.
 - `owes.tsx`: who owes whom: what is left between each two, what was read in a chat and waits to be confirmed, paid back (and undone), and Remind, which writes a message they see before it goes.
+- `bots.tsx`: other people's bots met so far, and whether they sign. `bot.tsx`: one of them: what was said, what each seal showed, and asking it something through the chat.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
 - `places.tsx`: reminders that wait for a place, the places they named (home, work), and letting the phone tell arrivals while closed. `pick-place.tsx`: naming a place by pressing on a map.

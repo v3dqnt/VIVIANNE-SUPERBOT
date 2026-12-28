@@ -119,6 +119,8 @@ async function start() {
   const first = who && (await serve(who));
   const deps: Deps = {
     user: () => who?.user ?? null,
+    ownerName: () => who?.name ?? null,
+    signer: () => (who ? signer() : Promise.resolve(null)),
     disk,
     uuid: Crypto.randomUUID,
     now: Date.now,

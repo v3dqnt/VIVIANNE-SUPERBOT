@@ -15,6 +15,7 @@
 - `asks.ts`: what it asked someone for them: which card its message waits on, when it is answered or ends, and in a few words where it stands.
 - `history.ts`: every change to memory made from this phone, as a commit with the line of theirs that made it, and blame: which changes touched a fact, newest first.
 - `owes.ts`: who owes whom, in paise or cents so sums are exact; opposite debts cancel, different money is never added together, what waits to be checked does not count, and a reminder says what is left.
+- `envelope.ts`: the open `superbot/1` format for one bot's message to another: a block of plain lines with one line of JSON, read strictly (unknown parts dropped, sizes cut) and never taken as instructions. A seal is the sending phone's key and its ed25519 signature. `pals.ts`: the bots met, by their key when they sign, with what was said and how to reach them.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
 - `settings.ts`: the switches, all on at first, the evening look back among them. What needs a yes is decided elsewhere, not by a switch.
 - `geofence.ts`: reminders for a place: how near counts as there, that reaching it counts once until they have left, what the phone itself watches, and names such as home.
