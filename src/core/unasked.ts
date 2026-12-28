@@ -7,11 +7,11 @@ import type { Verdict } from '../bot/unattended';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { afterDue } from '../logic/repeat';
-import { step as stepOf } from '../logic/geofence';
+import { crossed as crossedOf, step as stepOf } from '../logic/geofence';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
-import type { News } from './world';
+import type { News, Placed } from './world';
 import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
@@ -219,19 +219,33 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     if (!desk.world().placed.length) return;
     const here = await deps.where().catch(() => null);
     if (!here || desk.closed()) return;
+    void reach(desk.world().placed.map((p) => ({ p, ...stepOf(p, p.inside, here) })));
+  }
+
+  /** The phone itself said they came to one of the places, or left it, while the app may have been closed. */
+  async function crossed(id: string, entered: boolean): Promise<void> {
+    const p = desk.world().placed.find((x) => x.id === id);
+    if (!p || desk.closed()) return;
+    await reach(desk.world().placed.map((x) => (x === p ? { p: x, ...crossedOf(x.inside, entered) } : { p: x, inside: x.inside, entered: false })));
+  }
+
+  /** What it found out and said for each that came: waited for only when the phone woke the app for it. */
+  function reach(looked: { p: Placed; inside: boolean | undefined; entered: boolean }[]): Promise<unknown> {
     const now = deps.now();
-    const looked = desk.world().placed.map((p) => ({ p, ...stepOf(p, p.inside, here) }));
     const come = looked.filter((x) => x.entered).map((x) => x.p);
     desk.set({
-      placed: looked.filter((x) => !x.entered).map((x) => ({ ...x.p, inside: x.inside })),
-      reminders: [...desk.world().reminders, ...come.map(({ id, thread, text, call, first }) => ({ id, thread, at: now, text, ...(call ? { call } : {}), ...(first ? { first } : {}) }))].sort((a, b) => a.at - b.at),
+      placed: looked.filter((x) => !x.entered).map((x) => ({ ...x.p, ...(x.inside === undefined ? {} : { inside: x.inside }) })),
+      ...(come.length ? { reminders: [...desk.world().reminders, ...come.map(({ id, thread, text, call, first }) => ({ id, thread, at: now, text, ...(call ? { call } : {}), ...(first ? { first } : {}) }))].sort((a, b) => a.at - b.at) } : {}),
     });
     // The phone had nothing planned for these, so it is told here: a ring for a call, a note for the rest.
-    for (const r of come) {
+    const said = come.map((r) => {
       const into = desk.thread(r.thread) ? r.thread : desk.here();
-      if (r.call) void (deps.sarvam() ? arrive(r.id) : Promise.resolve(null)).catch(() => null).then((said) => deps.notify({ title: 'Superbot', body: said ?? r.text, thread: into, call: 'asked' }));
-      else if (!(r.first && deps.sarvam()) && deps.looking() !== into) deps.notify({ title: 'Reminder', body: r.text, thread: into });
-    }
+      if (r.call) return (deps.sarvam() ? arrive(r.id) : Promise.resolve(null)).catch(() => null).then((found) => deps.notify({ title: 'Superbot', body: found ?? r.text, thread: into, call: 'asked' }));
+      if (!(r.first && deps.sarvam()) && deps.looking() !== into) deps.notify({ title: 'Reminder', body: r.text, thread: into });
+      return r.first && deps.sarvam() ? arrive(r.id).catch(() => null) : null;
+    });
+    if (come.length) reminders();
+    return Promise.all(said);
   }
 
   function held() {
@@ -290,6 +304,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   return {
     arrive,
+    crossed,
     async tick() {
       await places();
       reminders();

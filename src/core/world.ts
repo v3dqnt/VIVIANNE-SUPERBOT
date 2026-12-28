@@ -59,6 +59,8 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
 /** A reminder for when they reach a place. `inside`: where they were at the last look; not known at first. */
 export type Placed = { id: string; thread: string; text: string; place: string; lat: number; lon: number; radius: number; call?: boolean; first?: boolean; inside?: boolean };
+/** A place they gave a name to, such as home or work, to be used again by that name. `label`: what it is, in words. */
+export type NamedPlace = { name: string; label: string; lat: number; lon: number };
 /** A check, with why it is there and the thread its news goes to. */
 export type Watch = Check & { id: string; why: string; thread: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
@@ -82,6 +84,8 @@ export type World = {
   reminders: Reminder[];
   /** Reminders that wait for a place instead of a time. */
   placed: Placed[];
+  /** Places they named, such as home and work. Where they are stays on the phone; only the names go to the model. */
+  named: NamedPlace[];
   watches: Watch[];
   log: Entry[];
   held: Held[];
@@ -104,7 +108,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], placed: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], placed: [], named: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -147,6 +151,7 @@ export async function load(disk: Disk): Promise<World> {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   if (Array.isArray(saved.placed)) world.placed = (saved.placed as Placed[]).filter((p) => fields(p) && typeof p.id === 'string' && typeof p.text === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.radius));
+  if (Array.isArray(saved.named)) world.named = (saved.named as NamedPlace[]).filter((p) => fields(p) && typeof p.name === 'string' && !!p.name && typeof p.label === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon));
   world.unread = texts(saved.unread);
   world.words = texts(saved.words);
   const tools = fields(saved.tools);

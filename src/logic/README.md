@@ -12,7 +12,7 @@
 - `kept.ts`: reading back saved choices.
 - `days.ts`: the last seven days, for Activity. `record.ts`: how it has done in them, as one line.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
-- `geofence.ts`: reminders for a place: how near counts as there, and that reaching it counts once until they have left.
+- `geofence.ts`: reminders for a place: how near counts as there, that reaching it counts once until they have left, what the phone itself watches, and names such as home.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `devices.ts`: the account's devices as last heard of, so that one that is off stays listed. A good answer replaces the list; it is one person's, and goes at sign-out.

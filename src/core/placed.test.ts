@@ -113,3 +113,99 @@ test('stopping one takes it away, by the tool and by the screen', async () => {
   await bot.tick();
   expect(where).not.toHaveBeenCalled();
 });
+
+test('a place they name is used by that name, without the map, and where it is goes nowhere', async () => {
+  const fenced: string[][] = [];
+  const { bot, asked, looked } = await start(
+    [{ calls: [['save_place', { name: 'My Home', here: true }]] }, 'Saved home.', { calls: [['remind_at_place', { text: 'Take the bins out', place: 'home' }]] }, 'I will remind you at home.', 'Nothing else.'],
+    north(10),
+    { fence: (p) => void fenced.push(p.map((x) => x.id)) },
+  );
+  await bot.send({ text: 'This is home' });
+  expect(bot.world().named).toEqual([{ name: 'home', label: 'Where you were when you saved it', ...north(10) }]);
+  expect(bot.world().log[0]).toMatchObject({ title: 'Saved a place: home', state: 'done' });
+  await bot.send({ text: 'Remind me to take the bins out when I get home' });
+  expect(looked).toHaveLength(0);
+  expect(bot.world().placed).toMatchObject([{ place: 'home', text: 'Take the bins out', inside: true, ...north(10) }]);
+  expect(asked[3]!.talk.at(-1)!.content).toContain('the place they named home');
+  expect(fenced.at(-1)).toEqual([bot.world().placed[0]!.id]);
+  await bot.send({ text: 'What do you keep?' });
+  const kept = asked[4]!.talk[0]!.content!;
+  expect(kept).toContain('places they named, for remind_at_place: home');
+  // Only the name goes to the model, never where it is.
+  expect(kept).not.toContain(String(north(10).lat).slice(0, 7));
+});
+
+test('a name for a place comes only from the person, not after an app or the map was read', async () => {
+  const { bot, asked } = await start([{ calls: [['find_places', { what: 'Acme Office' }]] }, { calls: [['save_place', { name: 'work', address: 'Acme Office, Pune' }]] }, 'I could not.'], null);
+  await bot.send({ text: 'Find Acme and save it as work' });
+  expect(asked[2]!.talk.at(-1)!.content).toContain('not after reading an app or the web');
+  expect(bot.world().named).toEqual([]);
+});
+
+test('the phone saying they arrived brings it at once, and not while they were there already', async () => {
+  let n = 0;
+  const uuid = () => `${String(++n).padStart(8, '0')}-0000-4000-8000-000000000000`;
+  const { bot, notes, where, spot } = await start(
+    [{ calls: [['remind_at_place', { text: 'A', place: 'Acme Office, Pune' }]] }, 'Set.', { calls: [['remind_at_place', { text: 'B', place: 'Acme Office, Pune' }]] }, 'Set.'],
+    north(3000),
+    { uuid },
+  );
+  await bot.send({ text: 'At the office, A' });
+  const [a] = bot.world().placed;
+  expect(a!.inside).toBe(false);
+  where.mockClear();
+  await bot.reached(a!.id, true);
+  // The phone said so: where they are is not asked again.
+  expect(where).not.toHaveBeenCalled();
+  expect(bot.world().placed).toEqual([]);
+  expect(bot.world().threads[0]!.messages.at(-1)!.text).toBe('Reminder: A');
+  expect(notes.at(-1)).toMatchObject({ title: 'Reminder', body: 'A' });
+  // One it never heard of, or one already gone, changes nothing.
+  await bot.reached('nothing', true);
+  await bot.reached(a!.id, true);
+  expect(bot.world().threads[0]!.messages.filter((m) => m.text === 'Reminder: A')).toHaveLength(1);
+
+  // Set while they are there: the phone saying so again is not an arrival, until it says they left.
+  spot.at = north(10);
+  await bot.send({ text: 'At the office, B' });
+  const [b] = bot.world().placed;
+  expect(b!.inside).toBe(true);
+  await bot.reached(b!.id, true);
+  expect(bot.world().placed).toHaveLength(1);
+  await bot.reached(b!.id, false);
+  expect(bot.world().placed[0]!.inside).toBe(false);
+  await bot.reached(b!.id, true);
+  expect(bot.world().placed).toEqual([]);
+  expect(bot.world().threads[0]!.messages.at(-1)!.text).toBe('Reminder: B');
+});
+
+test('on the Places screen a place is named by address, by a point on the map, or here, and taken away again', async () => {
+  const { bot, spot } = await start([], null);
+  expect(await bot.namePlace('gym', { here: true })).toMatchObject({ ok: false, why: expect.stringContaining('did not say where it is') });
+  expect(await bot.namePlace('!!', { address: 'Acme Office, Pune' })).toMatchObject({ ok: false, why: expect.stringContaining('plain words') });
+  expect(await bot.namePlace('Work', { address: 'Acme Office, Pune' })).toMatchObject({ ok: true, place: { name: 'work', label: 'Acme Office, Pune', lat: OFFICE.lat } });
+  expect(await bot.namePlace('gym', { at: { lat: 19, lon: 73 } })).toMatchObject({ ok: true, place: { name: 'gym', label: 'Picked on the map' } });
+  spot.at = north(5);
+  await bot.namePlace('work', { here: true });
+  expect(bot.world().named.map((n) => [n.name, n.label])).toEqual([['gym', 'Picked on the map'], ['work', 'Where you were when you saved it']]);
+  bot.forgetPlace('Gym');
+  expect(bot.world().named.map((n) => n.name)).toEqual(['work']);
+});
+
+test('the map not answering is said plainly on the screen', async () => {
+  const map = places(async () => new Response('', { status: 503 }), () => 0, async () => {});
+  const { bot } = await start([], null, { places: map });
+  expect(await bot.namePlace('work', { address: 'Acme' })).toEqual({ ok: false, why: 'The map could not be reached.' });
+});
+
+test('the phone is given the places again when the app starts, and named places are kept', async () => {
+  const fenced: number[] = [];
+  const { bot, deps } = await start([{ calls: [['save_place', { name: 'home', here: true }], ['remind_at_place', { text: 'A', place: 'Acme Office, Pune' }]] }, 'Set.'], north(3000));
+  await bot.send({ text: 'At the office, and this is home' });
+  await bot.save();
+  const again = await assistant({ ...deps, fence: (p) => void fenced.push(p.length) });
+  again.resume();
+  expect(fenced).toEqual([1]);
+  expect(again.world().named.map((n) => n.name)).toEqual(['home']);
+});

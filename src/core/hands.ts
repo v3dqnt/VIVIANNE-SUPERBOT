@@ -9,7 +9,7 @@ import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
 import { isEvery, spokenEvery } from '../logic/repeat';
-import { inside, radiusOf } from '../logic/geofence';
+import { inside, placeName, radiusOf } from '../logic/geofence';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
@@ -17,6 +17,7 @@ import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
+import type { NamedPlace } from './world';
 
 /** One turn, as its tools see it. */
 export type Turn = {
@@ -39,6 +40,8 @@ export const FORGOT = 'Forgot something';
 /** Goes with what is also shown, so that it is not said twice. */
 const SEEN = '\n(They see this as a card under your reply. Say what matters in a line or two, by name, and do not list it again.)';
 const MOST_WATCHES = 20;
+/** Places with a name of theirs, such as home and work. */
+const MOST_NAMED = 20;
 /** How many of their own words are kept, and how long one may be. */
 const MOST_WORDS = 100;
 const MOST_WORD_LENGTH = 40;
@@ -49,6 +52,9 @@ const NO_WEB = 'Searching the web goes through the account, and nobody is signed
 const NO_MEMORY = 'Memory is in the account, and nobody is signed in. They can sign in under Settings.';
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
 const fields = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+
+/** Where a named place is: here, a point picked on the map, or an address. */
+export type Naming = { here: true } | { at: { lat: number; lon: number } } | { address: string };
 
 /** What the tools do in a turn the person started. */
 export function hands(desk: Desk, works: Works, maps: Maps) {
@@ -130,24 +136,64 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.`, step: `Reminder: ${what}${often ? `, ${often}` : ''}` };
   }
 
-  /** Found on the map now, so that only where they are has to be known later, and that never leaves the phone. */
+  const namedAs = (said: string) => desk.world().named.find((n) => n.name === placeName(said));
+
+  /** Found on the map now, or among the places they named, so that only where they are has to be known later, and that never leaves the phone. */
   async function remindAtPlace(turn: Turn, args: Record<string, unknown>): Promise<Done> {
     const [what, place] = [text(args.text), text(args.place)];
     const step = `Reminder at ${place || 'a place'}`;
     if (!what || !place) return { text: 'Error: it needs text and a place.', step, failed: true };
+    const own = namedAs(place);
     // Only the words go to the map. Where they are stays on the phone, to know if they are there already.
-    const found = await deps.places.one(place);
-    if (!found || typeof found.lat !== 'number' || typeof found.lon !== 'number') return { text: `Error: ${place} is not on the map. Ask for the place with its town, or its address.`, step, failed: true };
+    const found = own ?? (await deps.places.one(place));
+    if (!found || typeof found.lat !== 'number' || typeof found.lon !== 'number') {
+      const names = desk.world().named.map((n) => n.name).join(', ');
+      return { text: `Error: ${place} is not on the map. Ask for the place with its town, or its address.${names ? ` Their named places are: ${names}.` : ''} For their home or work, they can save it once with save_place, by its address or while they are there.`, step, failed: true };
+    }
     const id = deps.uuid().slice(0, 8);
     const radius = radiusOf(args.radius_m);
     const here = await deps.where().catch(() => null);
-    const named = [found.title, found.place].filter(Boolean).join(', ');
     const there = !!here && inside({ lat: found.lat, lon: found.lon, radius }, here);
     // What they called it is kept, not the map's words, since it goes beside later turns.
-    desk.set({ placed: [...desk.world().placed, { id, thread: turn.thread, text: what, place: place.slice(0, 120), lat: found.lat, lon: found.lon, radius, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(here ? { inside: there } : {}) }] });
-    turn.outside = 2;
+    desk.set({ placed: [...desk.world().placed, { id, thread: turn.thread, text: what, place: own ? own.name : place.slice(0, 120), lat: found.lat, lon: found.lon, radius, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(here ? { inside: there } : {}) }] });
     const note = there ? ' They are there now, so it comes the next time they arrive.' : here ? '' : ' Where they are is not known yet: the phone was not allowed to say, or could not find out. It comes once it can tell.';
-    return { text: `Set (id ${id}), for within ${radius} m of ${outside('the map', named)}.${note} Say which place it took, so they can tell if it is the wrong one.`, step: `Reminder at ${place}: ${what}` };
+    const later = ' They see it, and can stop it, under Settings, Places.';
+    if (own) return { text: `Set (id ${id}), for within ${radius} m of the place they named ${own.name}.${note}${later}`, step: `Reminder at ${own.name}: ${what}` };
+    turn.outside = 2;
+    const named = 'title' in found ? [found.title, found.place].filter(Boolean).join(', ') : place;
+    return { text: `Set (id ${id}), for within ${radius} m of ${outside('the map', named)}.${note}${later} Say which place it took, so they can tell if it is the wrong one.`, step: `Reminder at ${place}: ${what}` };
+  }
+
+  /** A name of theirs for a place: where the phone is now, a point they picked on the map, or an address the map knows. */
+  async function namePlace(said: string, where: Naming): Promise<{ ok: true; place: NamedPlace } | { ok: false; why: string }> {
+    const name = placeName(said);
+    if (!name || !WORD.test(name)) return { ok: false, why: 'A name of one or two plain words, such as home or work.' };
+    const others = desk.world().named.filter((n) => n.name !== name);
+    if (others.length >= MOST_NAMED) return { ok: false, why: `There are ${MOST_NAMED} named places already. Take one away first.` };
+    let place: NamedPlace;
+    if ('here' in where) {
+      const at = await deps.where().catch(() => null);
+      if (!at) return { ok: false, why: 'The phone did not say where it is. Location may be off for Superbot in the phone\'s settings. Or give the address instead.' };
+      place = { name, label: 'Where you were when you saved it', ...at };
+    } else if ('at' in where) {
+      if (!Number.isFinite(where.at.lat) || !Number.isFinite(where.at.lon)) return { ok: false, why: 'Pick a point on the map first.' };
+      place = { name, label: 'Picked on the map', lat: where.at.lat, lon: where.at.lon };
+    } else {
+      const found = where.address ? await deps.places.one(where.address) : null;
+      if (!found || typeof found.lat !== 'number' || typeof found.lon !== 'number') return { ok: false, why: `${where.address || 'That'} is not on the map. Try it with its town, or save it while you are there.` };
+      place = { name, label: [found.title, found.place].filter(Boolean).join(', ').slice(0, 160) || where.address, lat: found.lat, lon: found.lon };
+    }
+    desk.set({ named: [...others, place].sort((a, b) => a.name.localeCompare(b.name)) });
+    desk.log(`Saved a place: ${name}`, place.label, 'done');
+    return { ok: true, place };
+  }
+
+  function forgetPlace(said: string): boolean {
+    const { named } = desk.world();
+    const name = placeName(said);
+    if (!named.some((n) => n.name === name)) return false;
+    desk.set({ named: named.filter((n) => n.name !== name) });
+    return true;
   }
 
   async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
@@ -279,6 +325,19 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return remind(turn, args);
         case 'remind_at_place':
           return await remindAtPlace(turn, args);
+        case 'save_place': {
+          const said = text(args.name);
+          if (args.forget === true) return forgetPlace(said) ? { text: 'Taken away. Reminders already set there stay.', step: `Forgot the place ${placeName(said)}` } : { text: 'Error: no place has that name.', step: 'A place', failed: true };
+          // A name goes beside every turn, so only the person's own words may give one, never an app's or a page's.
+          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say it themselves.', step: 'A place', failed: true };
+          const address = text(args.address);
+          if (args.here !== true && !address) return { text: 'Error: it needs here, or an address.', step: 'A place', failed: true };
+          const done = await namePlace(said, args.here === true ? { here: true } : { address });
+          if (!done.ok) return { text: `Error: ${done.why}`, step: `Saving ${said || 'a place'}`, failed: true };
+          if (args.here === true) return { text: `Saved ${done.place.name}, where the phone is now. It is used by that name from now on.`, step: `Saved a place: ${done.place.name}` };
+          turn.outside = 2;
+          return { text: `Saved ${done.place.name} as ${outside('the map', done.place.label)}. Say which place it took.`, step: `Saved a place: ${done.place.name}` };
+        }
         case 'learn_words':
           // They go beside every turn, so only the person's own words may add to them, never an app's or a page's.
           if (turn.outside === 2 && args.forget !== true) return { text: 'Error: not after reading an app or the web. Ask them to say the words themselves.', step: 'Words', failed: true };
@@ -300,6 +359,6 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     }
   }
 
-  return { use, runApp, met };
+  return { use, runApp, met, namePlace, forgetPlace };
 }
 export type Hands = ReturnType<typeof hands>;
