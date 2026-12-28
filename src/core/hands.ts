@@ -8,6 +8,7 @@ import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
+import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
@@ -116,9 +117,11 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and in_minutes or at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
     if (at <= deps.now()) return { text: 'Error: that time is over.', step: 'A reminder', failed: true };
     const id = deps.uuid().slice(0, 8);
-    desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}) }].sort((a, b) => a.at - b.at) });
+    const every = isEvery(args.every) ? args.every : undefined;
+    desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(every ? { every } : {}) }].sort((a, b) => a.at - b.at) });
     deps.schedule(desk.world().reminders);
-    return { text: `Set (id ${id}).`, step: `Reminder: ${what}` };
+    const often = spokenEvery(every);
+    return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.`, step: `Reminder: ${what}${often ? `, ${often}` : ''}` };
   }
 
   async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
