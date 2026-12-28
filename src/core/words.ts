@@ -44,9 +44,13 @@ const QUIET = `If none of it is worth hearing now, reply with only ${NOTHING}.`;
 
 export const changed = (why: string, before: string, after: string) =>
   `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${RING} ${QUIET}`;
-/** A chain: what they asked to come after something they keep an eye on. */
-export const chained = (then: string) =>
-  `They asked that when this happens you then: ${then}\nDo that now if what changed is what they meant. A reminder for them you may set with remind. Whatever acts on their apps or reaches other people is shown to them for a yes, so ask for it with the tool and say why.`;
+/** A step of a chain: what they asked to happen one after another, and which step is now. */
+export const chained = (when: string, steps: string[], next: number) =>
+  `They asked for these steps, one after another, once ${when}:\n${steps.map((s, i) => `${i + 1}. ${s}${i < next ? ' (done)' : i === next ? ' (now)' : ''}`).join('\n')}\nDo step ${next + 1} now, and only that one: the next runs by itself once it is done. ${next ? '' : `If what happened is not what they meant, reply with only ${NOTHING} and nothing more runs. `}If this step is to wait for a time (an hour later), set it with remind for that time, and the next step waits for it. Whatever acts on their apps or writes to someone, call the tool: it is shown to them for a yes, so say why in a line.`;
+/** What sets off a step of a chain that is not the first. */
+export const stepBefore = (said?: string) => (said ? `The reminder for the step before came, and they were told: ${said}` : 'The step before is done.');
+/** A chain set off by a reminder. */
+export const remindedThen = (said: string) => `The reminder came, and they were told: ${said}`;
 export const finished = (title: string, result: string) =>
   `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
 export const due = (what: string, call: boolean) =>

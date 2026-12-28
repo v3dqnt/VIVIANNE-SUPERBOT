@@ -56,12 +56,25 @@ export type Question = { id: string; thread: string; at: number; text: string } 
   | { kind: 'curious'; subject: string }
   | { kind: 'connect'; app: string; url: string }
 );
-export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
-/** A check, with why it is there and the thread its news goes to. `then`: what to do next when it finds something, in the person's words. */
-export type Watch = Check & { id: string; why: string; thread: string; then?: string };
+export type Reminder = {
+  id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every;
+  /** The chain it sets off when it comes; with `run`, a step of that chain waits for it. */ chain?: string; run?: number;
+};
+/** A check, with why it is there and the thread its news goes to. `chain`: what it sets off when it finds something. */
+export type Watch = Check & { id: string; why: string; thread: string; chain?: string };
+/** What the next step of a chain waits for: a reminder a step set, a yes on a card, or work on a computer. */
+export type Waits = { kind: 'reminder'; id: string } | { kind: 'work'; id: string } | { kind: 'yes'; item: number; thread: string; tool: string; /** They asked for changes: the card that comes next in its place counts. */ revised?: boolean };
+/**
+ * What they asked to happen one step after another once something comes, each step in their words. `next` is the step
+ * that runs next. `run` counts the times it was set off, so what an earlier time left behind does nothing.
+ */
+export type Chain = {
+  id: string; thread: string; at: number; /** What sets it off, as they care about it. */ when: string; steps: string[]; next: number; run: number;
+  /** Set off again each time: by a watch, or a reminder that comes again. */ again: boolean; waits?: Waits; /** When a step last ran. */ ran?: number;
+};
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
-export type News = { key: string; at: number; thread: string; about: string; title: string; /** What they asked to happen next. */ then?: string } & ({ before: string; after: string } | { trigger: string });
+export type News = { key: string; at: number; thread: string; about: string; title: string; /** A step of a chain is to run: run 0 sets it off anew. */ chain?: { id: string; run: number } } & ({ before: string; after: string } | { trigger: string });
 export type Held = { thread: string; text: string };
 /** How often it has called them on a day without being asked to. */
 export type Rang = { day: number; times: number };
@@ -79,6 +92,8 @@ export type World = {
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
   watches: Watch[];
+  /** What they asked to happen one after another. */
+  chains: Chain[];
   log: Entry[];
   held: Held[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
@@ -100,7 +115,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], chains: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -142,6 +157,7 @@ export async function load(disk: Disk): Promise<World> {
   for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
+  if (Array.isArray(saved.chains)) world.chains = (saved.chains as unknown[]).filter((c): c is Chain => !!fields(c) && typeof (c as Chain).id === 'string' && Array.isArray((c as Chain).steps)).map((c) => ({ ...c, steps: texts(c.steps), next: Number(c.next) || 0, run: Number(c.run) || 0 }));
   world.unread = texts(saved.unread);
   world.words = texts(saved.words);
   const tools = fields(saved.tools);

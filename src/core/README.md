@@ -3,8 +3,9 @@
 The assistant itself. No React and no Expo here (a lint rule holds that), so another client can host it later.
 
 - `assistant.ts`: what the app calls. `turns.ts` is one turn, `hands.ts` runs the tools listed in `tools.ts`, and
-  `unasked.ts` is what it does by itself, by the rules in `../bot`. A watch may carry `then`, what to do next when it
-  finds something (`chains.test.ts`): it is told so when it wakes, may set them a plain reminder, and asks for the rest.
+  `unasked.ts` is what it does by itself, by the rules in `../bot`. A watch, a reminder or work may carry `then`: a chain
+  of up to five steps that run one after another (`chains.test.ts`). A step that waits for a time sets a plain reminder,
+  one that acts waits for its yes, and a no or a failure stops the rest.
 - `desk.ts`: what those share. It gives the account, memory and computers only to the person the world belongs to.
 - `world.ts`: everything it keeps, and reading that back safely. `disk.ts` writes it.
 - `memory.ts`: the memory in the person's account, with a queue for when there is no connection.

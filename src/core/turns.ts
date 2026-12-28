@@ -8,6 +8,7 @@ import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
+import { spokenSteps, waitsFor } from '../logic/chains';
 import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
@@ -87,10 +88,12 @@ const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === '
 
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
-  const { reminders, watches, questions } = desk.world();
+  const { reminders, watches, questions, chains } = desk.world();
+  const sets = (chain?: string) => (chain && chains.some((c) => c.id === chain) ? ` (sets off chain ${chain})` : '');
   const all = [
-    ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
-    ...watches.map((w) => `- eye on ${w.id}: ${w.why}${typeof w.then === 'string' && w.then ? `; when it comes, then: ${w.then}` : ''}`),
+    ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}${r.run === undefined ? sets(r.chain) : ''}`),
+    ...watches.map((w) => `- eye on ${w.id}: ${w.why}${sets(w.chain)}`),
+    ...chains.map((c) => `- chain ${c.id}, once ${c.when}: ${spokenSteps(c.steps)}. ${waitsFor(c, reminders, desk.deps.now())}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
   const { words } = desk.world();

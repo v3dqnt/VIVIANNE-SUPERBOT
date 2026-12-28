@@ -8,10 +8,12 @@ import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
+import { MOST_CHAINS, MOST_STEPS, spokenSteps, stepsOf, stopping } from '../logic/chains';
 import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
+import type { Chain, Waits } from './world';
 import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { By } from './places';
@@ -30,6 +32,8 @@ export type Turn = {
   outside: 0 | Outside;
   /** They listen, and may not be looking. */
   aloud?: boolean;
+  /** A step of this chain runs in this turn: a reminder it sets carries the chain, and the next step waits for it. */
+  chain?: { id: string; run: number };
 };
 export type Done = { text: string; /** What the person sees it did. */ step: string; failed?: boolean; card?: Card };
 
@@ -38,8 +42,6 @@ export const FORGOT = 'Forgot something';
 /** Goes with what is also shown, so that it is not said twice. */
 const SEEN = '\n(They see this as a card under your reply. Say what matters in a line or two, by name, and do not list it again.)';
 const MOST_WATCHES = 20;
-/** How long what comes after a watch may be. */
-const MOST_THEN = 300;
 /** How many of their own words are kept, and how long one may be. */
 const MOST_WORDS = 100;
 const MOST_WORD_LENGTH = 40;
@@ -62,6 +64,27 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if ((onlyReads ? read : act).includes(tool)) return;
     desk.set({ tools: onlyReads ? { read: [...read, tool], act: act.filter((t) => t !== tool) } : { read: read.filter((t) => t !== tool), act: [...act, tool] } });
   }
+
+  /**
+   * What comes after, if they asked for it: the steps, or why not. Steps run later with nobody asking, so only the
+   * person's own words may set them, and a step of a chain cannot start another.
+   */
+  function following(turn: Turn, given: unknown): { steps: string[] } | { error: string } {
+    const steps = stepsOf(given);
+    if (!steps) return { error: `Error: at most ${MOST_STEPS} steps. Ask them which matter, or keep the rest for later.` };
+    if (!steps.length) return { steps };
+    if (turn.outside === 2 || turn.chain) return { error: 'Error: what comes after can only come from the person, and text from an app or the web was read. Leave then out, or ask them to say it themselves.' };
+    if (desk.world().chains.length >= MOST_CHAINS) return { error: `Error: at most ${MOST_CHAINS} chains at once. Stop one first.` };
+    return { steps };
+  }
+  /** Kept with its id, so that what sets it off and what it waits for can carry it. */
+  function chain(turn: Turn, when: string, steps: string[], again: boolean, waits?: Waits): Chain {
+    const made: Chain = { id: `c${deps.uuid().replaceAll('-', '').slice(-7)}`, thread: turn.thread, at: deps.now(), when, steps, next: 0, run: 0, again, ...(waits ? { waits } : {}) };
+    desk.set({ chains: [...desk.world().chains, made] });
+    desk.log('Chain set', `When ${when}: ${spokenSteps(steps)}`, 'done', turn.thread);
+    return made;
+  }
+  const chained = (made: Chain | null) => (made ? ` Then, chain ${made.id}: ${spokenSteps(made.steps)}. Each step runs once the one before is done.` : '');
 
   async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
@@ -123,21 +146,26 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const what = text(args.text);
     if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and in_minutes or at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
     if (at <= deps.now()) return { text: 'Error: that time is over.', step: 'A reminder', failed: true };
+    const next = following(turn, args.then);
+    if ('error' in next) return { text: next.error, step: `Reminder: ${what}`, failed: true };
     const id = deps.uuid().slice(0, 8);
     const every = isEvery(args.every) ? args.every : undefined;
-    desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(every ? { every } : {}) }].sort((a, b) => a.at - b.at) });
+    const made = next.steps.length ? chain(turn, `the reminder comes: ${what}`, next.steps, !!every) : null;
+    const carries = made ? { chain: made.id } : turn.chain ? { chain: turn.chain.id, run: turn.chain.run } : {};
+    desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(every ? { every } : {}), ...carries }].sort((a, b) => a.at - b.at) });
     deps.schedule(desk.world().reminders);
     const often = spokenEvery(every);
-    return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.`, step: `Reminder: ${what}${often ? `, ${often}` : ''}` };
+    return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.${chained(made)}`, step: `Reminder: ${what}${often ? `, ${often}` : ''}${made ? `, then ${made.steps.length === 1 ? 'one step' : `${made.steps.length} steps`}` : ''}` };
   }
 
   async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
     const slug = args.tool;
     const why = text(args.why);
-    const then = text(args.then).slice(0, MOST_THEN);
-    const step = `Keeping an eye on: ${why}${then ? `, then: ${then}` : ''}`;
-    // What comes next runs unasked later, so only the person's own words may set it.
-    if (then && turn.outside === 2) return { text: 'Error: what to do next can only come from the person, and text from an app or the web was read. Set the watch without then, or ask them to say it themselves.', step, failed: true };
+    const next = following(turn, args.then);
+    const shown = stepsOf(args.then) ?? [];
+    const step = `Keeping an eye on: ${why}${shown.length ? `, then: ${spokenSteps(shown)}` : ''}`;
+    if ('error' in next) return { text: next.error, step, failed: true };
+    const { steps } = next;
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
     if (desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
@@ -148,10 +176,11 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!first.ok) return { text: outside(slug, first.text), step, failed: true };
     met(slug, true);
     const id = deps.uuid().slice(0, 8);
-    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15), ...(then ? { then } : {}) };
+    const made = steps.length ? chain(turn, why, steps, true) : null;
+    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15), ...(made ? { chain: made.id } : {}) };
     desk.set({ watches: [...desk.world().watches, check] });
     desk.limits((ledger) => ledger.saw(check, first.text, deps.now()));
-    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.${then ? ' When it finds something new you do what comes next.' : ''}`, step };
+    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.${chained(made)}`, step };
   }
 
   /** Their dictionary: kept as written, once each whatever the case, newest last. */
@@ -170,10 +199,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   }
 
   function stop(id: string): Done {
-    const { reminders, watches } = desk.world();
-    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
+    const { reminders, watches, chains } = desk.world();
+    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why })), ...chains.map((c) => ({ id: c.id, what: `when ${c.when}, ${spokenSteps(c.steps)}` }))].find((x) => x.id === id);
     if (!found) return { text: 'Error: nothing has that id.', step: 'Stop', failed: true };
-    desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+    desk.set(stopping(desk.world(), id));
     deps.schedule(desk.world().reminders);
     return { text: 'Stopped.', step: `Stopped: ${found.what}` };
   }
@@ -206,12 +235,17 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           const into = id ? await workThread(desk, id) : undefined;
           if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
           const where = into ? `your computer, in ${into.title || 'an earlier conversation'}` : 'your computer';
+          const next = following(turn, args.then);
+          if ('error' in next) return { text: next.error, step: title, failed: true };
+          const when = `the work is done: ${title}`;
           if (!deps.auto() || turn.outside === 2) {
-            desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
-            return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
+            const item = desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
+            const made = next.steps.length ? chain(turn, when, next.steps, false, { kind: 'yes', item, thread: turn.thread, tool: WORK }) : null;
+            return { text: `Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.${chained(made)}`, step: `${title} waits for your yes` };
           }
-          await works.start(turn.thread, title, task, turn.files, into, args.call === true);
-          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to ${where}: ${title}` };
+          const work = await works.start(turn.thread, title, task, turn.files, into, args.call === true);
+          const made = next.steps.length ? chain(turn, when, next.steps, false, { kind: 'work', id: work }) : null;
+          return { text: `Started. It goes on by itself, and they see it here and how it ends.${chained(made)}`, step: `Gave to ${where}: ${title}${made ? ', then more' : ''}` };
         }
         case 'find_work': {
           const found = await findWork(desk, text(args.words));

@@ -166,14 +166,15 @@ export async function openDesk(given: Deps, fresh = false) {
     return result;
   }
 
-  /** A call that waits for the person's yes. */
-  function needs(tool: string, args: Json, id: string, why: string, files: FileToSend[] = []) {
+  /** A call that waits for the person's yes. Gives the card's number. */
+  function needs(tool: string, args: Json, id: string, why: string, files: FileToSend[] = []): number {
     const waiting = new Waiting(world.waiting.next, [...world.waiting.items]);
     const made = waiting.ask('superbot', tool, args, deps.now());
     const kept = files.flatMap(({ name, size, path }) => (path ? [{ name, size, path }] : []));
     const items = waiting.open().map((n) => (n.id === made ? { ...n, thread: id, why, ...(kept.length ? { files: kept } : {}) } : n));
     set({ waiting: { next: made, items } });
     if (deps.looking() !== id) deps.notify({ title: 'Superbot needs a yes', body: why || 'Something waits for you.', thread: id });
+    return made;
   }
 
   /** The call the person said yes to. It is gone afterwards, so a second tap finds nothing. */
