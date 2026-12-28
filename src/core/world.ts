@@ -61,8 +61,9 @@ export type Reminder = { id: string; thread: string; at: number; text: string; /
 export type Watch = Check & { id: string; why: string; thread: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
-export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
-export type Held = { thread: string; text: string };
+/** `ask`: what it says is a question for the person, kept as one once it is said. */
+export type News = { key: string; at: number; thread: string; about: string; title: string; ask?: boolean } & ({ before: string; after: string } | { trigger: string });
+export type Held = { thread: string; text: string; ask?: boolean };
 /** How often it has called them on a day without being asked to. */
 export type Rang = { day: number; times: number };
 
@@ -94,13 +95,15 @@ export type World = {
   ledger: string | null;
   /** The day of the last morning look. */
   morning: number;
+  /** The day it last looked back at how it did, in the evening. */
+  review: number;
   /** When this phone first saw the account: what ended before is not news. */
   since: number;
 };
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -155,6 +158,7 @@ export async function load(disk: Disk): Promise<World> {
   const rang = fields(saved.rang);
   if (rang) world.rang = { day: Number(rang.day) || 0, times: Number(rang.times) || 0 };
   world.morning = Number(saved.morning) || 0;
+  world.review = Number(saved.review) || 0;
   world.since = Number(saved.since) || 0;
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);

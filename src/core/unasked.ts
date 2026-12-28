@@ -14,7 +14,7 @@ import type { News } from './world';
 import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
-import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
+import { AHEAD, callsFor, changed, due, finished, isNothing, LOOKING_BACK, morning, PERSONA, review, stamp, SUBJECTS, today, withoutCall } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
@@ -28,6 +28,11 @@ const own = (name: string) => `mcp__superbot__${name}`;
 const RECALL = MEMORY.filter((t) => t.name === 'recall');
 /** How early a call screen may ask for a reminder that comes again. */
 const EARLY_MS = 60 * 60_000;
+/** From this minute of their day it looks back at how it did. What it says then is still paced, so at night it waits for the morning. */
+const EVENING = 21 * 60;
+const DAY_MS = 24 * 60 * 60_000;
+/** Lines of Activity it looks back at. */
+const MOST_LOOKED_BACK = 40;
 
 /** What it does with nobody asking. Every model request and tool call goes through the bot's own rules (`src/bot`). */
 export function unasked(desk: Desk, hands: Hands, turns: Turns) {
@@ -45,20 +50,22 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     };
   }
 
-  /** Whether what it wants to say may go out now. If not now it is kept for later. */
-  function deliver(thread: string, given: string): boolean {
+  /** Whether what it wants to say may go out now. If not now it is kept for later. `ask`: it is a question for them, and never rings. */
+  function deliver(thread: string, given: string, ask = false): boolean {
     const text = withoutCall(given);
     if (isNothing(text)) return false;
     const { day: now } = clockOf(deps.now());
     const { rang } = desk.world();
     const times = rang?.day === now ? rang.times : 0;
-    const call = callsFor(given) && times < MOST_CALLS;
+    const call = !ask && callsFor(given) && times < MOST_CALLS;
     // What it said today already does not keep back something urgent.
     const say = desk.limits((ledger, day, minute) => ledger.speak(day, minute, text, perDay(bot()) + (call ? MOST_CALLS : 0)));
-    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text: given }].slice(-MOST_HELD) });
+    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text: given, ...(ask ? { ask } : {}) }].slice(-MOST_HELD) });
     if (say !== 'Now') return false;
     const into = desk.thread(thread) ? thread : desk.here();
-    desk.say(into, text, { outside: 2 });
+    const { id } = desk.say(into, text, { outside: 2 });
+    // Answered in words in this conversation, like any question of theirs.
+    if (ask) desk.set({ questions: [...desk.world().questions, { kind: 'asked', id, thread: into, at: deps.now(), text }] });
     if (call) desk.set({ rang: { day: now, times: times + 1 } });
     if (call || deps.looking() !== into) deps.notify({ title: 'Superbot', body: text, thread: into, ...(call ? { call: 'urgent' as const } : {}) });
     return true;
@@ -80,7 +87,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       const old = deps.now() - news.at > NEWS_MS;
       const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after);
       // Without a connection the others would not fare better: they wait for the next time.
-      if (!old && !(await wake(news.thread, trigger, news.about, news.title))) return;
+      if (!old && !(await wake(news.thread, trigger, news.about, news.title, news.ask === true))) return;
       desk.set({ news: desk.world().news.filter((n) => n !== news) });
       await desk.save();
     }
@@ -90,7 +97,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
    * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
    * could not, and this waits.
    */
-  async function wake(thread: string, trigger: string, about: string, title: string): Promise<boolean> {
+  async function wake(thread: string, trigger: string, about: string, title: string, ask = false): Promise<boolean> {
     const sarvam = deps.sarvam();
     const me = bot();
     if (!sarvam || stopped() || problems(me).length) return false;
@@ -139,7 +146,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       desk.log('Wants to do something', withoutCall(text) || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
       if (translates(deps.language()) && !isNothing(withoutCall(text))) text = `${callsFor(text) ? 'CALL: ' : ''}${(await written(sarvam, withoutCall(text), deps.language())).text}`;
-      desk.log(title, deliver(thread, text) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
+      desk.log(title, deliver(thread, text, ask) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
     }
     await desk.save();
     return halt?.verdict !== 'Paused';
@@ -214,7 +221,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const waiting = desk.world().held;
     if (!waiting.length || stopped()) return;
     desk.set({ held: [] });
-    for (const h of waiting) deliver(h.thread, h.text);
+    for (const h of waiting) deliver(h.thread, h.text, h.ask === true);
   }
 
   async function checks() {
@@ -246,6 +253,19 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())), about: AHEAD, title: 'Looked at the day ahead' });
   }
 
+  /** Once an evening: one change to how it works for them, asked and not made. Nothing to look back on, nothing asked. */
+  function evening() {
+    const { day: now, minute } = clockOf(deps.now());
+    const world = desk.world();
+    if (minute < EVENING || world.review >= now || stopped() || !deps.sarvam()) return;
+    const since = deps.now() - DAY_MS;
+    const lines = world.log.filter((e) => e.at > since).slice(0, MOST_LOOKED_BACK).map((e) => `- ${stamp(e.at).slice(11)} ${e.title}: ${e.detail}${e.state === 'failed' ? ' (it failed)' : ''}`);
+    if (!lines.length) return;
+    desk.set({ review: now });
+    // What Activity holds came partly from apps, so it is data and not what they asked for.
+    tell({ key: 'review', at: deps.now(), thread: world.current ?? '', trigger: review(outside('activity', lines.join('\n'))), about: LOOKING_BACK, title: 'Looked back at the day', ask: true });
+  }
+
   function curious() {
     const world = desk.world();
     const last = Math.max(0, ...world.threads.map((t) => t.at));
@@ -271,6 +291,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       held();
       await checks();
       day();
+      evening();
       await think();
       curious();
     },
