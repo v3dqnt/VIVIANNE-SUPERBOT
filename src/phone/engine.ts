@@ -119,6 +119,7 @@ async function start() {
   const deps: Deps = {
     user: () => who?.user ?? null,
     ownerName: () => who?.name ?? null,
+    signer: () => (who ? signer() : Promise.resolve(null)),
     disk,
     uuid: Crypto.randomUUID,
     now: Date.now,

@@ -4,11 +4,11 @@ import { QUIET_TO } from '../bot/pacing';
 import { outside, system } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import type { Verdict } from '../bot/unattended';
-import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
+import { isSlug, leads, OWN_READS, reads, ruled, slugOf, spoken, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { afterDue } from '../logic/repeat';
 import { clockOf, type Desk } from './desk';
-import { fromBot, type Hands } from './hands';
+import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News } from './world';
 import { translates, written } from './tongue';
@@ -78,7 +78,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   async function think() {
     for (const news of desk.world().news) {
       const old = deps.now() - news.at > NEWS_MS;
-      const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after) + fromBot(news.after);
+      const watched = desk.world().watches.find((w) => news.key === `watch:${w.id}`);
+      const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after) + hands.heard(news.after, watched ? spoken(slugOf(watched.tool)).split(':')[0]! : '');
       // Without a connection the others would not fare better: they wait for the next time.
       if (!old && !(await wake(news.thread, trigger, news.about, news.title))) return;
       desk.set({ news: desk.world().news.filter((n) => n !== news) });

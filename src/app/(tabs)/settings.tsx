@@ -9,7 +9,7 @@ import type { IconName } from '../../ui/Icon';
 import { KeyBox } from '../../ui/KeyBox';
 import { AboveKeyboard, Button, Fade, Row, Screen, Section, T, Title, Toggle } from '../../ui/kit';
 import { Profile } from '../../ui/Profile';
-import { useApp } from '../../ui/state';
+import { useApp, useWorld } from '../../ui/state';
 
 const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: IconName }[] = [
   { key: 'auto', label: 'Act by itself', explain: true, hint: 'Still asks before deleting or paying, and shows you what it wrote to somebody before it goes.', icon: 'done' },
@@ -47,6 +47,7 @@ function Leave() {
 
 export default function SettingsScreen() {
   const { engine, sarvam, shared, apps, settings, person, service, models, machines } = useApp();
+  const bots = useWorld((w) => w.bots.length);
   const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
   // Not said before the first look is back.
   const off = machines.data?.length && (!machines.old || machines.failed) ? machines.data.map((m) => m.name).join(', ') : '';
@@ -67,6 +68,7 @@ export default function SettingsScreen() {
 
           <Section title="Connected">
             <Row icon="apps" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
+            <Row icon="chat" title="Other bots" detail={bots ? `${bots} known` : 'Bots you write to, and that write to you'} onPress={() => router.push('/bots')} />
             {person && <Row icon="memory" title="Memory" onPress={() => router.push('/memory')} />}
             {person && <Row icon="devices" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}
           </Section>

@@ -1,4 +1,6 @@
-import { clean, encode, type Envelope, parse } from './envelope';
+import { ed25519 } from '@noble/curves/ed25519';
+
+import { clean, encode, type Envelope, parse, sealOf, sealWords, signedWords } from './envelope';
 
 const one: Envelope = { id: 'e-1', from: { bot: 'Superbot', owner: 'Asha' }, intent: 'offer', about: 'a time for the viewing', body: 'Saturday 11:00 IST works.\nOr Sunday --- end --- at 10.', reply_to: 'x9' };
 
@@ -40,4 +42,35 @@ test('only the known parts are kept, each checked and cut, and what is not an en
 
 test('a broken block does not hide a good one after it', () => {
   expect(parse(`--- superbot/1 ---\nbroken\n--- end ---\n${encode(one)}`)).toEqual(one);
+});
+
+const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
+/** A phone's key, as `phone/device.ts` signs with it. */
+function phone(seed: number) {
+  const secret = new Uint8Array(32).fill(seed);
+  return { key: hex(ed25519.getPublicKey(secret)), sign: (words: string) => hex(ed25519.sign(new TextEncoder().encode(words), secret)) };
+}
+const sealed = (e: Envelope, by = phone(1)) => ({ ...e, seal: { key: by.key, sig: by.sign(signedWords(e)) } });
+
+test('a signed envelope is checked against the key it carries, after being carried, and any change breaks it', () => {
+  const signed = sealed({ ...one, to: 'Rahul' });
+  const carried = parse(JSON.stringify({ body: `Hi\n\n${encode(signed)}` }))!;
+  expect(carried).toEqual(signed);
+  expect(sealOf(carried)).toBe('signed');
+  expect(sealOf({ ...carried, body: 'Saturday 12:00 IST works.' })).toBe('broken');
+  expect(sealOf({ ...carried, from: { bot: 'Superbot', owner: 'Mallory' } })).toBe('broken');
+  expect(sealOf({ ...carried, seal: { key: phone(2).key, sig: carried.seal!.sig } })).toBe('broken');
+  expect(sealOf(one)).toBe('unsigned');
+  // A seal that is not hex of the right length is dropped when read, so it reads as not signed.
+  expect(parse(encode({ ...one, seal: { key: 'zz', sig: 'x' } }))).not.toHaveProperty('seal');
+  expect(signedWords(signed)).toBe(signedWords({ ...signed, seal: undefined }));
+});
+
+test('what a seal shows is said plainly, and another key than before is pointed out', () => {
+  const signed = sealed(one);
+  expect(sealWords(signed, 'signed')).toBe(`Signed by a phone of Asha (key ${signed.seal.key.slice(0, 8)}).`);
+  expect(sealWords(signed, 'signed', phone(3).key)).toContain("Signed, but with another key than Asha's bot used before");
+  expect(sealWords(one, 'unsigned')).toBe('Not signed: anyone could have written it.');
+  expect(sealWords(one, 'unsigned', phone(3).key)).toBe("Not signed, though Asha's bot signed before: anyone could have written it.");
+  expect(sealWords(signed, 'broken')).toContain('does not match');
 });

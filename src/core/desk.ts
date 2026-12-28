@@ -22,6 +22,8 @@ export type Deps = {
   user(): string | null;
   /** Their name as their account shows it, for what it signs for them, such as a message to another bot. */
   ownerName?(): string | null;
+  /** This phone's signing key, for what it signs for them. `null`: nobody is signed in. */
+  signer?(): Promise<{ key: string; sign(words: string): string } | null>;
   disk: Disk;
   uuid: () => string;
   now: () => number;
@@ -80,6 +82,7 @@ export async function openDesk(given: Deps, fresh = false) {
     memory: () => (mine() ? given.memory() : null),
     computers: () => (mine() ? given.computers() : null),
     ownerName: () => (mine() ? (given.ownerName?.() ?? null) : null),
+    signer: async () => (mine() ? ((await given.signer?.()) ?? null) : null),
     sarvam: () => (closed ? null : given.sarvam()),
     apps: () => (closed ? null : given.apps()),
     web: () => (closed ? null : given.web()),

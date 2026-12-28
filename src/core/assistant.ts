@@ -6,6 +6,7 @@ import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
+import { palName } from '../logic/pals';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -197,6 +198,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const slug = slugOf(item.tool);
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
       const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
+      if (ran.ok) hands.sent(slug, args);
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
       void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2, undefined, card ? [card] : undefined);
     },
@@ -238,6 +240,23 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const { reminders, watches } = desk.world();
       desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
       deps.schedule(desk.world().reminders);
+    },
+    /** From the Other bots screen: their words go into a new conversation, where a message to that bot is written for their Send. */
+    askBot(id: string, words: string) {
+      const pal = desk.world().bots.find((p) => p.id === id);
+      if (!pal) throw new Error('That bot is not in your list any more.');
+      if (!deps.apps()) throw new Error('Messages to bots go through your apps. Connect one under Settings, Apps.');
+      desk.open(null);
+      const thread = desk.here();
+      void turns.send(thread, { text: `Ask ${pal.owner ? `${pal.owner}'s bot` : pal.bot}: ${words.trim()}` });
+      return thread;
+    },
+    /** Takes a bot out of the list. What was said with it stays in its conversations. */
+    forgetBot(id: string) {
+      const pal = desk.world().bots.find((p) => p.id === id);
+      if (!pal) return;
+      desk.set({ bots: desk.world().bots.filter((p) => p !== pal) });
+      desk.log(`Forgot ${palName(pal)}`, 'Taken out of Other bots.', 'done');
     },
     pause: (paused: boolean) => desk.set({ paused }),
     /** Only the person does this: its limits for today could not be read, and start over. */
