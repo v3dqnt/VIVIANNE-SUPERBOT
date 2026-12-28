@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="#watch-superbot"><b>Watch</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.4-beta.1/vivianne-superbot-1.0.4-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.5-beta.1/vivianne-superbot-1.0.5-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
@@ -41,9 +41,9 @@ The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) r
 
 ## Install
 
-[Superbot 1.0.4 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.4-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
+[Superbot 1.0.5 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.5-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
 
-1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.4-beta.1/vivianne-superbot-1.0.4-arm64.apk).
+1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.5-beta.1/vivianne-superbot-1.0.5-arm64.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
@@ -83,7 +83,11 @@ Connect apps through Composio in Settings. Cards show email, calendar events, Sl
 
 [Connected apps #5](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/5) · [Cards and drafts #12](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/12) · [Questions and replies #35](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/35) · [Evening review #36](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/36) · [Permissions #39](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/39) · [Expense ledger #41](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/41)
 
-### 5. Hand longer work to a computer
+### 5. Delegate work to a PC or a cloud sandbox
+
+Open bot settings and choose **Run delegated jobs**. On deployments with a sandbox-enabled worker, **Cloud** runs supported tasks in a restricted environment even when your PC is offline. Cloud jobs require Sarvam. Check Activity for progress and Work memory for recent results. Project coding still uses Vivianne on your PC.
+
+[Cloud sandbox checks](https://github.com/v3dqnt/Vivianne-Rust/commit/6297f4f)
 
 Pick the model and mode on the work card, then confirm the job. The Work view follows its progress, and Needs you shows finished work that is ready for you. A phone turn that reaches its limits can offer to hand off the rest and bring the result back into the same conversation. Desktop work needs a running Vivianne desktop app signed in to the same account. Cloud execution needs a Hub configured for it.
 
@@ -126,7 +130,7 @@ npm run android
 
 Open the installed app and add your Sarvam key under <kbd>Settings</kbd> → <kbd>Sarvam key</kbd>. Sign in for cloud memory, connected apps, conversation sync and desktop handoff.
 
-The bundled configuration uses the hosted Vivianne service and browser sign-in. For a custom service or native Clerk sign-in, copy [`.env.example`](.env.example) to `.env.local` and set `EXPO_PUBLIC_HUB_URL` or `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. These values are public build settings. Enter the Sarvam key inside the app.
+The bundled configuration uses the hosted Vivianne service and browser sign-in. For a custom service or native Clerk sign-in, copy [`.env.example`](.env.example) to `.env.local` and set `EXPO_PUBLIC_HUB_URL` or `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. For native GitHub sign-in, enable GitHub in the Hub Clerk instance and allow the mobile redirect `vivianne://sso-callback`. These values are public build settings. Enter the Sarvam key inside the app.
 
 To check the source without an Android device or service credentials, run the test suite with the live integration suites excluded.
 

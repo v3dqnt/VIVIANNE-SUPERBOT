@@ -20,7 +20,7 @@ function Shard({ frame, index, ink }: { frame: SharedValue<ShardFrame>; index: n
 }
 
 /** The bot itself. It moves on the interface thread, only while its screen is in front, and holds still for reduced motion. */
-export function Shards({ state, size }: { state: ShardState; size: number }) {
+export function Shards({ state, size, color }: { state: ShardState; size: number; color?: string }) {
   const { ink } = usePalette();
   const reduced = useAccessibilityFlag('reduceMotion');
   const focused = useIsFocused();
@@ -51,7 +51,7 @@ export function Shards({ state, size }: { state: ShardState; size: number }) {
     <View aria-hidden>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         {SHARDS.map((_, i) => (
-          <Shard key={i} frame={frame} index={i} ink={ink} />
+          <Shard key={i} frame={frame} index={i} ink={color ?? ink} />
         ))}
       </Svg>
     </View>

@@ -1,14 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { Shards } from '../ui/Shards';
 import type { BotStyle } from '../core/world';
-import { Back, Button, Field, Screen, T, usePalette } from '../ui/kit';
+import { Back, Button, Field, Screen, Row, Section, T, usePalette } from '../ui/kit';
 import { useApp, useWorld } from '../ui/state';
 
 export default function BotDna() {
   const { bot, apps } = useApp();
   const [connected, setConnected] = useState<{ name: string; slug: string }[]>([]);
   const [section, setSection] = useState<'life' | 'code'>('life');
+  const [panel, open] = useState('');
+  const toggle = (key: string) => open(panel === key ? '' : key);
   const [fact, setFact] = useState('');
   const local = useWorld((w) => w.botFacts);
   useEffect(() => {
@@ -38,43 +41,53 @@ export default function BotDna() {
   const [problem, setProblem] = useState('');
   if (!bot.mayEditBot(id) || (review && !draft)) return <Screen><Back title="Bot DNA" /><T>Open this bot or its parent to edit instructions.</T></Screen>;
   return <Screen>
-    <Back title={(current?.name ?? 'Prime') + ' · DNA'} />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>
-      <T tone="muted">{current ? 'Father · Prime' + (current.mother ? '   Mother · ' + (mother?.name ?? 'Retired') : '') : 'Prime coordinates your bots. Leave blank for the default behavior.'}</T>
+    <Back title={draft ? 'Review instructions' : 'Bot settings'} />
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 12, gap: 24 }}>
+      <View style={{ alignItems: 'center', gap: 8 }}>
+        <Shards state="resting" size={76} color={palette[hue]} />
+        <T type="heading">{current?.name ?? 'Prime'}</T>
+        <T type="small" tone="muted">{current ? 'Parent bots: Prime' + (current.mother ? ' and ' + (mother?.name ?? 'Retired') : '') : 'Coordinates your bots and shared memory'}</T>
+        {!draft && <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }}>
+          {([['work', 'Blue'], ['watch', 'Violet'], ['time', 'Teal'], ['success', 'Green'], ['warning', 'Gold']] as const).map(([key, label]) =>
+            <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: hue === key }} accessibilityLabel={label + ' avatar'} onPress={() => setHue(key)}
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ borderRadius: 18, padding: 3, borderWidth: 2, borderColor: hue === key ? palette.ink : 'transparent' }}>
+                <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: palette[key] }} />
+              </View>
+            </Pressable>)}
+        </View>}
+      </View>
+      <Section title="Behavior">
+      <View style={{ padding: 20, gap: 10 }}>
       {draft && <><T>Current instructions</T><T tone="muted">{original || 'Default'}</T></>}
       <T>{draft ? 'Proposed instructions' : 'Instructions'}</T>
       <Field accessibilityLabel="Instructions" multiline maxLength={2000} style={{ minHeight: 160, textAlignVertical: 'top' }} value={text} onChangeText={setText} placeholder="What should this bot do, and how should it reply?" />
-      <T type="small" tone="muted">{text.length}/2000 · Applies to future replies. Permissions stay the same.</T>
+      <T type="small" tone="muted">{text.length}/2000 for future replies</T>
+      </View>
       {!draft && <>
-        <T type="heading">Icon color</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {([['work', 'Blue'], ['watch', 'Violet'], ['time', 'Teal'], ['success', 'Green'], ['warning', 'Gold']] as const).map(([key, label]) =>
-            <View key={key} style={{ borderBottomWidth: 3, borderColor: palette[key] }}>
-              <Button label={label} kind={hue === key ? 'primary' : 'secondary'} onPress={() => setHue(key)} />
-            </View>)}
-        </View>
-        <T type="heading">Reply style</T>
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          {(['adaptive', 'concise', 'thorough'] as const).map((key) =>
-            <Button key={key} label={key[0]!.toUpperCase() + key.slice(1)} kind={behavior === key ? 'primary' : 'secondary'} onPress={() => setBehavior(key)} />)}
-        </View>
-        <T type="heading">Delegated tasks</T>
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          {([['auto', 'Automatic'], ['pc', 'PC'], ['cloud', 'Cloud']] as const).map(([key, label]) =>
-            <Button key={key} label={label} kind={place === key ? 'primary' : 'secondary'} onPress={() => setPlace(key)} />)}
-        </View>
-        <T type="small" tone="muted">Automatic uses an available computer or cloud worker. Cloud requires Sarvam. Project coding still uses your PC.</T>
+        <Row title="Reply style" value={{ adaptive: 'Adaptive', concise: 'Concise', thorough: 'Thorough' }[behavior]} end={panel === 'style' ? 'down' : 'next'} onPress={() => toggle('style')} />
+        {panel === 'style' && (['adaptive', 'concise', 'thorough'] as const).map((key) =>
+          <Row key={key} title={key[0]!.toUpperCase() + key.slice(1)} value={behavior === key ? 'Selected' : undefined} onPress={() => { setBehavior(key); open(''); }} />)}
+        <Row title="Run delegated jobs" value={{ auto: 'Automatic', pc: 'PC', cloud: 'Cloud' }[place]} end={panel === 'jobs' ? 'down' : 'next'} onPress={() => toggle('jobs')} />
+        {panel === 'jobs' && ([
+          ['auto', 'Automatic', 'Use an available PC or cloud worker.'],
+          ['pc', 'PC', 'Use your linked computer.'],
+          ['cloud', 'Cloud', 'Requires Sarvam. Project coding stays on your PC.'],
+        ] as const).map(([key, label, detail]) =>
+          <Row key={key} title={label} detail={detail} value={place === key ? 'Selected' : undefined} onPress={() => { setPlace(key); open(''); }} />)}
       </>}
+      </Section>
       {!!problem && <T tone="danger">{problem}</T>}
-      <Button label="Save DNA" kind="primary" disabled={!!current && !text.trim()} onPress={() => {
+      <Button label={draft ? 'Apply instructions' : 'Save changes'} kind="primary" disabled={!!current && !text.trim()} onPress={() => {
         if ((current?.id ?? 'prime') !== id || !bot.editBot(id, text, draft ? undefined : { hue, behavior, place })) return setProblem('Reopen the bot and try again.');
         if (draft) bot.dismissDraft(draft.thread);
         router.back();
       }} />
       {draft && <Button label="Discard draft" onPress={() => { bot.dismissDraft(draft.thread); router.back(); }} />}
-      {id === actor && <>
-        <T type="heading">Private memory</T>
-        <T type="small" tone="muted">Saved on this phone for this bot. Open Settings → Memory for shared facts.</T>
+      {!draft && <>
+      <Section title="Memory">
+      {id === actor && <Row title="Private memory" detail="Only this bot on this phone" end={panel === 'memory' ? 'down' : 'next'} onPress={() => toggle('memory')} />}
+      {id === actor && panel === 'memory' && <View style={{ padding: 20, gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button label="Personal" style={{ flex: 1 }} kind={section === 'life' ? 'primary' : 'secondary'} onPress={() => setSection('life')} />
           <Button label="Work" style={{ flex: 1 }} kind={section === 'code' ? 'primary' : 'secondary'} onPress={() => setSection('code')} />
@@ -90,23 +103,31 @@ export default function BotDna() {
             <Button label="Forget fact" onPress={() => bot.forgetLocal(f.id)} />
           </View>)}
         {!local?.some((f) => f.owner === id && f.part === section) && <T tone="muted">No facts yet. Ask me to remember something privately.</T>}
-      </>}
-      {actor === 'prime' && current && <>
-        <T type="heading">App access</T>
-        <T type="small" tone="muted">Choose which connected apps this bot can use. Account restrictions and action approvals still apply.</T>
+      </View>}
+      <Row title="Shared memory" detail="Facts available across bots" onPress={() => router.push('/memory')} />
+      </Section>
+      {actor === 'prime' && current && <Section title="Permissions">
+        <Row title="App access" value={String(current.apps?.length ?? 0) + ' allowed'} end={panel === 'apps' ? 'down' : 'next'} onPress={() => toggle('apps')} />
+        {panel === 'apps' && <>
+        <View style={{ paddingHorizontal: 20 }}>
+        <T type="small" tone="muted">Choose which connected apps this bot can use. Account restrictions and action approvals still apply.</T></View>
         {[...new Set([...connected.map((a) => a.slug), ...(current.apps ?? [])])].map((slug) => {
           const enabled = current.apps?.includes(slug) === true;
-          return <Button key={slug} label={(enabled ? 'Revoke ' : 'Allow ') + (connected.find((a) => a.slug === slug)?.name ?? slug)}
-            onPress={() => { if (!bot.grantApp(id, slug, !enabled)) setProblem('Open Prime to change app access.'); }} />;
+          const name = connected.find((a) => a.slug === slug)?.name ?? slug;
+          return <Row key={slug} title={name} action={<Switch accessibilityLabel={name} value={enabled}
+            onValueChange={(allowed) => { if (!bot.grantApp(id, slug, allowed)) setProblem('Open Prime to change app access.'); }} />} />;
         })}
-        <Button label="Connect apps" onPress={() => router.push('/apps')} />
-      </>}
+        <Row title="Connect apps" onPress={() => router.push('/apps')} />
+        </>}
+      </Section>}
+      <Section title="Bots">
       {id === actor && team.filter((b) => b.id !== actor && b.id && bot.mayEditBot(b.id)).map((b) => (
-        <Button key={b.id} label={'Edit ' + b.name} onPress={() => router.push({ pathname: '/bot-dna', params: { target: b.id! } })} />
+        <Row key={b.id} title={b.name} mark={<Shards state="resting" size={36} color={palette[b.hue ?? 'work']} />} onPress={() => router.push({ pathname: '/bot-dna', params: { target: b.id! } })} />
       ))}
-      {id === actor && <Button label="Create a child bot"  onPress={() => router.push({ pathname: '/share-bot', params: { create: 'yes' } })} />}
-      <Button label="Shared memory" onPress={() => router.push('/memory')} />
-      <Button label="Manage bots"  onPress={() => router.push('/share-bot')} />
+      {id === actor && <Row title="Create a child bot"  onPress={() => router.push({ pathname: '/share-bot', params: { create: 'yes' } })} />}
+      <Row title="Manage bots"  onPress={() => router.push('/share-bot')} />
+      </Section>
+      </>}
     </ScrollView>
   </Screen>;
 }

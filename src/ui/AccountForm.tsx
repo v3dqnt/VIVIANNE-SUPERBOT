@@ -1,4 +1,5 @@
-import { useClerk, useSignIn, useSignUp } from '@clerk/expo';
+import { makeRedirectUri } from 'expo-auth-session';
+import { useSSO, useClerk, useSignIn, useSignUp } from '@clerk/expo';
 import { type ReactNode, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 
@@ -90,6 +91,7 @@ function Code({ value, disabled, onChange }: { value: string; disabled: boolean;
 export function AccountForm({ onClose }: { onClose: () => void }) {
   const { engine } = useApp();
   const clerk = useClerk();
+  const { startSSOFlow } = useSSO();
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
   const [step, setStep] = useState<Step>({ at: 'in' });
@@ -114,6 +116,17 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
       setBusy(false);
     }
   }
+  const github = () => run(async () => {
+    const result = await startSSOFlow({
+      strategy: 'oauth_github',
+      redirectUrl: makeRedirectUri({ scheme: 'vivianne', path: 'sso-callback' }),
+    });
+    if (result.authSessionResult?.type === 'cancel' || result.authSessionResult?.type === 'dismiss') return;
+    if (!result.createdSessionId || !result.setActive)
+      throw new Refused('GitHub sign-in needs another step. Try signing in with your email.');
+    await result.setActive({ session: result.createdSessionId });
+    await engine.signedInWithClerk();
+  });
   const go = (now = typed) =>
     run(async () => {
       if (!clerk.loaded) throw new Refused('The sign-in service could not be reached. Check your connection and try again.');
@@ -159,6 +172,10 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
         <Button label={busy ? 'Signing in…' : `Continue as ${known}`} kind="primary" disabled={busy} onPress={() => void run(() => engine.signedInWithClerk())} />
       ) : (
         <View style={{ gap: 10 }}>
+          {(step.at === 'in' || step.at === 'up') && <>
+            <Button label="Continue with GitHub" disabled={busy} onPress={() => void github()} />
+            <T type="small" tone="muted" style={{ textAlign: 'center', paddingVertical: 6 }}>or use email</T>
+          </>}
           {(step.at === 'in' || step.at === 'up' || step.at === 'forgot') && (
             <Entry
               label="Email"

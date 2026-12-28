@@ -1,10 +1,12 @@
+import { Shards } from '../ui/Shards';
+import { usePalette } from '../ui/kit';
 import { FlashList } from '@shopify/flash-list';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { clock, day } from '../logic/when';
-import { Back, Button, type Hue, Field, Round, Row, Screen, T } from '../ui/kit';
+import { Back, Section, type Hue, Field, Round, Row, Screen, T } from '../ui/kit';
 import { useWhileOpen } from '../ui/live';
 import { useApp, useWorld } from '../ui/state';
 
@@ -12,6 +14,7 @@ type Item = { hue?: Hue; id: string; title: string; at: number; bot?: string };
 
 /** One direct message thread per bot. Older conversations stay on disk and in the account. */
 export default function Conversations() {
+  const palette = usePalette();
   const { bot, person } = useApp();
   const bots = useWorld((w) => w.keptBots);
   const threads = useWorld((w) => w.threads);
@@ -67,11 +70,11 @@ export default function Conversations() {
         <Round label="Create or import a bot" icon="plus" onPress={() => setAdding(!adding)} />
       </Back>
       <View style={{ paddingHorizontal: 20, paddingBottom: 8, gap: 8 }}>
-        {adding && <>
-          <Button label="Create a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'yes' } })} />
-          <Button label="Import a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'import' } })} />
-          <Button label="Manage bots" onPress={() => router.push('/share-bot')} />
-        </>}
+        {adding && <Section title="Bots">
+          <Row title="Create a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'yes' } })} />
+          <Row title="Import a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'import' } })} />
+          <Row title="Manage bots" onPress={() => router.push('/share-bot')} />
+        </Section>}
         {!bots.length && !adding && <T tone="muted" type="small">Start with Prime. Tap + to create a specialist or import a bot.</T>}
         {!!bots.length && <Field accessibilityLabel="Search bots"   placeholder="Search bots"  value={query} onChangeText={setQuery} autoCorrect={false} />}
         {!!problem && (
@@ -92,7 +95,7 @@ export default function Conversations() {
         }}
         contentContainerStyle={{ paddingBottom: 32 }}
         renderItem={({ item }) => (
-          <Row icon="user" hue={item.hue} title={item.title}
+          <Row mark={<Shards state="resting" size={36} color={palette[item.hue ?? 'work']} />} title={item.title}
             detail={opening === item.id ? 'Opening…' : item.at ? day(item.at, now) + ', ' + clock(item.at) : 'Start chatting'}
             onPress={() => void open(item.id, item.bot)} />
         )}
