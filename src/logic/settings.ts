@@ -1,7 +1,7 @@
 import { LANGUAGES } from './language';
 
 /** What the person lets this phone and the bot do. It acts by itself unless they say otherwise. */
-export const SWITCHES = { auto: true, microphone: true, notifications: true, botCalls: true, approve: true };
+export const SWITCHES = { auto: true, microphone: true, notifications: true, botCalls: true, approve: true, review: true };
 export type Switch = keyof typeof SWITCHES;
 
 /** `language` is the one it writes and speaks, whatever it hears. Empty: the one it is written or spoken to in. */
@@ -22,5 +22,5 @@ export function readSettings(text: string | null): Settings {
   const stored = parse(text);
   const read = (key: Switch) => (key in stored ? stored[key] === true : SWITCHES[key]);
   const language = LANGUAGES.find((l) => l.code === stored.language)?.code ?? '';
-  return { language, auto: read('auto'), microphone: read('microphone'), notifications: read('notifications'), botCalls: read('botCalls'), approve: read('approve') };
+  return { language, auto: read('auto'), microphone: read('microphone'), notifications: read('notifications'), botCalls: read('botCalls'), approve: read('approve'), review: read('review') };
 }

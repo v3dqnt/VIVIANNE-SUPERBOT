@@ -14,7 +14,7 @@
 - `chains.ts`: steps that run one after another once something comes: at most five, what each waits for, and stopping one with what sets it off.
 - `asks.ts`: what it asked someone for them: which card its message waits on, when it is answered or ends, and in a few words where it stands.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
-- `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
+- `settings.ts`: the switches, all on at first, the evening look back among them. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `start.ts`: which computer can take coding work, and what can be picked for it.
 - `devices.ts`: the account's devices as last heard of, so that one that is off stays listed. A good answer replaces the list; it is one person's, and goes at sign-out.

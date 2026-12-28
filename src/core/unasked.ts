@@ -21,7 +21,7 @@ import { proposal } from './proposals';
 import { FIND_APPS, MEMORY, PLANS, PROPOSE, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
 import { type How, VERDICT, verdictOf } from './verdict';
-import { AHEAD, answerOf, chained, changed, due, finished, isNothing, morning, PERSONA, remindedThen, stepBefore, SUBJECTS, today, UNREACHED } from './words';
+import { AHEAD, answerOf, chained, changed, due, finished, isNothing, LOOKING_BACK, morning, PERSONA, remindedThen, review, stepBefore, stamp, SUBJECTS, today, UNREACHED } from './words';
 
 const ID = 'superbot';
 const MORNING = 'Looked at the day ahead';
@@ -49,6 +49,13 @@ const RECALL = MEMORY.filter((t) => t.name === 'recall');
 const REMIND = PLANS.filter((t) => t.name === 'remind');
 /** How early a call screen may ask for a reminder that comes again. */
 const EARLY_MS = 60 * 60_000;
+/** From this minute of their day it looks back at how it did. What it says then is still paced, so at night it waits for the morning. */
+const EVENING = 21 * 60;
+const DAY_MS = 24 * 60 * 60_000;
+/** Lines of Activity it looks back at. */
+const MOST_LOOKED_BACK = 40;
+/** How a look back shows on Activity. */
+export const LOOKED_BACK = 'Looked back at the day';
 
 /** What it does with nobody asking. Every model request and tool call goes through the bot's own rules (`src/bot`). */
 export function unasked(desk: Desk, hands: Hands, turns: Turns) {
@@ -71,7 +78,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
    * Whether what it wants to say may go out now. If not now it is kept for later. `asked`: they told it to call about this,
    * so neither the hour nor what it said unasked that day keeps it back.
    */
-  function deliver(thread: string, text: string, how: How, asked = false, about?: string, at = deps.now()): boolean {
+  function deliver(thread: string, text: string, wished: How, asked = false, about?: string, at = deps.now(), ask = false): boolean {
+    // A question of its own for them never rings.
+    const how: How = ask && wished === 'call' ? 'ping' : wished;
     if (how === 'quiet' || !text) return false;
     const { day: now } = clockOf(deps.now());
     const { rang } = desk.world();
@@ -81,10 +90,12 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     // What it said today already does not keep back something urgent.
     // News of a watch is told each time: the same words about a second thing are not a repeat, and it was asked for.
     const say = desk.limits((ledger, day, minute) => about !== undefined ? maySpeak(asked && how === 'call' ? QUIET_TO : minute, 0, Infinity, false) : ledger.speak(day, asked ? QUIET_TO : minute, text, asked ? Infinity : perDay(bot()) + (call ? MOST_CALLS : 0)));
-    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text, at, how, ...(about === undefined ? {} : { watched: true }) }].slice(-MOST_HELD) });
+    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text, at, how, ...(about === undefined ? {} : { watched: true }), ...(ask ? { ask } : {}) }].slice(-MOST_HELD) });
     if (say !== 'Now') return false;
     const into = desk.thread(thread) ? thread : desk.here();
-    desk.say(into, text, { outside: 2 });
+    const { id } = desk.say(into, text, { outside: 2 });
+    // Answered in words in this conversation, like any question of theirs.
+    if (ask) desk.set({ questions: [...desk.world().questions, { kind: 'asked', id, thread: into, at: deps.now(), text }] });
     if (about) desk.set({ told: about });
     if (call) desk.set({ rang: { day: now, times: times + (wanted ? 0 : 1), asked: before + (wanted ? 1 : 0) } });
     if (call || deps.looking() !== into) deps.notify({ title: 'Superbot', body: text, thread: into, ...(call ? { call: wanted ? ('asked' as const) : ('urgent' as const) } : {}) });
@@ -186,7 +197,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       } : undefined;
       delivered = false;
       const watched = news.key.startsWith('watch:');
-      const woke = !old && (await wake(news.thread, trigger, news.about, title, { asked: news.call, watched, chain: chain ?? undefined, heard }));
+      const woke = !old && (await wake(news.thread, trigger, news.about, title, { asked: news.call, watched, chain: chain ?? undefined, heard, ask: news.ask === true }));
       // What they asked for is said even when there is nothing to think about it with.
       const bare = !old && !woke && !chain && watched && news.call !== undefined && !stopped() && !desk.closed();
       // Something a filter of theirs let through is theirs to hear, whatever the model made of it.
@@ -275,7 +286,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
    * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
    * could not, and this waits.
    */
-  async function wake(thread: string, trigger: string, about: string, title: string, { asked, watched, chain, heard }: { asked?: boolean; watched?: boolean; chain?: Chain; /** Told what it said, when it said something. */ heard?: (said: string) => void } = {}): Promise<boolean> {
+  async function wake(thread: string, trigger: string, about: string, title: string, { asked, watched, chain, heard, ask }: { ask?: boolean; asked?: boolean; watched?: boolean; chain?: Chain; /** Told what it said, when it said something. */ heard?: (said: string) => void } = {}): Promise<boolean> {
     const sarvam = deps.sarvam();
     const me = bot(!!chain);
     if (!sarvam || stopped() || problems(me).length) return false;
@@ -305,7 +316,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       // A verdict of quiet has no words for them, so these are the app's own.
       let said = how === 'quiet' ? '' : cards && verdict.how === 'quiet' ? waiting : verdict.say || plainly(about);
       if (translates(deps.language()) && how !== 'quiet' && said) said = (await written(sarvam, said, deps.language())).text;
-      delivered = deliver(thread, said, how, asked, watched ? about : undefined);
+      delivered = deliver(thread, said, how, asked, watched ? about : undefined, undefined, ask);
       const done_ = how === 'quiet' ? 'Kept quiet' : !delivered ? 'Kept for later' : how === 'call' ? 'Called you' : 'Pinged you';
       desk.log(title, verdict.why ? `${done_}: ${verdict.why}` : `${done_}.`, 'done', thread);
       if (how !== 'quiet' && said) heard?.(said);
@@ -403,7 +414,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const waiting = desk.world().held;
     if (!waiting.length || stopped()) return;
     desk.set({ held: [] });
-    for (const h of waiting) deliver(h.thread, h.text, deps.now() - (h.at ?? 0) > STALE_MS ? 'ping' : (h.how ?? 'ping'), false, h.watched ? '' : undefined, h.at);
+    for (const h of waiting) deliver(h.thread, h.text, deps.now() - (h.at ?? 0) > STALE_MS ? 'ping' : (h.how ?? 'ping'), false, h.watched ? '' : undefined, h.at, h.ask === true);
   }
 
   async function checks() {
@@ -472,6 +483,26 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + nights.told(now), about: AHEAD, title: MORNING });
   }
 
+  /**
+   * Once an evening: one change to how it works for them, asked and not made. Nothing to look back on, nothing asked.
+   * `asked`: they asked for it, so it does not wait for the evening and is not turned off by the switch.
+   */
+  function evening(asked = false): 'started' | 'nothing' | 'paused' | 'no-key' | 'not-yet' {
+    const { day: now, minute } = clockOf(deps.now());
+    const world = desk.world();
+    if (!asked && (minute < EVENING || world.review >= now || !deps.review())) return 'not-yet';
+    if (stopped()) return 'paused';
+    if (!deps.sarvam()) return 'no-key';
+    const since = deps.now() - DAY_MS;
+    // Its own looks back are not what it looks back at.
+    const lines = world.log.filter((e) => e.at > since && e.title !== LOOKED_BACK).slice(0, MOST_LOOKED_BACK).map((e) => `- ${stamp(e.at).slice(11)} ${e.title}: ${e.detail}${e.state === 'failed' ? ' (it failed)' : ''}`);
+    if (!lines.length) return 'nothing';
+    desk.set({ review: now });
+    // What Activity holds came partly from apps, so it is data and not what they asked for.
+    tell({ key: 'review', at: deps.now(), thread: world.current ?? '', trigger: review(outside('activity', lines.join('\n'))), about: LOOKING_BACK, title: LOOKED_BACK, ask: true });
+    return 'started';
+  }
+
   function curious() {
     const world = desk.world();
     const last = Math.max(0, ...world.threads.map((t) => t.at));
@@ -497,6 +528,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       held();
       await checks();
       day();
+      evening();
       await think();
       const sarvam = deps.sarvam();
       if (sarvam) await nights.night(sarvam).catch(() => {});
@@ -541,5 +573,17 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       if (chain?.waits?.kind === 'yes') setChain(chain.id, { ...chain, waits: { ...chain.waits, revised: true } });
     },
     used: () => desk.limits((ledger, now) => ledger.used(now)),
+    /** They asked for the look back now. What came of it, as Activity shows it. */
+    async lookBack(): Promise<'asked' | 'quiet' | 'held' | 'nothing' | 'paused' | 'no-key' | 'failed'> {
+      const started = evening(true);
+      if (started !== 'started') return started === 'not-yet' ? 'nothing' : started;
+      const waits = () => desk.world().news.some((n) => n.key === 'review');
+      await think();
+      // A look already under way had not seen it yet.
+      if (waits()) await think();
+      if (waits()) return 'failed';
+      const said = desk.world().log.find((e) => e.title === LOOKED_BACK)?.detail;
+      return said?.startsWith('Pinged you') ? 'asked' : said?.startsWith('Kept for later') ? 'held' : 'quiet';
+    },
   };
 }

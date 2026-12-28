@@ -121,8 +121,9 @@ export type Ask = {
 };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
-export type News = { key: string; at: number; thread: string; about: string; title: string; call?: boolean; /** A step of a chain is to run: run 0 sets it off anew. */ chain?: { id: string; run: number } } & ({ before: string; after: string } | { trigger: string });
-export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping'; /** News of a watch: not counted among what it says unasked. */ watched?: boolean };
+/** `ask`: what it says is a question for the person, kept as one once it is said. */
+export type News = { key: string; at: number; thread: string; about: string; title: string; ask?: boolean; call?: boolean; /** A step of a chain is to run: run 0 sets it off anew. */ chain?: { id: string; run: number } } & ({ before: string; after: string } | { trigger: string });
+export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping'; ask?: boolean; /** News of a watch: not counted among what it says unasked. */ watched?: boolean };
 /** How often it has called them on a day: `times` without being asked to, `asked` about what they told it to watch. */
 export type Rang = { day: number; times: number; asked?: number };
 
@@ -168,6 +169,8 @@ export type World = {
   ahead?: Prepared;
   /** The day of the last morning look. */
   morning: number;
+  /** The day it last looked back at how it did, in the evening. */
+  review: number;
   /** When this phone first saw the account: what ended before is not news. */
   since: number;
 };
@@ -181,7 +184,7 @@ export function stopped(world: World, id: string): Pick<World, 'reminders' | 'wa
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -247,6 +250,7 @@ export async function load(disk: Disk): Promise<World> {
     const answers = made.answers.filter((a) => typeof fields(a)?.ask === 'string' && typeof fields(a)?.text === 'string') as Prepared['answers'];
     world.ahead = { day: made.day, answers, cards: Number(made.cards) || 0 };
   }
+  world.review = Number(saved.review) || 0;
   world.since = Number(saved.since) || 0;
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);

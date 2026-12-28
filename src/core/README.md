@@ -7,6 +7,9 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
   `unasked.ts` is what it does by itself, by the rules in `../bot`. A watch, a reminder or work may carry `then`: a chain
   of up to five steps that run one after another (`chains.test.ts`). A step that waits for a time sets a plain reminder,
   one that acts waits for its yes, and a no or a failure stops the rest.
+  `unasked.ts` is what it does by itself, by the rules in `../bot`. Each evening from 21:00 it looks back at the day and
+  may ask about one change to how it works for them; nothing changes until they answer (`review.test.ts`). A switch in
+  Settings turns that off, and `lookBack` runs it now, from Activity.
 - `desk.ts`: what those share. It gives the account, memory and computers only to the person the world belongs to.
 - `world.ts`: everything it keeps, and reading that back safely. `disk.ts` writes it.
 - `memory.ts`: the memory in the person's account, with a queue for when there is no connection.

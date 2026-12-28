@@ -133,6 +133,7 @@ async function start() {
     account: () => now.service?.threads ?? null,
     language: () => now.settings.language,
     auto: () => now.settings.auto,
+    review: () => now.settings.review,
     steps: () => STEPS,
     sound: recorded,
     file: keptFile,

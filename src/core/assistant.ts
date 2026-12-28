@@ -131,6 +131,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     save: desk.save,
     sync,
     used: () => alone.used(),
+    /** The evening look back, now: it asks about one change, and changes nothing until they answer. */
+    lookBack: () => alone.lookBack(),
     /** What to say on a call they asked for, once it has been found out. */
     arrive: (reminder: string) => alone.arrive(reminder),
 

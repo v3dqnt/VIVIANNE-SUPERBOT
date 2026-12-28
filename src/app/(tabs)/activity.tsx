@@ -8,6 +8,7 @@ import { isOpen, spokenAsk } from '../../logic/asks';
 import { record, spokenRecord } from '../../logic/record';
 import { spokenEvery } from '../../logic/repeat';
 import { clock, day as nameOf } from '../../logic/when';
+import { LOOKED_BACK } from '../../core/unasked';
 import { STEPS } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
 import { ago, Button, type Hue, Round, Row, Screen, Section, T, Title, usePalette } from '../../ui/kit';
@@ -125,6 +126,48 @@ function lookOf(d: Did): [IconName, Hue | undefined] {
   return ['eye', 'watch'];
 }
 
+type Looked = Awaited<ReturnType<ReturnType<typeof useApp>['bot']['lookBack']>>;
+const LOOKED: Record<Looked, { text: string; tone: 'ink' | 'muted' | 'warning' }> = {
+  asked: { text: 'It asked you about one change in the chat. Nothing changes until you answer there.', tone: 'ink' },
+  quiet: { text: 'It found nothing to change today.', tone: 'muted' },
+  held: { text: 'It has a question for you. It is quiet at night, so you hear it in the morning.', tone: 'muted' },
+  nothing: { text: 'Nothing to look back on yet today. Ask it something first.', tone: 'muted' },
+  paused: { text: 'It is paused, so it does not look back. Resume it below first.', tone: 'warning' },
+  'no-key': { text: 'It needs your Sarvam key to think. Add it in Settings.', tone: 'warning' },
+  failed: { text: 'It could not look back just now. It tries again by itself, or you can try again.', tone: 'warning' },
+};
+
+/** The evening look back: when it last ran and what came of it, and the way to run it now. */
+function LookBack({ now }: { now: number }) {
+  const { bot, settings } = useApp();
+  const log = useWorld((w) => w.log);
+  const [busy, setBusy] = useState(false);
+  const [came, setCame] = useState<Looked | null>(null);
+  const lastly = log.find((e) => e.title === LOOKED_BACK);
+  const when = settings.review ? 'Each evening after 9 pm' : 'Off in Settings, but you can still ask for it';
+  const look = async () => {
+    setBusy(true);
+    setCame(null);
+    const result = await bot.lookBack().catch((): Looked => 'failed');
+    setBusy(false);
+    setCame(result);
+    if (result === 'asked') router.navigate('/');
+  };
+  return (
+    <Section title="Looking back">
+      <Row icon="clock" title={when} detail={lastly ? `Last, ${nameOf(lastly.at, now).toLowerCase()} at ${clock(lastly.at)}: ${lastly.detail}` : 'It asks about one change to how it works for you, and changes nothing until you answer.'} />
+      <View style={{ padding: 16, gap: 12 }}>
+        {!!came && (
+          <T tone={LOOKED[came].tone} accessibilityLiveRegion="polite">
+            {LOOKED[came].text}
+          </T>
+        )}
+        <Button label={busy ? 'Looking back…' : 'Look back at today now'} icon="search" disabled={busy} onPress={() => void look()} />
+      </View>
+    </Section>
+  );
+}
+
 const every = (minutes: number) => (minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : `every ${minutes} minutes`);
 /** How they are told, how often it looks, and how the last look went. */
 function watching(w: Watch, now: number) {
@@ -226,6 +269,7 @@ export default function Activity() {
             <Row icon="inbox" title={asking.length ? 'Everything asked for you' : asks.length ? 'What came back' : 'Nothing asked yet'} detail={asks.length ? undefined : 'Say: ask Priya when the lease starts'} onPress={() => router.push('/asked')} />
           </Section>
         )}
+        {isToday && <LookBack now={now} />}
         <View style={{ gap: 12 }}>
           <Week days={days} chosen={shown.start} now={now} onChoose={(start) => { setAll(false); setPicked(start === today ? null : start); }} />
           <Section title={nameOf(shown.start, now)}>

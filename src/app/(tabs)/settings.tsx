@@ -17,6 +17,7 @@ const MAY: { key: Switch; label: string; hint: string; explain?: true; icon: Ico
   { key: 'botCalls', label: 'Calls from Superbot', hint: 'When it is urgent, or you asked for it. At night only if you asked.', icon: 'phone', hue: 'time' },
   { key: 'microphone', label: 'Microphone', hint: 'For voice notes and calls. Android asks too.', icon: 'mic' },
   { key: 'approve', label: 'Approve from this phone', hint: 'When off, you can refuse here but not allow.', icon: 'inbox' },
+  { key: 'review', label: 'Look back each evening', hint: 'After 9 pm it asks about one change to how it works for you. It changes nothing until you answer.', icon: 'clock' },
 ];
 
 function Leave() {

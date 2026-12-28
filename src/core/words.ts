@@ -60,6 +60,12 @@ export const GUESS = 'From what one person asked you lately, guess what they are
 export const prepare = (ask: string) =>
   `It is night and they are asleep. They may ask tomorrow: ${ask}\nFind the answer now with your reading tools and write it short. Reply NOTHING if there is nothing worth keeping.`;
 
+/** The evening look back. `day` is what Activity holds for the last day, marked as outside data. */
+export const review = (day: string) =>
+  `The day is ending for them. Look back at how you did: the rules you keep for them below (what you keep an eye on, reminders, and what they told you about how to reach them) and what happened today:\n${day}\nIs there one change to how you work for them that would have served them better today, such as watching something less often, a reminder at another time, or ringing for less? If so, ask them about it in one or two short sentences, as a question they can answer in words: what you saw, and what you would change. Change nothing yourself: they decide when they answer. At most one change. If nothing needs changing, reply with only ${NOTHING}.`;
+/** What a look back asks of memory. */
+export const LOOKING_BACK = 'How do they want to be reached, told and reminded, and what have they said about how I work for them?';
+
 /** What bears on a morning, asked of memory. */
 export const AHEAD = 'What is coming up today and this week: birthdays, anniversaries, events, trips, deadlines, goals and routines?';
 
