@@ -21,7 +21,7 @@ import {
   whoRuns,
 } from '../logic/jobs';
 import type { FileToSend, JobApproval, Message, Tell } from './types';
-import { bell, listen } from './wake';
+import { bell, listen, type Open } from './wake';
 
 /** Set by the app: what the phone itself has. */
 export type Phone = {
@@ -205,7 +205,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
 
   return {
     /** Hears when a job changes, until the returned function is called. */
-    listen: () => listen(call, news.ring),
+    listen: (open?: Open) => listen(call, news.ring, open),
     machines: look,
     /** Whether the account can have a cloud machine work. */
     cloud: () => call<{ ready: boolean }>('GET', '/v1/cloud').then((c) => c.ready, () => false),

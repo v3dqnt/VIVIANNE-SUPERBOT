@@ -28,6 +28,16 @@ export type Socket = {
 export type Open = (url: string) => Socket;
 type Token = { token?: unknown; expires_at?: unknown; url?: unknown; key?: unknown };
 
+/** One listener for whoever there is to listen as: opened and closed as that changes. */
+export function hearer<T>(start: (of: T) => () => void) {
+  let now: { of: T; stop: () => void } | null = null;
+  return (want: T | null) => {
+    if ((now?.of ?? null) === want) return;
+    now?.stop();
+    now = want === null ? null : { of: want, stop: start(want) };
+  };
+}
+
 /** Cuts a wait short. A signal during a request is kept, since the count has moved. */
 export function bell() {
   let rung = 0;
@@ -126,23 +136,26 @@ export function listen(call: Call, ring: () => void, open: Open = (url) => new W
     const send = (join: string | null, on: string, event: string, payload: object) =>
       socket?.send(JSON.stringify([join, String(ref++), on, event, payload]));
 
+    const made = open(address);
+    socket = made;
+
+    /** A renewal answered after its socket was dropped does nothing. */
     function keepFresh(ends: number) {
       renew = setTimeout(
         () =>
           void ask().then(
             (next) => {
+              if (stopped || socket !== made) return;
               if (!next || next.topic !== topic) return again();
               send('1', topic, 'access_token', { access_token: next.token });
               keepFresh(next.ends);
             },
-            () => again(),
+            () => void (!stopped && socket === made && again()),
           ),
         Math.max(EARLY_MS, ends - Date.now() - EARLY_MS),
       );
     }
 
-    const made = open(address);
-    socket = made;
     made.onopen = () => {
       send('1', topic, 'phx_join', {
         config: { broadcast: { ack: false, self: false }, presence: { enabled: false, key: '' }, postgres_changes: [], private: true },

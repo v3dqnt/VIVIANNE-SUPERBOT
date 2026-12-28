@@ -5,6 +5,7 @@ import { ed25519 } from '@noble/curves/ed25519';
 
 import type { JobEvent, Order } from '../logic/jobs';
 import { botClient } from './bot';
+import type { Socket } from './wake';
 import { HubError } from './hub';
 import type { Message } from './types';
 
@@ -251,3 +252,38 @@ test('only work that was held and never ran says so', async () => {
   }
 });
 
+
+test('a signal during a read brings one prompt read, and a refused join leaves polling as it was', async () => {
+  for (const answer of ['ok', 'error']) {
+    jest.useFakeTimers();
+    const socket = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null } as Socket;
+    const say = (frame: unknown[]) => socket.onmessage?.({ data: JSON.stringify(frame) });
+    const topic = 'realtime:person:u';
+    let reads = 0;
+    let signal = () => {};
+    const call = async (method: string, path: string): Promise<unknown> => {
+      if (path === '/v1/realtime-token') return { token: `h.${Buffer.from('{"sub":"u"}').toString('base64url')}.s`, expires_at: Date.now() / 1000 + 900, url: 'https://abc.supabase.co', key: 'k' };
+      if (path === '/v1/workers') return { workers: [{ id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats: [] }] };
+      reads += 1;
+      if (reads === 2) signal();
+      return { id: 'j', chat: 'c', status: reads > 3 ? 'done' : 'running', error: '', worker: 'w', created_at: 1, updated_at: 1, order: JSON.stringify({ id: 'j', seat: 'sarvam', model: 'm', files: [] }), events: [] };
+    };
+    const bot = botClient(call as never, {} as never, 10_000);
+    const stop = bot.listen(() => socket);
+    await jest.advanceTimersByTimeAsync(0);
+    socket.onopen!();
+    say(['1', '1', topic, 'phx_reply', { status: answer }]);
+    signal = () => say([null, null, topic, 'broadcast', { event: 'job' }]);
+    const over = bot.follow('j', () => {});
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(reads).toBe(2);
+    // The signal came during the second read.
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(reads).toBe(answer === 'ok' ? 3 : 2);
+    await jest.advanceTimersByTimeAsync(30_000);
+    await over;
+    expect(reads).toBe(4);
+    stop();
+    jest.useRealTimers();
+  }
+});

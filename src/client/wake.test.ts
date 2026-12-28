@@ -1,4 +1,4 @@
-import { bell, listen, type Socket } from './wake';
+import { bell, hearer, listen, type Socket } from './wake';
 
 const jwt = (sub: string) => `h.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.s`;
 const granted = () => ({ token: jwt('user_2x'), expires_at: Date.now() / 1000 + 900, url: 'https://abc.supabase.co', key: 'k' });
@@ -97,4 +97,82 @@ it('keeps a signal that came during a request, and makes many into one wait', as
   it.ring();
   await settle();
   expect(done).toBe(true);
+});
+
+/** A token that is renewed a minute after joining, and a renewal that answers only when told to. */
+function slowRenewal() {
+  const short = () => ({ ...granted(), expires_at: Date.now() / 1000 + 100 });
+  const held: (() => void)[] = [];
+  let calls = 0;
+  const call = () => {
+    calls += 1;
+    if (calls !== 2) return Promise.resolve(short());
+    return new Promise((done) => held.push(() => done(short())));
+  };
+  return { call: call as never, answer: () => held.forEach((done) => done()), calls: () => calls };
+}
+
+/** A minute in which every heartbeat is answered, so the socket stays and its token comes up for renewal. */
+async function aMinute(say: (frame: unknown[]) => void) {
+  for (let tick = 0; tick < 3; tick++) {
+    await jest.advanceTimersByTimeAsync(20_000);
+    say([null, '2', 'phoenix', 'phx_reply', { status: 'ok' }]);
+  }
+}
+
+it('asks for no more tokens once stopped during a renewal', async () => {
+  const { sockets, open, say } = fake();
+  const { call, answer, calls } = slowRenewal();
+  const stop = listen(call, () => {}, open);
+  await settle();
+  sockets[0]!.onopen!();
+  await aMinute(say);
+  expect(sockets).toHaveLength(1);
+  expect(calls()).toBe(2);
+  stop();
+  answer();
+  await jest.advanceTimersByTimeAsync(10 * 60_000);
+  expect(calls()).toBe(2);
+});
+
+it('keeps one renewal going when the socket was replaced during one', async () => {
+  const { sockets, open, say } = fake();
+  const { call, answer } = slowRenewal();
+  const stop = listen(call, () => {}, open);
+  await settle();
+  sockets[0]!.onopen!();
+  await aMinute(say);
+  sockets[0]!.onclose!();
+  await jest.advanceTimersByTimeAsync(2000);
+  sockets[1]!.onopen!();
+  answer();
+  await settle();
+  expect(sockets[1]!.sent.map((frame) => frame[3])).toEqual(['phx_join']);
+  stop();
+});
+
+it('reconnects when a heartbeat is not answered', async () => {
+  const { sockets, open } = fake();
+  const stop = listen((async () => granted()) as never, () => {}, open);
+  await settle();
+  sockets[0]!.onopen!();
+  await jest.advanceTimersByTimeAsync(50_000);
+  expect(sockets[0]!.closed).toBe(true);
+  await jest.advanceTimersByTimeAsync(2000);
+  expect(sockets).toHaveLength(2);
+  stop();
+});
+
+it('closes the listener on sign-out, a stale sign-in or the background, and opens one per sign-in', () => {
+  const stopped: string[] = [];
+  const started: string[] = [];
+  const hear = hearer((of: string) => (started.push(of), () => void stopped.push(of)));
+  hear('one');
+  hear('one');
+  hear(null);
+  hear('one');
+  hear('two');
+  hear(null);
+  expect(started).toEqual(['one', 'one', 'two']);
+  expect(stopped).toEqual(['one', 'one', 'two']);
 });

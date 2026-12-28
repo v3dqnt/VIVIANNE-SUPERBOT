@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { type Bot as Computers, botClient } from '../client/bot';
 import { hubAddress, type Hub, hubClient, sessionToken } from '../client/hub';
+import { hearer } from '../client/wake';
 import { entered, type KeyNote, NO_NOTE, readNote, syncKey } from '../core/accountKey';
 import { type Assistant, assistant } from '../core/assistant';
 import { places } from '../core/places';
@@ -70,6 +71,8 @@ async function start() {
   const listeners = new Set<() => void>();
   let looking = false;
   let calling = false;
+  let inFront = false;
+  const listening = hearer((service: Service) => service.computers.listen());
   let who: Person | null = null;
   let mindKey = sarvamKey;
   let keyNote = readNote(note, !!sarvamKey);
@@ -163,14 +166,7 @@ async function start() {
   void now.service?.computers.join().catch(() => {});
 
   /** The wake signal is listened for only while the app is in front and someone is signed in. */
-  let inFront = false;
-  let hearing: { of: Service; stop: () => void } | null = null;
-  function hear() {
-    const want = inFront && !now.stale ? now.service : null;
-    if ((hearing?.of ?? null) === want) return;
-    hearing?.stop();
-    hearing = want && { of: want, stop: want.computers.listen() };
-  }
+  const hear = () => listening(inFront && !now.stale ? now.service : null);
 
   function set(part: Partial<Now>) {
     now = { ...now, ...part };
