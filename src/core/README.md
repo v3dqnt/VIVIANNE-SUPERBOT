@@ -14,6 +14,7 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
   `adts.ts` cuts long recordings into pieces Saaras takes.
 - `accountKey.ts`: the Sarvam key, the same on every device of one person.
 - `web.ts`: searching the web.
+- `watching.ts`: watching a bot work, line by line, through a `LiveSource`. Today it shows the work in the world; a sandbox job plugs in as another source.
 - `places.ts`: places and ways from OpenStreetMap's data. `maps.ts`: the same for a turn and for a button. `acts.ts`: what the person does on a card.
 - `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes.
 - `live.test.ts` runs against a real service when `HUB_URL` and `HUB_TOKEN` are set, and is skipped otherwise.

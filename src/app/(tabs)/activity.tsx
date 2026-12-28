@@ -126,7 +126,7 @@ export default function Activity() {
         {isToday && !!running.length && (
           <Section title="Working on">
             {running.map((w) => (
-              <Row key={w.id} icon="eye" title={w.title} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => go(w.thread)} />
+              <Row key={w.id} icon="eye" title={w.title} label={`Watch it work: ${w.title}`} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => router.push({ pathname: '/live', params: { id: w.id } })} />
             ))}
           </Section>
         )}
