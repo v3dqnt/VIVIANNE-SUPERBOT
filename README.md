@@ -13,6 +13,7 @@
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
   <a href="#how-it-fits-together"><b>How it works</b></a> &nbsp;·&nbsp;
   <a href="#good-to-know"><b>Limits</b></a>
@@ -20,6 +21,12 @@
 
 It works on its own, and it works with [Vivianne](https://github.com/v3dqnt/Vivianne-Rust), our desktop coding agent:
 signed in to the same account, the two share conversations and memory, and the assistant can hand work to your computer.
+
+## Sarvam Year-End Hackathon
+
+**Suggested track for this entry — Stop Procrastinating.** Everyday tasks start with a message, a document, or a calendar event. It is easy to read it and forget to follow through. Superbot lets you ask in your own language, keep the task in view with a reminder or watch, and review what the assistant proposes to do next.
+
+This repository is the public submission code for the phone app. The [hackathon page](https://www.sarvam.ai/year-end-hackathon) describes the tracks and judging criteria.
 
 ## When this was built
 
@@ -37,6 +44,13 @@ is only in the source for now ([run it from source](#run-it-from-source)).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
+
+## Try it
+
+1. **Ask in your language.** Open Chat. Choose Marathi as the reply language, then send a text or voice note asking for a short checklist for tomorrow. With a voice note, Saaras transcribes your request. Sarvam 105B produces the answer, with translation or spoken output where needed.
+2. **Read a document.** Attach a photo of a sample agenda and ask for its action items. Sarvam Document AI reads the page so Superbot can answer from it. Try this from source if the checkpoint APK does not offer the same attachment flow.
+3. **Follow through.** Ask for a reminder five minutes from now. Allow Android notifications and check Activity for the scheduled item. To try a watch, connect an app in <kbd>Settings</kbd> → <kbd>Apps</kbd> first.
+4. **Optional desktop handoff.** Run Vivianne on your computer under the same account. Ask for a coding task, select the computer and confirm the job before it starts. Check <kbd>Needs you</kbd> when it finishes.
 
 ## What it does
 
@@ -140,27 +154,38 @@ Try: <kbd>Pharmacy near me</kbd>
 
 ## Sarvam products used
 
-| Product | For |
+| Product | Where it runs in Superbot |
 | --- | --- |
-| Sarvam 105B | thinking and using tools |
-| Token Factory models | the other models in the picker |
-| Saaras v4 | voice notes and calls, in all 22 languages |
-| Mayura and Sarvam-Translate | replies in the chosen language |
-| Bulbul v4 flash and v3 | speaking, in eleven of them |
-| Document AI (Vision) | reading photos and documents |
+| Sarvam 105B | The default chat model. Interprets requests, chooses tools and answers from their results. |
+| Token Factory | Alternative models in the picker use the same chat integration. |
+| Saaras v4 | Turns voice notes and call input into text. |
+| Mayura and Sarvam Translate | Translate replies into the selected language. The app chooses a model based on the source and target. |
+| Bulbul v4 Flash and v3 | Read replies aloud and speak during calls. |
+| Document AI (Vision) | Extracts text from a document or photo for the assistant to read. |
+
+See the [Sarvam API client](src/core/sarvam.ts) and the [language and voice mapping](src/logic/language.ts). The input and written reply paths cover English and all 22 scheduled languages of India. Speech output is available in English and ten Indian languages. For the others, Superbot uses Hindi for Urdu and English for the remaining languages.
 
 ## Run it from source
 
+Install Node.js and npm, JDK 17, and Android Studio with Android SDK Platform 37 and platform-tools. Start an Android emulator or connect an Android phone with USB debugging enabled. Check that `adb devices` lists it. See the [Expo Android setup guide](https://docs.expo.dev/get-started/set-up-your-environment/?buildEnv=local&device=simulated&mode=development-build&platform=android).
+
 ```sh
-npm install
-npm test
-npm run typecheck && npm run lint
-npx expo run:android     # needs the Android SDK and a JDK
+git clone https://github.com/v3dqnt/VIVIANNE-SUPERBOT.git
+cd VIVIANNE-SUPERBOT
+npm ci
+npm run android
 ```
 
-`.env.example` lists the two settings, and the app runs without either. The Sarvam key is typed into the app, under
-Settings. Signed in, it is also kept, encrypted, in your account for your other devices. Other apps go through your
-account, so there is no key to type for them.
+Open the installed app and add your Sarvam key under <kbd>Settings</kbd> → <kbd>Sarvam key</kbd>. Sign in for cloud memory, connected apps, conversation sync and desktop handoff.
+
+The bundled configuration uses the hosted Vivianne service and browser sign-in. For a custom service or native Clerk sign-in, copy [`.env.example`](.env.example) to `.env.local` and set `EXPO_PUBLIC_HUB_URL` or `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. These values are public build settings. Enter the Sarvam key inside the app.
+
+To check the source without an Android device or service credentials, run the test suite with the live integration suites excluded.
+
+```sh
+npm run typecheck
+npm test -- --runInBand --testPathIgnorePatterns '/node_modules/|/live[_.]'
+```
 
 ## How it fits together
 
