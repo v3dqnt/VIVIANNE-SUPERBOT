@@ -1,3 +1,4 @@
+import { Mentions } from './Mentions';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { router } from 'expo-router';
 import { memo, useCallback, useState, useSyncExternalStore } from 'react';
@@ -272,7 +273,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
             tone={message.failed ? 'warning' : message.text ? 'ink' : 'subtle'}
             accessibilityLabel={`${mine ? 'You' : 'Bot'}: ${message.text || 'thinking'}`}
           >
-            {message.text ? directed(message.text).mark + message.text : message.streaming ? 'Thinking…' : 'No reply.'}
+            {message.text ? mine && message.text.includes('@') ? <>{directed(message.text).mark}<Mentions text={message.text} /></> : directed(message.text).mark + message.text : message.streaming ? 'Thinking…' : 'No reply.'}
           </T>
         )}
         {!mine && files}

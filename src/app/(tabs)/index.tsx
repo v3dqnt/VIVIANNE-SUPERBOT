@@ -111,6 +111,8 @@ function Presence({ empty }: { empty: boolean }) {
 
 /** Before anything was said: what it can do, or what it still needs. */
 function Welcome() {
+  const name = useWorld((w) => w.keptBots.find((b) => b.thread && b.thread === w.current)?.name);
+  const team = useWorld((w) => w.keptBots.length);
   const { sarvam } = useApp();
   if (!sarvam) {
     return (
@@ -121,9 +123,10 @@ function Welcome() {
     );
   }
   return (
-    <T type="heading" style={{ paddingHorizontal: 32, paddingVertical: 20, textAlign: 'center' }}>
-      What’s on your mind?
-    </T>
+    <View style={{ paddingHorizontal: 28, paddingVertical: 20, gap: 8 }}>
+      <T type="heading" style={{ textAlign: 'center' }}>{name ? 'Chat with ' + name : 'What can I help with?'}</T>
+      <T tone="muted" style={{ textAlign: 'center' }}>{team ? 'Type @ to bring another bot into this chat.' : 'Tap SUPERBOT to open Inbox and create your first bot.'}</T>
+    </View>
   );
 }
 

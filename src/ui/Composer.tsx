@@ -1,6 +1,7 @@
+import { Mentions } from './Mentions';
 import { setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Image, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -104,6 +105,7 @@ export function Composer() {
   const home = useHome();
   const tapToRecord = useAccessibilityFlag('screenReader');
   const recorder = useAudioRecorder(RECORDING);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const team = useWorld((w) => w.keptBots);
   const mention = /(?:^|\s)@([^@\n]*)$/.exec(text);
@@ -193,6 +195,7 @@ export function Composer() {
     feel('tap');
     setProblem('');
     void send({ text: text.trim() || 'Look at this.', ...(files.length ? { files } : {}) });
+    input.current?.clear();
     setText('');
     setFiles([]);
   }
@@ -230,19 +233,18 @@ export function Composer() {
       <View style={{ borderRadius: 28, padding: 6, backgroundColor: palette.surface1 }}>
         {!!files.length && <Attached files={files} onRemove={(file) => setFiles(files.filter((f) => f !== file))} />}
         {!recording && (
-          <TextInput
+          <TextInput ref={input}
             accessibilityLabel="Message to Superbot"
             placeholder={team.length ? 'Message or @mention a bot' : 'Message'}
             placeholderTextColor={palette.subtle}
             selectionColor={palette.muted}
-            value={text}
             onChangeText={(to) => {
               setText(to);
               setProblem('');
             }}
             multiline
             style={[TYPE.body, { minHeight: 48, maxHeight: 168, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6, color: palette.ink }]}
-          />
+          >{text ? <Mentions text={text} /> : null}</TextInput>
         )}
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {recording ? (

@@ -13,6 +13,10 @@ const LOOKS: [RegExp, Kind][] = [
   [/_(LABELS?|CHANNELS?|USERS?|STATES?|TEAMS?|PROJECTS?|PERMISSIONS?|SETTINGS|FILTERS|REACTIONS?|MEMBERS?|COUNT|COUNTS|CALENDARS|TASKLISTS|TASK_LISTS|ATTACHMENTS?|WATCHES|SCOPES)$/, 'record'],
   [/^GMAIL_.*(EMAILS?|MESSAGE|MESSAGES|THREAD|THREADS|DRAFTS?|MESSAGE_ID|THREAD_ID)$|^OUTLOOK_.*(EMAILS?|MESSAGES?|DRAFTS?)$/, 'mail'],
   [/^GOOGLECALENDAR_.*(EVENTS?|EVENTS_LIST.*|QUICK_ADD|INSTANCES)$|^OUTLOOK_.*(EVENTS?|CALENDAR_VIEW)$|^CALENDLY_.*EVENTS?$|^ZOOM_.*MEETINGS?$|^GOOGLEMEET_\w+_MEET$/, 'event'],
+  [/^(FRESHDESK|ZENDESK|INTERCOM)_.*TICKETS?$/, 'issue'],
+  [/^(FRESHDESK|SALESFORCE|INTERCOM)_.*CONTACTS?$/, 'person'],
+  [/^CONFLUENCE_.*PAGES?(_BY_ID)?$/, 'page'],
+  [/^BASECAMP_.*TODOS?(_BY_ID)?$/, 'task'],
   [/^BITBUCKET_(GET_PULL_REQUEST|LIST_PULL_REQUESTS(_FOR_COMMIT)?)$/, 'pull'],
   [/^GITHUB_(?!SEARCH_ISSUES).*(PULL_REQUESTS?|PULL_REQUESTS_ASSOCIATED\w*)$|^GITLAB_.*MERGE_REQUESTS?$/, 'pull'],
   [/^GITHUB_(LIST_COMMITS\w*|GET_A_COMMIT|SEARCH_COMMITS)$|^GITLAB_.*COMMITS?$/, 'commit'],
@@ -134,6 +138,21 @@ const commit: Make = (row, args, app) => {
 
 const issue: Make = (row, args, app) => {
   if (row.pull_request && app === 'github') return pull(row, args, app);
+  if (['freshdesk', 'zendesk', 'intercom'].includes(app)) {
+    const id = text(row, 'ticket_id', 'id');
+    const name = text(row, 'subject', 'ticket_attributes._default_title_', 'title');
+    if (!id || !name) return null;
+    const raw = text(row, 'ticket_state.name', 'status');
+    const state = app === 'freshdesk' ? ({ 2: 'Open', 3: 'Pending', 4: 'Resolved', 5: 'Closed' } as Record<string, string>)[raw] ?? raw : title(raw);
+    const priority = text(row, 'priority');
+    return {
+      title: name, state, done: /^(closed|resolved|solved)$/i.test(state),
+      text: wordsOf(text(row, 'description_text', 'ticket_attributes._default_description_', 'description')),
+      from: text(row, 'requester.name', 'requester.email', 'email'), ...moment(row, 'updated_at', 'created_at'),
+      facts: short(['#' + id, app === 'freshdesk' ? ['', 'Low', 'Medium', 'High', 'Urgent'][Number(priority)] : title(priority)]),
+      url: text(row, 'html_url', 'web_url'), ids: ids({ issue: id, number: id }),
+    };
+  }
   const number = text(row, 'identifier', 'key', 'iid', 'number');
   const name = text(row, 'title', 'fields.summary', 'summary');
   if (!number || !name) return null;
@@ -154,8 +173,8 @@ const task: Make = (row, args) => {
   const status = text(row, 'status.status', 'status');
   const list = /\/lists\/([^/]+)\/tasks/.exec(text(row, 'selfLink'))?.[1] ?? (text(row, 'tasklist_id', 'tasklistId') || say(args.tasklist_id));
   return {
-    title: name, text: wordsOf(text(row, 'notes', 'description', 'desc', 'body.content')), ...moment(row, 'due.datetime', 'due.date', 'due_on', 'due_at', 'due_date', 'dueDateTime.dateTime', 'due'), url: text(row, 'url', 'permalink_url', 'shortUrl', 'webViewLink'),
-    from: text(row, 'assignees.0.username', 'assignee', 'project.name', 'tasklist_title'), state: /^(needsAction|completed)$/.test(status) ? '' : title(status), done: at(row, 'status.type') === 'closed' || status === 'completed' || row.completed === true || row.checked === true || row.is_completed === true || row.closed === true || row.dueComplete === true, ids: ids({ task: id, list }),
+    title: name, text: wordsOf(text(row, 'notes', 'description', 'desc', 'body.content')), ...moment(row, 'due.datetime', 'due.date', 'due_on', 'due_at', 'due_date', 'dueDateTime.dateTime', 'due'), url: text(row, 'url', 'permalink_url', 'shortUrl', 'webViewLink', 'app_url'),
+    from: text(row, 'assignees.0.username', 'assignees.0.name', 'assignee', 'project.name', 'tasklist_title'), state: /^(needsAction|completed)$/.test(status) ? '' : title(status), done: at(row, 'status.type') === 'closed' || status === 'completed' || row.completed === true || row.checked === true || row.is_completed === true || row.closed === true || row.dueComplete === true, ids: ids({ task: id, list }),
   };
 };
 
@@ -178,7 +197,18 @@ function notionName(row: Fields): string {
   const named = Object.values(fields(row.properties) ?? {}).find((p) => fields(p)?.type === 'title' || Array.isArray(fields(p)?.title));
   return say(fields(named)?.title) || text(row, 'title', 'name');
 }
-const page: Make = (row) => {
+const page: Make = (row, args, app) => {
+  if (app === 'confluence') {
+    const name = text(row, 'title');
+    const id = text(row, 'id', 'pageId');
+    if (!name || !id) return null;
+    const link = text(row, '_links.webui', 'webUrl');
+    const base = text(row, '_links.base', 'baseUrl').replace(/\/$/, '');
+    const url = /^https:\/\//.test(link) ? link : /^https:\/\//.test(base) && link.startsWith('/') ? base + link : '';
+    return { title: name, url, state: title(text(row, 'status')), from: text(row, 'space.name', 'space.key'),
+      text: wordsOf(text(row, 'body.view.value', 'body.storage.value')), ...moment(row, 'version.createdAt', 'version.when', 'createdAt'),
+      facts: short([text(row, 'version.number') && 'Version ' + text(row, 'version.number')]), ids: ids({ page: id }) };
+  }
   const id = text(row, 'id', 'page_id');
   const name = notionName(row);
   if (!id || !name || (row.object !== undefined && row.object !== 'page' && row.object !== 'database' && row.object !== 'data_source')) return null;
@@ -202,10 +232,10 @@ const media: Make = (row, _, app) => {
 };
 
 const person: Make = (row) => {
-  const name = text(row, 'names.0.displayName', 'displayName', 'name') || [text(row, 'properties.firstname'), text(row, 'properties.lastname')].filter(Boolean).join(' ');
-  const [email, phone] = [text(row, 'emailAddresses.0.value', 'emailAddresses.0.address', 'email', 'properties.email'), text(row, 'phoneNumbers.0.value', 'mobilePhone', 'businessPhones.0', 'phone', 'properties.phone')];
+  const name = text(row, 'names.0.displayName', 'displayName', 'name', 'Name') || [text(row, 'properties.firstname', 'FirstName'), text(row, 'properties.lastname', 'LastName')].filter(Boolean).join(' ');
+  const [email, phone] = [text(row, 'emailAddresses.0.value', 'emailAddresses.0.address', 'email', 'Email', 'properties.email'), text(row, 'phoneNumbers.0.value', 'mobilePhone', 'businessPhones.0', 'phone', 'Phone', 'MobilePhone', 'mobile', 'properties.phone')];
   if (!(name || email) || !(email || phone)) return null;
-  return { title: name || email, from: text(row, 'organizations.0.title', 'organizations.0.name', 'jobTitle', 'properties.company', 'companyName'), facts: short([email, phone]), ids: ids({ email, phone }) };
+  return { title: name || email, from: text(row, 'organizations.0.title', 'organizations.0.name', 'jobTitle', 'properties.company', 'companyName', 'Account.Name', 'Title', 'job_title'), facts: short([email, phone]), ids: ids({ email, phone }) };
 };
 
 /** Anything else that has a name. */

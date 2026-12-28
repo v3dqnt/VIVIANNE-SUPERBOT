@@ -215,3 +215,23 @@ test('Bitbucket pull requests use the web link and provider id', () => {
   const card = give('BITBUCKET_LIST_PULL_REQUESTS', { values: [{ id: 7, title: 'Ship', links: { html: { href: 'https://bitbucket.org/a/b/pull-requests/7' } } }] })!;
   expect(card.items[0]).toMatchObject({ title: 'Ship', ids: { number: '7' }, url: 'https://bitbucket.org/a/b/pull-requests/7' });
 });
+
+test.each([
+  ['FRESHDESK_GET_TICKETS', { id: 42, subject: 'Print issue', status: 4, priority: 3 }, 'issue', 'Print issue'],
+  ['ZENDESK_LIST_TICKETS', { id: 5, subject: 'Offline', status: 'open' }, 'issue', 'Offline'],
+  ['INTERCOM_GET_TICKET', { ticket_id: '12', ticket_attributes: { _default_title_: 'Delivery' } }, 'issue', 'Delivery'],
+  ['INTERCOM_LIST_CONTACTS', { name: 'Lee', email: 'l@example.com' }, 'person', 'Lee'],
+  ['SALESFORCE_GET_CONTACT', { FirstName: 'Ada', LastName: 'S', Phone: '12345' }, 'person', 'Ada S'],
+  ['BASECAMP_GET_TODO', { id: 2, content: 'Send brief', completed: false }, 'task', 'Send brief'],
+  ['CONFLUENCE_GET_PAGES', { id: '123', title: 'Release notes', version: { number: 4 } }, 'page', 'Release notes'],
+] as const)('renders %s from an API envelope', (slug, row, kind, title) => {
+  const result = give(slug, { data: { results: [row] } });
+  expect(result?.kind).toBe(kind);
+  expect(result?.items[0]?.title).toBe(title);
+});
+
+test('a resolved Freshdesk ticket shows priority and has no GitHub actions', () => {
+  const result = give('FRESHDESK_GET_TICKETS', [{ id: 42, subject: 'Print issue', status: 4, priority: 3 }])!;
+  expect(result.items[0]).toMatchObject({ done: true, state: 'Resolved', facts: ['#42', 'High'] });
+  expect(keys('freshdesk', result)).toEqual([]);
+});

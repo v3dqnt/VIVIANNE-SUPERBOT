@@ -1,4 +1,4 @@
-For release builds place licensed GeneralSans-Regular.otf and GeneralSans-Italic.otf in this directory before starting Metro. Without both files, development builds use the bundled Quicksand fallback.
+For release builds place licensed GeneralSans-Regular.otf, GeneralSans-Italic.otf and GeneralSans-Bold.otf in this directory before starting Metro. Without all three files, development builds use the bundled Quicksand fallback.
 
 # assets/fonts
 
