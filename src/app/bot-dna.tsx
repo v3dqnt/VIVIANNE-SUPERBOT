@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
-import { Back, Button, Field, Screen, T } from '../ui/kit';
+import type { BotStyle } from '../core/world';
+import { Back, Button, Field, Screen, T, usePalette } from '../ui/kit';
 import { useApp, useWorld } from '../ui/state';
 
 export default function BotDna() {
@@ -26,6 +27,12 @@ export default function BotDna() {
   const prime = useWorld((w) => w.primeInstructions);
   const mother = useWorld((w) => w.keptBots.find((b) => b.id && b.id === current?.mother));
   const [id] = useState(target ?? actor);
+  const palette = usePalette();
+  const primeStyle = useWorld((w) => w.primeStyle);
+  const profile = current ?? primeStyle;
+  const [hue, setHue] = useState<NonNullable<BotStyle['hue']>>(profile?.hue ?? 'work');
+  const [place, setPlace] = useState<NonNullable<BotStyle['place']>>(profile?.place ?? 'auto');
+  const [behavior, setBehavior] = useState<NonNullable<BotStyle['behavior']>>(profile?.behavior ?? 'adaptive');
   const original = current ? bot.keptBot(current.name)?.persona ?? '' : prime ?? '';
   const [text, setText] = useState(draft?.instructions ?? original);
   const [problem, setProblem] = useState('');
@@ -38,9 +45,29 @@ export default function BotDna() {
       <T>{draft ? 'Proposed instructions' : 'Instructions'}</T>
       <Field accessibilityLabel="Instructions" multiline maxLength={2000} style={{ minHeight: 160, textAlignVertical: 'top' }} value={text} onChangeText={setText} placeholder="What should this bot do, and how should it reply?" />
       <T type="small" tone="muted">{text.length}/2000 · Applies to future replies. Permissions stay the same.</T>
+      {!draft && <>
+        <T type="heading">Icon color</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {([['work', 'Blue'], ['watch', 'Violet'], ['time', 'Teal'], ['success', 'Green'], ['warning', 'Gold']] as const).map(([key, label]) =>
+            <View key={key} style={{ borderBottomWidth: 3, borderColor: palette[key] }}>
+              <Button label={label} kind={hue === key ? 'primary' : 'secondary'} onPress={() => setHue(key)} />
+            </View>)}
+        </View>
+        <T type="heading">Reply style</T>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {(['adaptive', 'concise', 'thorough'] as const).map((key) =>
+            <Button key={key} label={key[0]!.toUpperCase() + key.slice(1)} kind={behavior === key ? 'primary' : 'secondary'} onPress={() => setBehavior(key)} />)}
+        </View>
+        <T type="heading">Delegated tasks</T>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {([['auto', 'Automatic'], ['pc', 'PC'], ['cloud', 'Cloud']] as const).map(([key, label]) =>
+            <Button key={key} label={label} kind={place === key ? 'primary' : 'secondary'} onPress={() => setPlace(key)} />)}
+        </View>
+        <T type="small" tone="muted">Automatic uses an available computer or cloud worker. Cloud requires Sarvam. Project coding still uses your PC.</T>
+      </>}
       {!!problem && <T tone="danger">{problem}</T>}
       <Button label="Save DNA" kind="primary" disabled={!!current && !text.trim()} onPress={() => {
-        if ((current?.id ?? 'prime') !== id || !bot.editBot(id, text)) return setProblem('Reopen the bot and try again.');
+        if ((current?.id ?? 'prime') !== id || !bot.editBot(id, text, draft ? undefined : { hue, behavior, place })) return setProblem('Reopen the bot and try again.');
         if (draft) bot.dismissDraft(draft.thread);
         router.back();
       }} />

@@ -285,7 +285,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (asked?.tool === WORK && !coding) {
         const a = (asked.args ?? {}) as Record<string, string | undefined>;
         // The phone's own hand-off is offered to either; only a place they asked for is kept to.
-        found = await works.section({ model: a.model, thinking: a.thinking, place: a.because ? undefined : a.place, title: a.title });
+        const place = (desk.world().keptBots.find((b) => b.thread === asked.thread) ?? desk.world().primeStyle)?.place;
+        found = await works.section({ model: a.model, thinking: a.thinking, place: place && place !== 'auto' ? place : a.because ? undefined : a.place, title: a.title });
       }
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');

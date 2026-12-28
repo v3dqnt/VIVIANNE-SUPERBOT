@@ -147,7 +147,8 @@ export type Outgoing = {
 };
 /** A shared bot the person took in, as its file, under the name they gave it. */
 export type BotFact = { id: string; owner: string; part: 'life' | 'code'; text: string; about: string };
-export type KeptBot = { apps?: string[]; id?: string; mother?: string; thread?: string; name: string; at: number; dna: string };
+export type BotStyle = { hue?: 'work' | 'watch' | 'time' | 'warning' | 'success'; place?: 'pc' | 'cloud' | 'auto'; behavior?: 'concise' | 'thorough' | 'adaptive' };
+export type KeptBot = BotStyle & { apps?: string[]; id?: string; mother?: string; thread?: string; name: string; at: number; dna: string };
 /** A kept bot it speaks as now: its name and persona, and the model and language it had before, to go back to. */
 export type Wearing = { name: string; persona: string; at: number; before: { model: string; language: string } };
 
@@ -220,6 +221,7 @@ export type World = {
   retiredThreads?: string[];
   promptDrafts?: { thread: string; actor: string; target: string; instructions: string }[];
   botFacts?: BotFact[];
+  primeStyle?: BotStyle;
   primeThread?: string;
   primeInstructions?: string;
   keptBots: KeptBot[];
@@ -319,6 +321,7 @@ export async function load(disk: Disk): Promise<World> {
   if (Array.isArray(saved.botFacts)) world.botFacts = saved.botFacts.filter((f) =>
     f && typeof f.id === 'string' && typeof f.owner === 'string' && typeof f.about === 'string' &&
     typeof f.text === 'string' && (f.part === 'life' || f.part === 'code'));
+  if (fields(saved.primeStyle)) world.primeStyle = saved.primeStyle as BotStyle;
   if (typeof saved.primeThread === 'string' && saved.primeThread) world.primeThread = saved.primeThread;
   if (typeof saved.primeInstructions === 'string') world.primeInstructions = saved.primeInstructions.slice(0, 2000);
   const wearing = fields(saved.wearing);

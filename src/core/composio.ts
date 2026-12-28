@@ -44,6 +44,8 @@ export const COMMON: [slug: string, name: string][] = [
   ['notion', 'Notion'], ['github', 'GitHub'], ['linear', 'Linear'], ['jira', 'Jira'], ['todoist', 'Todoist'], ['trello', 'Trello'],
   ['clickup', 'ClickUp'], ['bitbucket', 'Bitbucket'], ['gitlab', 'GitLab'], ['one_drive', 'OneDrive'],
   ['asana', 'Asana'], ['calendly', 'Calendly'], ['figma', 'Figma'], ['dropbox', 'Dropbox'], ['airtable', 'Airtable'],
+  ['freshdesk', 'Freshdesk'], ['zendesk', 'Zendesk'], ['intercom', 'Intercom'], ['confluence', 'Confluence'],
+  ['salesforce', 'Salesforce'], ['basecamp', 'Basecamp'],
   ['hubspot', 'HubSpot'], ['youtube', 'YouTube'], ['reddit', 'Reddit'],
 ];
 

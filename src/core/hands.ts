@@ -678,7 +678,9 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
     const into = id ? await workThread(desk, id) : undefined;
     if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
     const call = args.call === true;
-    const wish = { model: text(args.model), thinking: text(args.thinking), place: text(args.place) };
+    const profile = desk.world().keptBots.find((b) => b.thread === turn.thread) ?? desk.world().primeStyle;
+    const place = profile?.place;
+    const wish = { model: text(args.model), thinking: text(args.thinking), place: place && place !== 'auto' ? place : text(args.place) };
     // Only what was said, so that a card shows nothing empty.
     const said = Object.fromEntries(Object.entries({ ...wish, thread: id, project }).filter(([, value]) => value));
     const next = following(turn, args.then);

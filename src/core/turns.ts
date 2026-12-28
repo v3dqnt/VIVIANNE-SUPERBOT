@@ -1,3 +1,4 @@
+import { mentions } from '../logic/mentions';
 import { parseDna } from '../logic/dna';
 import { outside } from '../bot/prompt';
 import type { FileToSend, Message, VoiceNote } from '../client/types';
@@ -188,16 +189,13 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const read = active && parseDna(active.dna);
     if (active && !read?.ok) throw new Error('This bot needs a valid DNA file.');
     const identity = read?.ok ? read.dna : desk.world().wearing ?? { name: 'Superbot', persona: desk.world().primeInstructions ?? '' };
-    const system = asked(self(identity), deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), privateFacts?.length ? outside('private facts for this bot only', privateFacts.map((f) => (f.part === 'code' ? 'Work' : 'Personal') + ': ' + f.text).join('\n')) : '', personalBot ? 'Use recall for facts shared by Prime. Never share private facts with other bots. Your connected app grants: ' + (personalBot.apps?.join(', ') || 'none. Ask the user to grant access from Prime’s gear.') : '', waited, whatIf ? told(whatIf) : '', beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
+    const style = (active ?? desk.world().primeStyle)?.behavior;
+    const preference = style === 'concise' ? 'Answer briefly. Lead with the answer.' : style === 'thorough' ? 'Explain reasoning at a useful level, with examples and concrete next steps.' : '';
+    const system = asked(self(identity), deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), preference, privateFacts?.length ? outside('private facts for this bot only', privateFacts.map((f) => (f.part === 'code' ? 'Work' : 'Personal') + ': ' + f.text).join('\n')) : '', personalBot ? 'Use recall for facts shared by Prime. Never share private facts with other bots. Your connected app grants: ' + (personalBot.apps?.join(', ') || 'none. Ask the user to grant access from Prime’s gear.') : '', waited, whatIf ? told(whatIf) : '', beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const advice: string[] = [];
     if (!hidden && request.includes('@')) {
-      const names = ['Prime', ...team.map((b) => b.name)].sort((a, b) => b.length - a.length);
-      const mentioned = new Set<string>();
-      for (const match of request.matchAll(/(?:^|\s)@/g)) {
-        const tail = request.slice(match.index! + match[0].length).toLowerCase();
-        const name = names.find((n) => tail.startsWith(n.toLowerCase()) && (!tail[n.length] || /[\s.,!?:;]/.test(tail[n.length]!)));
-        if (name && name !== (active?.name ?? 'Prime')) mentioned.add(name);
-      }
+      const mentioned = new Set(mentions(request, team).map((m) => m.name));
+      mentioned.delete(active?.name ?? 'Prime');
       if (mentioned.size > 4) throw new Error('Mention up to four other bots in one message.');
       for (const name of mentioned) {
         if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };

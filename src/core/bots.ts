@@ -209,11 +209,12 @@ export function bots(desk: Desk, me: () => Bot) {
     return true;
   }
 
-  function update(id: string, instructions: string) {
+  function update(id: string, instructions: string, style: import('./world').BotStyle = {}) {
+    const profile = { hue: style.hue, place: style.place, behavior: style.behavior };
     const persona = instructions.trim();
     if (!mayEdit(id) || persona.length > 2000) return false;
     if (id === 'prime') {
-      desk.set({ primeInstructions: persona });
+      desk.set({ primeInstructions: persona, ...(style.hue ? { primeStyle: profile } : {}) });
       return true;
     }
     const target = desk.world().keptBots.find((b) => b.id === id);
@@ -221,7 +222,7 @@ export function bots(desk: Desk, me: () => Bot) {
     if (!target || !dna || !persona) return false;
     const next = dnaText({ ...dna, persona });
     if (!parseDna(next).ok) return false;
-    desk.set({ keptBots: desk.world().keptBots.map((b) => b.id === id ? { ...b, dna: next } : b) });
+    desk.set({ keptBots: desk.world().keptBots.map((b) => b.id === id ? { ...b, ...(style.hue ? profile : {}), dna: next } : b) });
     const wearing = desk.world().wearing;
     if (wearing?.name === target.name) desk.set({ wearing: { ...wearing, persona } });
     return true;
