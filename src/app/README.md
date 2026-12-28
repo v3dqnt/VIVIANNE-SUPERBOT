@@ -4,7 +4,7 @@
 `(tabs)/` holds the four tabs: chat, activity, Needs you and settings.
 
 - `call.tsx`: talking, turn by turn, with the microphone off while muted. It stops when the app leaves the front.
-- `model.tsx`: what the assistant answers with, and what does its coding work on a computer.
+- `model.tsx`: what the assistant answers with, and what does its coding work on a computer. With `task` it picks for one waiting task only.
 - `computer.tsx`: devices of the account, and connecting a computer. One that is off stays listed, with when it was last seen.
 - `apps.tsx`: other apps, through the account: connected, common, and a search over all.
 - `memory.tsx`: what is known, and taking it back.

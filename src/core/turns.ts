@@ -8,9 +8,11 @@ import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
+import { ready } from './ahead';
 import { spokenEvery } from '../logic/repeat';
-import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
-import { array, asked, EXTRACT, reads, stamp } from './words';
+import { APPS, MEMORY, PLACES, PLANS, PREPARED, SEARCH, TRANSLATE, WORK } from './tools';
+import type { Watch } from './world';
+import { array, asked, EXTRACT, reads, tongue, stamp, UNREACHED } from './words';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -80,19 +82,30 @@ export function lines(messages: Message[]): Line[] {
   return out[0]?.role === 'assistant' ? [{ role: 'user', content: '(You wrote first.)' }, ...out] : out;
 }
 
-type Hidden = { text: string; outside: Turn['outside']; /** To be seen under the reply. */ cards?: Card[] };
+type Hidden = { text: string; outside: Turn['outside']; /** To be seen under the reply. */ cards?: Card[]; cardsOnly?: boolean };
 type Reply = { text: string; outside: Turn['outside']; cards?: Card[]; /** The chosen language it was written in. */ tongue?: string };
 /** Whose words a message in the conversation may carry. */
 const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === 'bot' && m.job) ? 1 : 0);
+
+/** How a watch is doing, in this app's words only. */
+function doing(w: Watch, now: number): string {
+  const ago = w.checkedAt === undefined ? 'not looked yet' : `looked ${Math.max(0, Math.round((now - w.checkedAt) / 60_000))} min ago`;
+  const how = w.state === 'failing' ? `failing: ${w.error ?? 'it did not work'}` : ago;
+  const found = w.found?.length ? `; found ${w.found.length}, last ${stamp(w.found.at(-1)!.at)}: what_watches_found reads them` : '; nothing new yet';
+  return `${how}${found}${w.cut ? '; its last look was full, so there may be more' : ''}`;
+}
 
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
   const { reminders, watches, questions } = desk.world();
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
-    ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
+    ...watches.map((w) => `- eye on ${w.id}: ${w.why} (${doing(w, desk.deps.now())})`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
+  // Their wording is the model's, from what may have been read: only how many there are is said here.
+  const prepared = ready(desk.world(), desk.deps.now()).length;
+  if (prepared) all.push(`- ${prepared} answers got ready overnight: what_was_prepared reads them`);
   const { words } = desk.world();
   const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
   // Spoken words reach you as text, and a name hearing has not met comes out spelt some other way.
@@ -107,7 +120,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
+    return [...(ready(desk.world(), deps.now()).length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
   }
 
   /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */
@@ -133,15 +146,25 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       files,
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
       aloud: !!aloud,
+      ...(hidden?.cardsOnly ? { cardsOnly: true } : {}),
     };
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
+    // It goes on in the language of the lines before unless it is told beside the request.
+    const last = talk.at(-1);
+    if (deps.language() && history.length > 1 && last?.role === 'user') talk[talk.length - 1] = { ...last, content: `${last.content}\n\n(${tongue(nameOf(deps.language()), translates(deps.language()))})` };
+    let again = false;
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
+      // Now and then it sends nothing at all. Asked again, it answers.
+      if (!thought.text && !thought.calls.length && left > 0 && !again) {
+        again = true;
+        continue;
+      }
       if (!thought.calls.length || left === 0) {
         const text = thought.text || 'I have nothing to add.';
         const chosen = deps.language();
@@ -259,9 +282,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       return queue(() => take(id, mine.id, reply.id, said));
     },
     /** Goes on after something happened that the person agreed to. */
-    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string, cards?: Card[]) {
+    goOn(id: string, text: string, outside: Turn['outside'], aloud?: string, cards?: Card[], cardsOnly?: boolean) {
       const reply = desk.say(id, '', { streaming: true });
-      return queue(() => run(id, reply.id, aloud, [], { text, outside, ...(cards ? { cards } : {}) }));
+      return queue(() => run(id, reply.id, aloud, [], { text, outside, ...(cards ? { cards } : {}), ...(cardsOnly ? { cardsOnly } : {}) }));
     },
     stop: (reply: string) => void stopped.add(reply),
   };

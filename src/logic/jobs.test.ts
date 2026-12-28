@@ -69,3 +69,9 @@ test('a computer with the same Sarvam key does not list Sarvam twice', () => {
   expect(rails.map((r) => r.key)).toEqual(['sarvam', 'openai']);
   expect(rails[0]!.models.map((m) => m.id)).toEqual(['sarvam-105b']);
 });
+
+test('a computer that cannot tell where work belongs says so, and one that finds it is code says why', () => {
+  const spot = { project: 'p', name: 'shop', thread: null, title: null };
+  expect(hear([{ seq: 0, kind: 'place', body: { spots: [spot, { name: 'no id' }, spot, spot, spot] } }], true).spots).toEqual([spot, spot, spot]);
+  expect(hear([{ seq: 0, kind: 'coding', body: { why: 'it changes the app' } }], true).coding).toBe('it changes the app');
+});

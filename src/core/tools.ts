@@ -29,17 +29,22 @@ export const MEMORY: Tool[] = [
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
 ];
 
-export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer, or on a cloud machine when that is off. Only for writing code, working in their projects, and making or changing files. Not for their apps, mail or questions. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents and PDFs, research, data, converting, making things, even if a project was just talked about. When they name a project or a thread for it, or you cannot tell whether it touches code, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+  kind: { type: 'string', enum: ['code', 'superbot'] },
   title: text('What it is, in a few words.'),
-  task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right.'),
-  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. It keeps its project, its model and what was said in it. Leave it out for something new.'),
+  task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right. Keep their own names for projects and files.'),
+  project: text('The project or thread they named, in their words. Leave it out if they named none.'),
+  thread: text('Only when they ask to go on in a conversation that exists: its id, as find_work gave it. A new request leaves it out, however alike an old one looks.'),
+  model: text('Only when they ask for a model by name. work_status lists them.'),
+  thinking: { type: 'string', enum: ['off', 'low', 'medium', 'high'], description: 'Only when they say how hard to think.' },
+  place: { type: 'string', enum: ['pc', 'cloud'], description: 'Only when they say where.' },
   call: { type: 'boolean', description: 'true when they ask to be called once it is done.' },
-}, ['title', 'task']);
+}, ['kind', 'title', 'task']);
 export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
   words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
 });
 
-export const WORK: Tool[] = [START_WORK, FIND_WORK, tool('work_status', 'What was given to the computer lately, how far it is, and which computers are on.', {})];
+export const WORK: Tool[] = [START_WORK, FIND_WORK, tool('work_status', 'What was given to the computer lately, how far it is, which computers are on and what models they have.', {})];
 
 export const FIND_APPS = tool('find_app_tools', "Find tools in the user's apps (mail, calendar, chat, documents, code hosting and many more) for one need. Gives each tool's name and inputs, and whether its app is connected.", {
   need: text('What must be done, in a few words: read unread mail.'),
@@ -48,17 +53,33 @@ export const USE_APP = tool('use_app', 'Use one app tool that find_app_tools gav
   tool: text('Its name, exactly.'),
   args: { type: 'object', description: 'Its inputs.' },
 });
+/** A change for them to decide on: nothing runs before their yes. */
+export const PROPOSE = tool('propose', 'Suggest a change in their apps that they did not ask for, such as moving an event: it waits on a card for their yes.', {
+  tool: text('The tool that would make it, as find_app_tools gave it.'),
+  args: { type: 'object', description: 'All of its inputs.' },
+  why: text('Why, in one line they will read.'),
+});
 export const APPS: Tool[] = [
   FIND_APPS,
   USE_APP,
+  PROPOSE,
   tool('connect_app', 'Give the user the page where they connect an app that is not connected yet.', { app: text('Its short name, as find_app_tools gave it: gmail.') }),
-  tool('watch', 'Keep an eye on something in an app: this reading tool is run again and again, and you are woken when what it returns has changed. Try it with use_app first. Leave out inputs that differ every time, such as the time now.', {
-    tool: text('A tool that only reads, exactly as find_app_tools gave it.'),
-    args: { type: 'object', description: 'Its inputs, always the same.' },
-    every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things.' },
-    why: text('What the user cares about in it: a mail from Priya about the lease.'),
-  }),
+  tool('watch', 'Run a reading tool again and again and tell the user about new items. Try it with use_app first. No inputs that differ every time.', {
+    tool: text('A tool that only reads, as find_app_tools gave it.'),
+    args: { type: 'object', description: 'Its inputs.' },
+    why: text('What they care about, no narrower than they said.'),
+    call: { type: 'boolean', description: 'true: they asked to be called. false: only to be told quietly. Else leave out.' },
+  }, ['tool', 'args', 'why']),
+  tool('what_watches_found', 'Read what something you keep an eye on found lately.', { id: text('The id shown under what you keep.') }),
+  tool('show_result', 'Show what a reading tool just gave, when you were told nothing of it is shown. Say where things are, as dotted paths; the values are read from the result.', {
+    tool: text('The tool, as you used it.'),
+    list: text('Path to the list of things: data.items. Empty when the result is one thing.'),
+    title: text("Path to each one's name, from the thing."),
+    values: { type: 'array', description: 'Up to six more to show.', items: { type: 'object', properties: { label: text('What it is.'), path: text('Path from the thing.'), type: { type: 'string', enum: ['text', 'number', 'money', 'date', 'person', 'status', 'progress', 'link'] } }, required: ['label', 'path'] } },
+  }, ['tool', 'title']),
 ];
+
+export const PREPARED = tool('what_was_prepared', 'Read the answers you got ready overnight. Look here when they ask something you listed as ready.', {});
 
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {
   query: text('What to look for, with the place and day it is about: weather in Nagpur today.'),
@@ -92,6 +113,7 @@ export const PLANS: Tool[] = [
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
     every: { type: 'string', enum: ['day', 'weekday'], description: 'Only when they want it again at the same time each day, or each day from Monday to Friday. A morning or evening call with their day is call, find_out and every together.' },
   }, ['text']),
+  tool('how_to_reach', 'They said what should or should not ring them, or that you should have called: keep it in their words.', { rule: text('Their rule, with what it is about.') }, ['rule']),
   tool('learn_words', 'Keep names and words of theirs that hearing may get wrong: people, places, projects, slang. Keep one when they spell it for you, or correct how you heard it. They are kept with what you keep for them, so you read what they say with them in mind.', {
     words: { type: 'array', items: { type: 'string' }, description: 'Each as they write it: Priya, Ninesi, VIVIANNE.' },
     forget: { type: 'boolean', description: 'true to take these out again.' },

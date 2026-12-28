@@ -30,7 +30,8 @@ Vivianne and its service are older and are not part of this entry.
 
 ## Install
 
-The test build is for Android phones with a 64-bit ARM processor.
+The test build is for Android phones with a 64-bit ARM processor. It is an earlier build: some of what is described below
+is only in the source for now ([run it from source](#run-it-from-source)).
 
 1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
@@ -47,6 +48,8 @@ Open a heading to read more.
 - Type, hold to record a voice note, or call it. A call takes turns: it listens until you stop, then answers. Tap to interrupt, or mute.
 - It answers in the language you use, or writes in the one you choose: English or any of the 22 scheduled languages of India.
 - Eleven of them have a voice. For the others it speaks English, and Hindi for Urdu, and says so where you choose.
+- Ask it to translate any text into English or one of the 22 languages.
+- It keeps your own names and words, so one it heard misspelt is still read right.
 - Attach photos and documents and ask about them.
 
 Try: <kbd>Reply in Marathi from now on</kbd>
@@ -65,14 +68,30 @@ Try: <kbd>My sister Priya moved to Pune in March</kbd>
 <details>
 <summary><b>Acts by itself</b>: watches, reminders and calls</summary>
 
-- Ask it to keep an eye on something in an app. It looks again and again and tells you what changed.
-- Reminders ring on time even when the app is closed. Ask to be called and it calls you then, and says it.
-- It rings unasked only for what cannot wait, never between 22:00 and 08:00, and it has a daily limit of steps.
-- <kbd>Activity</kbd> shows what it did, and a button there pauses all of it.
+- Ask it to keep an eye on something in an app. It looks again and again and tells you about new items.
+- Each find rings, pings or stays quiet. Ask to be called about something and it rings you about it at any hour.
+  Say what should or should not ring you and it keeps your rule.
+- Reminders ring on time even when the app is closed, once, every day or every weekday. Ask to be called and it calls
+  you then, and says it.
+- Unasked, it rings only for what cannot wait, never between 22:00 and 08:00, and it has a daily limit of steps.
+- <kbd>Activity</kbd> shows what it did and how the last 7 days went, and a button there pauses all of it.
 
 Try: <kbd>Call me if a mail from my landlord arrives</kbd>
 
 While the app is closed, Android decides when it may look, at most every 15 minutes.
+</details>
+
+<details>
+<summary><b>Suggests changes and gets ahead</b></summary>
+
+- It can suggest a change in your apps, such as moving an event, with its reason, on a card. Nothing runs before your yes.
+- <kbd>Comment</kbd> on a card (<kbd>Revise</kbd> on a draft) and it comes back changed, on a new card. The old one can
+  no longer be approved.
+- At night it guesses up to three things you may ask tomorrow and looks them up, reading only. What would change
+  something waits as a card. Nothing rings; the morning's note says what is ready.
+- This happens only if the phone lets the app run between 22:00 and 08:00, and it takes at most 10 of the day's steps.
+
+Try: <kbd>Look at my week and suggest what to move</kbd>
 </details>
 
 <details>
@@ -92,6 +111,7 @@ Try: <kbd>What did I miss in my mail today?</kbd>
 - It finds the project and the conversation it belongs to, and asks when it is not sure.
 - Longer tasks, such as documents or research, run in the computer's Superbot section and the files come back to the chat.
 - <kbd>Needs you</kbd> lists the conversations that finished their turn and wait for you.
+- If the computer a conversation lived on is gone, you can start it anew on one that is on.
 - This needs the Vivianne desktop app, signed in to the same account and running. It is not part of this download.
 
 Try: <kbd>Fix the failing test in my website project</kbd>

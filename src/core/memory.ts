@@ -10,7 +10,7 @@ export type Deed =
   | { do: 'beside'; request: string; history: string; thread: string; begins: boolean }
   | { do: 'note'; thread: string; asked: string; result: string }
   | { do: 'learn'; facts: unknown[]; lines: string[] };
-export type Reply = { text?: string; failed?: boolean; asks?: string; standing?: string; recalled?: string };
+export type Reply = { text?: string; failed?: boolean; asks?: string; standing?: string; recalled?: string; /** It could not be asked. */ unreached?: boolean };
 /** The service keeps what the clock on the wall showed, so that a day is the person's day. */
 const utc = (wall: number) => wall + new Date(wall).getTimezoneOffset() * 60_000;
 
@@ -109,7 +109,7 @@ export async function memoryClient({ owner, call, disk, uuid, now = Date.now }: 
     },
 
     /** What goes beside a request. Answering without it is better than waiting for it. */
-    beside: (deed: Omit<Extract<Deed, { do: 'beside' }>, 'do'>) => read('life', { do: 'beside', ...deed }, BESIDE_MS).catch(() => null),
+    beside: (deed: Omit<Extract<Deed, { do: 'beside' }>, 'do'>) => read('life', { do: 'beside', ...deed }, BESIDE_MS).catch((): Reply => ({ unreached: true })),
 
     async known(part: Part): Promise<Known> {
       const { facts, fact_count: count } = await call<{ facts: Fact[]; fact_count: number }>('GET', `/v1/memory/${part}`);

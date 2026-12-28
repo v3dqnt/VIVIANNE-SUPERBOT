@@ -4,7 +4,6 @@ import type { Json } from '../bot/rust';
 import type { Bot as Computers } from '../client/bot';
 import type { FileToSend, KeptFile, Message, VoiceNote } from '../client/types';
 import type { ChatStore } from '../logic/chatStore';
-import type { Choice } from '../logic/jobs';
 import type { Composio } from './composio';
 import type { Web } from './web';
 import type { Disk } from './disk';
@@ -34,8 +33,6 @@ export type Deps = {
   /** Where the phone is, asked for only when something near them is wanted. `null`: not allowed, or not found. */
   where(): Promise<{ lat: number; lon: number } | null>;
   computers(): Computers | null;
-  /** The model on a computer that does the work, if the person chose one. */
-  worker(): Choice | null;
   memory(): MemoryClient | null;
   account(): AccountThreads | null;
   /** The language it speaks. Empty: the one it is spoken to in. */
@@ -167,13 +164,13 @@ export async function openDesk(given: Deps, fresh = false) {
   }
 
   /** A call that waits for the person's yes. */
-  function needs(tool: string, args: Json, id: string, why: string, files: FileToSend[] = []) {
+  function needs(tool: string, args: Json, id: string, why: string, files: FileToSend[] = [], earlier = '', silent = false) {
     const waiting = new Waiting(world.waiting.next, [...world.waiting.items]);
     const made = waiting.ask('superbot', tool, args, deps.now());
     const kept = files.flatMap(({ name, size, path }) => (path ? [{ name, size, path }] : []));
-    const items = waiting.open().map((n) => (n.id === made ? { ...n, thread: id, why, ...(kept.length ? { files: kept } : {}) } : n));
+    const items = waiting.open().map((n) => (n.id === made ? { ...n, thread: id, why, ...(kept.length ? { files: kept } : {}), ...(earlier ? { earlier } : {}) } : n));
     set({ waiting: { next: made, items } });
-    if (deps.looking() !== id) deps.notify({ title: 'Superbot needs a yes', body: why || 'Something waits for you.', thread: id });
+    if (!silent && deps.looking() !== id) deps.notify({ title: 'Superbot needs a yes', body: why || 'Something waits for you.', thread: id });
   }
 
   /** The call the person said yes to. It is gone afterwards, so a second tap finds nothing. */
