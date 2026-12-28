@@ -20,6 +20,8 @@ export type Note = { title: string; body: string; thread: string; call?: 'asked'
 export type Deps = {
   /** Who is signed in. Their account and memory are used only while this phone's world is theirs. */
   user(): string | null;
+  /** Their name as their account shows it, for what it signs for them, such as a message to another bot. */
+  ownerName?(): string | null;
   disk: Disk;
   uuid: () => string;
   now: () => number;
@@ -77,6 +79,7 @@ export async function openDesk(given: Deps, fresh = false) {
     account: () => (mine() ? given.account() : null),
     memory: () => (mine() ? given.memory() : null),
     computers: () => (mine() ? given.computers() : null),
+    ownerName: () => (mine() ? (given.ownerName?.() ?? null) : null),
     sarvam: () => (closed ? null : given.sarvam()),
     apps: () => (closed ? null : given.apps()),
     web: () => (closed ? null : given.web()),

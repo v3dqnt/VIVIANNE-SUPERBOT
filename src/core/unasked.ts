@@ -8,7 +8,7 @@ import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { afterDue } from '../logic/repeat';
 import { clockOf, type Desk } from './desk';
-import type { Hands } from './hands';
+import { fromBot, type Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News } from './world';
 import { translates, written } from './tongue';
@@ -78,7 +78,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   async function think() {
     for (const news of desk.world().news) {
       const old = deps.now() - news.at > NEWS_MS;
-      const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after);
+      const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after) + fromBot(news.after);
       // Without a connection the others would not fare better: they wait for the next time.
       if (!old && !(await wake(news.thread, trigger, news.about, news.title))) return;
       desk.set({ news: desk.world().news.filter((n) => n !== news) });

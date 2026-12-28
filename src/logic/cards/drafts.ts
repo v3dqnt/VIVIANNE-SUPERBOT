@@ -19,7 +19,7 @@ const TO = ['recipient_email', 'to', 'to_email', 'to_emails', 'extra_recipients'
 const CC = ['cc', 'cc_emails', 'cc_recipients'];
 const BCC = ['bcc', 'bcc_emails', 'bcc_recipients'];
 const SUBJECT = ['subject', 'title'];
-const BODY = ['body', 'message_body', 'markdown_text', 'text', 'content', 'comment', 'message', 'commentary', 'additional_text', 'comment_text', 'caption'];
+export const BODY = ['body', 'message_body', 'markdown_text', 'text', 'content', 'comment', 'message', 'commentary', 'additional_text', 'comment_text', 'caption'];
 
 export type Draft = {
   app: string;

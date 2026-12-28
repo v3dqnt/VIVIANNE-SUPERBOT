@@ -11,6 +11,7 @@
 - `cards/`: what an app gave, as something to look at and act on.
 - `kept.ts`: reading back saved choices.
 - `days.ts`: the last seven days, for Activity. `record.ts`: how it has done in them, as one line.
+- `envelope.ts`: the open `superbot/1` format for one bot's message to another: a block of plain lines with one line of JSON, read strictly (unknown parts dropped, sizes cut) and never taken as instructions.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
