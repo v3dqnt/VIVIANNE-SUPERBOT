@@ -12,6 +12,7 @@ import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
+import { stopped } from './world';
 import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { By } from './places';
@@ -129,7 +130,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.`, step: `Reminder: ${what}${often ? `, ${often}` : ''}` };
   }
 
-  async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+  async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done & { id?: string }> {
     const slug = args.tool;
     const why = text(args.why);
     const step = `Keeping an eye on: ${why}`;
@@ -146,7 +147,31 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15) };
     desk.set({ watches: [...desk.world().watches, check] });
     desk.limits((ledger) => ledger.saw(check, first.text, deps.now()));
-    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step };
+    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step, id };
+  }
+
+  /** The message goes on a card for their Send; the answer is watched for, and told when it comes. */
+  async function askForMe(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+    const [who, question] = [text(args.who), text(args.question)];
+    const step = `Asking ${who || 'someone'} for you: ${question}`;
+    // A message to someone else, and a watch that runs unasked: only the person's own words may start them.
+    if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to ask for it themselves.', step, failed: true };
+    if (!who || !question) return { text: 'Error: it needs who is asked and the question.', step, failed: true };
+    const send = args.send_tool;
+    if (!isSlug(send) || !tells(send)) return { text: 'Error: send_tool must be a tool that sends a message, as find_app_tools gave it, such as GMAIL_SEND_EMAIL.', step, failed: true };
+    const kept = await watch(turn, { tool: args.reply_tool, args: args.reply_args, every_minutes: args.every_minutes, why: `the answer from ${who} to: ${question}` });
+    if (kept.failed || !kept.id) return { ...kept, step };
+    // A letter always waits for their Send.
+    const before = desk.world().waiting.next;
+    const sent = await runApp(turn, send, fields(args.send_args));
+    const card = desk.world().waiting.next !== before ? desk.world().waiting.next : undefined;
+    if (sent.failed) {
+      desk.set({ watches: desk.world().watches.filter((w) => w.id !== kept.id) });
+      return { ...sent, step };
+    }
+    const id = deps.uuid().slice(0, 8);
+    desk.set({ asks: [...desk.world().asks, { id, who, question, watch: kept.id, at: deps.now(), ...(card ? { card } : {}) }] });
+    return { text: `${sent.text}\nOnce it is sent, you watch for the answer (id ${id}) and tell them what it says.`, step: `${sent.step}. Then I watch for the answer.`, ...(sent.card ? { card: sent.card } : {}) };
   }
 
   /** Their dictionary: kept as written, once each whatever the case, newest last. */
@@ -165,10 +190,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   }
 
   function stop(id: string): Done {
-    const { reminders, watches } = desk.world();
-    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
+    const { reminders, watches, asks } = desk.world();
+    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why })), ...asks.map((a) => ({ id: a.id, what: `the answer from ${a.who} to: ${a.question}` }))].find((x) => x.id === id);
     if (!found) return { text: 'Error: nothing has that id.', step: 'Stop', failed: true };
-    desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+    desk.set(stopped(desk.world(), id));
     deps.schedule(desk.world().reminders);
     return { text: 'Stopped.', step: `Stopped: ${found.what}` };
   }
@@ -254,6 +279,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return await connect(turn, text(args.app).toLowerCase());
         case 'watch':
           return await watch(turn, args);
+        case 'ask_for_me':
+          return await askForMe(turn, args);
         case 'remind':
           return remind(turn, args);
         case 'learn_words':

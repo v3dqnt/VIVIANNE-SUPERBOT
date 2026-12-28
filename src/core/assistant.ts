@@ -14,7 +14,7 @@ import { outside } from '../bot/prompt';
 import { works as makeWorks } from './works';
 import { timesSaid, unsent } from './threads';
 import type { Message } from '../client/types';
-import type { Listed, Thread } from './world';
+import { type Listed, stopped, type Thread } from './world';
 
 /** What did not reach a computer is said again now, so it does not stay in the way. */
 function dropFailed(thread: Thread): Thread {
@@ -211,6 +211,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     },
     refuse(id: number) {
       const item = desk.approved(id);
+      // Not sent, so no answer is coming.
+      for (const ask of desk.world().asks.filter((a) => a.card === id)) desk.set(stopped(desk.world(), ask.id));
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
     /** What the person does on a card. */
@@ -235,8 +237,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       }
     },
     stopKeeping(id: string) {
-      const { reminders, watches } = desk.world();
-      desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+      desk.set(stopped(desk.world(), id));
       deps.schedule(desk.world().reminders);
     },
     pause: (paused: boolean) => desk.set({ paused }),

@@ -59,6 +59,8 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
 /** A check, with why it is there and the thread its news goes to. */
 export type Watch = Check & { id: string; why: string; thread: string };
+/** Something it asked someone for them: the message waits for their Send, and `watch` looks for the answer. */
+export type Ask = { id: string; who: string; question: string; watch: string; at: number; /** The card its message waits on. */ card?: number };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
@@ -79,6 +81,8 @@ export type World = {
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
   watches: Watch[];
+  /** What it asked others for them, and watches for the answer to. */
+  asks: Ask[];
   log: Entry[];
   held: Held[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
@@ -98,9 +102,16 @@ export type World = {
   since: number;
 };
 
+/** What is kept once `id` is stopped: a reminder, a watch, or something asked for them with the watch for its answer. */
+export function stopped(world: World, id: string): Pick<World, 'reminders' | 'watches' | 'asks'> {
+  const asks = world.asks.filter((a) => a.id !== id && a.watch !== id);
+  const gone = new Set([id, ...world.asks.filter((a) => !asks.includes(a)).map((a) => a.watch)]);
+  return { reminders: world.reminders.filter((r) => r.id !== id), watches: world.watches.filter((w) => !gone.has(w.id)), asks };
+}
+
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], asks: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -139,7 +150,7 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'asks', 'log', 'held', 'news'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);

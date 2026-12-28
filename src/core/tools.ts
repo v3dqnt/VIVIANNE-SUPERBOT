@@ -58,6 +58,14 @@ export const APPS: Tool[] = [
     every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things.' },
     why: text('What the user cares about in it: a mail from Priya about the lease.'),
   }),
+  tool('ask_for_me', 'Ask someone or a service for information the user needs, for them: you write the message, they see it on a card and press Send, and you watch for the answer and tell them what it says. Only when they asked you to find something out from someone. Not to just send a message, and not to agree, buy or promise anything.', {
+    who: text('Who is asked: Priya, or the gas company.'),
+    question: text('What they want to know, in a sentence: when the lease starts.'),
+    send_tool: text('The tool that sends the message, exactly as find_app_tools gave it: GMAIL_SEND_EMAIL.'),
+    send_args: { type: 'object', description: 'Its inputs: who it goes to and the whole message, polite and short, saying who it is from.' },
+    reply_tool: text('A tool that only reads, where the answer will come: GMAIL_FETCH_EMAILS.'),
+    reply_args: { type: 'object', description: 'Its inputs, always the same, narrowed to the answer: from Priya.' },
+  }),
 ];
 
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {
