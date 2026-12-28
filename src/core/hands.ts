@@ -8,6 +8,7 @@ import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
+import { currencyOf, keep, line, MOST_OPEN, MOST_WHAT, net, party, toMinor } from '../logic/owes';
 import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
@@ -164,6 +165,41 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: 'Kept. You read what they say with these in mind from now on.', step: `Learned: ${given.join(', ')}` };
   }
 
+  /** A debt they told of. Kept in the smallest unit of its money. */
+  function owed(turn: Turn, args: Record<string, unknown>): Done {
+    const step = 'Noted who owes what';
+    const [who, to, currency, what] = [party(args.who), party(args.to), currencyOf(args.currency), text(args.what).slice(0, MOST_WHAT)];
+    if (!who || !to || who.toLowerCase() === to.toLowerCase()) return { text: 'Error: it needs two different people in who and to, a name or me.', step, failed: true };
+    if (!currency) return { text: 'Error: currency is a three-letter code, such as INR or USD.', step, failed: true };
+    const amount = toMinor(args.amount, currency);
+    if (!amount) return { text: 'Error: amount is a number above zero, in the money itself: 250.5.', step, failed: true };
+    if (!what) return { text: 'Error: it needs what it is for.', step, failed: true };
+    const { owes } = desk.world();
+    if (owes.filter((o) => !o.settled).length >= MOST_OPEN) return { text: `Error: ${MOST_OPEN} debts are open already. Settle some first.`, step, failed: true };
+    const id = deps.uuid().slice(0, 8);
+    const one = { id, at: deps.now(), who, to, amount, currency, what, thread: turn.thread };
+    desk.set({ owes: keep([...owes, one]) });
+    return { text: `Kept (id ${id}): ${line(one)}, for ${what}.`, step: `${step}: ${what}` };
+  }
+
+  function settle(id: string): Done {
+    const { owes } = desk.world();
+    const found = owes.find((o) => o.id === id && !o.settled);
+    if (!found) return { text: 'Error: no open debt has that id. who_owes shows them.', step: 'Settle', failed: true };
+    desk.set({ owes: keep(owes.map((o) => (o === found ? { ...o, settled: deps.now() } : o))) });
+    return { text: `Settled: ${line(found)}, for ${found.what}.`, step: `Settled: ${found.what}` };
+  }
+
+  /** What is open, and what is left between each two once what they owe each other is taken off. */
+  function whoOwes(): Done {
+    const open = desk.world().owes.filter((o) => !o.settled);
+    const step = 'Looked at who owes what';
+    if (!open.length) return { text: 'Nobody owes anybody anything that was kept.', step };
+    const left = net(open).map((n) => `- ${line(n)}`);
+    const each = open.map((o) => `- ${o.id}: ${line(o)}, for ${o.what}`);
+    return { text: `Left between each two, opposite debts taken off:\n${left.join('\n') || '- nothing: it all cancels out'}\n\nEach open debt:\n${each.join('\n')}`, step };
+  }
+
   function stop(id: string): Done {
     const { reminders, watches } = desk.world();
     const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
@@ -260,6 +296,15 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           // They go beside every turn, so only the person's own words may add to them, never an app's or a page's.
           if (turn.outside === 2 && args.forget !== true) return { text: 'Error: not after reading an app or the web. Ask them to say the words themselves.', step: 'Words', failed: true };
           return learn(args);
+        case 'note_owed':
+          // What an app or a page says is not the person's word: it may not make anyone owe anything.
+          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to tell you the debt themselves.', step: 'Who owes what', failed: true };
+          return owed(turn, args);
+        case 'settle':
+          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say it was paid back themselves.', step: 'Settle', failed: true };
+          return settle(text(args.id));
+        case 'who_owes':
+          return whoOwes();
         case 'stop_keeping':
           return stop(text(args.id));
         case 'ask_person': {

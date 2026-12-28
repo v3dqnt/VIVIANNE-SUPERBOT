@@ -4,6 +4,7 @@ import type { KeptFile, Message } from '../client/types';
 import { cards } from '../logic/cards/card';
 import type { Disk } from './disk';
 import type { Every } from '../logic/repeat';
+import { type Owed, owedList } from '../logic/owes';
 
 export type Thread = {
   id: string;
@@ -87,6 +88,8 @@ export type World = {
   unread: string[];
   /** Their own names and words, which hearing may spell wrong: their dictionary. */
   words: string[];
+  /** Who owes whom, from what they told it: open, and lately paid back. */
+  owes: Owed[];
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
   paused: boolean;
@@ -100,7 +103,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], owes: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -144,6 +147,7 @@ export async function load(disk: Disk): Promise<World> {
   }
   world.unread = texts(saved.unread);
   world.words = texts(saved.words);
+  world.owes = owedList(saved.owes);
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
   const waiting = fields(saved.waiting);

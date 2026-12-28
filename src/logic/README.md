@@ -11,6 +11,7 @@
 - `cards/`: what an app gave, as something to look at and act on.
 - `kept.ts`: reading back saved choices.
 - `days.ts`: the last seven days, for Activity. `record.ts`: how it has done in them, as one line.
+- `owes.ts`: who owes whom, in paise or cents so sums are exact; opposite debts cancel, and different money is never added together.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
