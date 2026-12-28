@@ -1,3 +1,4 @@
+import { Shards } from '../ui/Shards';
 import { File } from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
 import { saveFile } from '../ui/files';
@@ -30,6 +31,7 @@ function Words({ children }: { children: string }) {
 function Kept({ kept, open, onOpen, onDone }: { kept: KeptBot; open: boolean; onOpen: () => void; onDone: (said: string) => void }) {
   const { bot } = useApp();
   const wearing = useWorld((w) => w.wearing);
+  const palette = usePalette();
   const mother = useWorld((w) => w.keptBots.find((b) => b.id && b.id === kept.mother)?.name);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
@@ -49,7 +51,7 @@ function Kept({ kept, open, onOpen, onDone }: { kept: KeptBot; open: boolean; on
 
   return (
     <View>
-      <Row icon={used ? 'check' : 'user'} title={kept.name} detail={detail} tone={!dna ? 'danger' : used ? 'success' : 'muted'} end={open ? 'down' : 'next'} label={`${kept.name}, ${open ? 'close' : 'open'}`} onPress={onOpen} />
+      <Row mark={<Shards state="resting" size={36} color={palette[kept.hue ?? 'work']} />} title={kept.name} detail={detail} tone={!dna ? 'danger' : used ? 'success' : 'muted'} end={open ? 'down' : 'next'} label={`${kept.name}, ${open ? 'close' : 'open'}`} onPress={onOpen} />
       {open && (
         <View style={{ paddingHorizontal: 20, paddingBottom: 20, gap: 12 }}>
           {dna && (
@@ -154,7 +156,7 @@ export default function ShareBot() {
     setOpen(saved.name);
     closeCreate();
     if (useNow) {
-      void bot.chatBot(saved.name).then(() => router.dismissTo('/'), () => setSaid('Saved. Open it from Conversations.'));
+      void bot.chatBot(saved.name).then(() => router.dismissTo('/'), () => setSaid('Saved. Open it from the inbox.'));
     } else {
       setSaid(`Saved ${saved.name} under Kept bots.`);
     }
@@ -178,7 +180,7 @@ export default function ShareBot() {
 
   return (
     <Screen>
-      <Back title="Bots" />
+      <Back title={creating ? 'New bot' : start === 'import' ? 'Import bot' : 'Bots'} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
         {start === 'import' ? (<Section title="Import a bot">
           <View style={{ padding: 20, gap: 12 }}>
@@ -220,9 +222,9 @@ export default function ShareBot() {
               </T>
             )}
           </View>
-        </Section>) : <Button label="Import a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'import' } })} />}
+        </Section>) : !creating && <Row title="Import a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'import' } })} />}
         {!!said && <T type="small" accessibilityLiveRegion="polite">{said}</T>}
-        <Section title="Create a bot">
+        {start !== 'import' && <Section title={creating ? 'Bot instructions' : 'Create a bot'}>
           <View style={{ padding: 20, gap: 12 }}>
             {creating ? (
               <>
@@ -254,8 +256,10 @@ export default function ShareBot() {
               <Button label="Create bot" icon="compose" kind="primary" onPress={() => setCreating(true)} />
             )}
           </View>
-        </Section>
+        </Section>}
 
+        {!creating && (start !== 'import' || !!open) && <>
+        {!!done && start !== 'import' && <T tone="muted">{done}</T>}
         <Section title="Kept bots">
           {kept.length ? (
             kept.map((b) => <Kept key={b.name} kept={b} open={open === b.name} onOpen={() => setOpen(open === b.name ? null : b.name)} onDone={setSaid} />)
@@ -281,6 +285,7 @@ export default function ShareBot() {
             <Button label={`Share ${mine.name}`} icon="send" kind="primary" onPress={() => send(mine.name, text)} />
           </View>
         </Section>
+        </>}
 
 
       </ScrollView>

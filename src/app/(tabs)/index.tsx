@@ -28,6 +28,7 @@ function Presence({ empty }: { empty: boolean }) {
   const palette = usePalette();
   const { chat } = useApp();
   const { here, elsewhere } = useAsks();
+  const avatar = useWorld((w) => (w.keptBots.find((b) => b.thread && b.thread === w.current) ?? w.primeStyle)?.hue ?? 'work');
   const specialist = useWorld((w) => w.keptBots.find((b) => b.thread && b.thread === w.current)?.name ?? w.wearing?.name);
   const works = useWorld((w) => w.works);
   const paused = useWorld((w) => w.paused);
@@ -102,7 +103,7 @@ function Presence({ empty }: { empty: boolean }) {
       <Animated.View pointerEvents={tucked ? 'none' : 'auto'} style={[{ position: 'absolute', left: 0, top: 0, width: BIG, height: BIG }, place]}>
         {/* The labelled button above does the same, so this one is not read out. */}
         <Pressable aria-hidden focusable={false} importantForAccessibility="no-hide-descendants" onPress={() => router.push('/call')}>
-          <Shards state={state} size={BIG} />
+          <Shards state={state} size={BIG} color={palette[avatar]} />
         </Pressable>
       </Animated.View>
     </Animated.View>
