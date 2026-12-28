@@ -16,6 +16,7 @@ import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
+import { REVOKED, revoked } from './permissions';
 
 /** One turn, as its tools see it. */
 export type Turn = {
@@ -64,6 +65,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };
+    if (revoked(desk.world(), slug)) return { text: REVOKED, step: `${spoken(slug)} is not allowed`, failed: true };
     if (blind(slug)) return { text: 'Not sent: by its number alone, they could not see what is in it. Use the tool that sends a new one, with all of its text and who it goes to. They see it before it goes.', step: `${spoken(slug)} was not used`, failed: true };
     const args = lean(slug, given);
     const letter = tells(slug);
@@ -135,6 +137,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const step = `Keeping an eye on: ${why}`;
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
+    if (revoked(desk.world(), slug)) return { text: REVOKED, step, failed: true };
     if (desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step, failed: true };

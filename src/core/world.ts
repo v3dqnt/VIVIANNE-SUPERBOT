@@ -89,6 +89,8 @@ export type World = {
   words: string[];
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
+  /** App tools the person took away, as the bot's rules name them. Nothing runs or watches them until they allow it again. */
+  revoked: string[];
   paused: boolean;
   /** As `Ledger.save` wrote it. What cannot be read stops everything unasked until the person starts it over. */
   ledger: string | null;
@@ -100,7 +102,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, revoked: [], paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -146,6 +148,7 @@ export async function load(disk: Disk): Promise<World> {
   world.words = texts(saved.words);
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
+  world.revoked = texts(saved.revoked);
   const waiting = fields(saved.waiting);
   if (waiting && typeof waiting.next === 'number' && Array.isArray(waiting.items)) world.waiting = waiting as World['waiting'];
   const curious = fields(saved.curious);

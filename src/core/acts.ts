@@ -3,6 +3,7 @@ import { after, deedsOf, filled } from '../logic/cards/deeds';
 import { toCard } from '../logic/cards/kinds';
 import type { Desk } from './desk';
 import type { Maps } from './maps';
+import { revoked, TAKEN } from './permissions';
 
 /** Where a thing is shown: the message, which of its cards, and which thing on it. */
 export type Spot = { thread: string; message: string; card: number; item: number };
@@ -40,6 +41,7 @@ export function acts(desk: Desk, maps: Maps) {
         const deed = one && item && deedsOf(one.app, one.kind, item).find((d) => d.key === key);
         if (!deed || item.did === deed.did) throw new Error('That cannot be done here any more.');
         if (deed.into && !typed.trim()) throw new Error('Write something first.');
+        if (revoked(desk.world(), deed.slug)) throw new Error(TAKEN);
         const apps = deps.apps();
         if (!apps) throw new Error('Sign in again to use your apps.');
         const args = filled(deed, typed.trim());

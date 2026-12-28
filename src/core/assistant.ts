@@ -6,6 +6,7 @@ import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
+import { permissions, revoked, TAKEN } from './permissions';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -37,6 +38,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   });
   const maps = makeMaps(desk);
   const cardActs = acts(desk, maps);
+  const allowed = permissions(desk);
   const hands = makeHands(desk, works, maps);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
   alone = unasked(desk, hands, turns);
@@ -180,6 +182,9 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
 
     /** The person says yes to one stored call, once. It runs exactly as it was shown. */
     async approve(id: number) {
+      // It stays open, so it can be said yes to once the tool is allowed again.
+      const asked = desk.world().waiting.items.find((n) => n.id === id);
+      if (asked && asked.tool !== WORK && revoked(desk.world(), slugOf(asked.tool))) throw new Error(TAKEN);
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
@@ -240,6 +245,9 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       deps.schedule(desk.world().reminders);
     },
     pause: (paused: boolean) => desk.set({ paused }),
+    /** One app tool, taken away until it is allowed again, as on Settings, Permissions. */
+    revoke: allowed.revoke,
+    allow: allowed.allow,
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
 
