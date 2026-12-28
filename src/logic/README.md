@@ -14,6 +14,7 @@
 - `chains.ts`: steps that run one after another once something comes: at most five, what each waits for, and stopping one with what sets it off.
 - `asks.ts`: what it asked someone for them: which card its message waits on, when it is answered or ends, and in a few words where it stands.
 - `history.ts`: every change to memory made from this phone, as a commit with the line of theirs that made it, and blame: which changes touched a fact, newest first.
+- `owes.ts`: who owes whom, in paise or cents so sums are exact; opposite debts cancel, different money is never added together, what waits to be checked does not count, and a reminder says what is left.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
 - `settings.ts`: the switches, all on at first, the evening look back among them. What needs a yes is decided elsewhere, not by a switch.
 - `geofence.ts`: reminders for a place: how near counts as there, that reaching it counts once until they have left, what the phone itself watches, and names such as home.

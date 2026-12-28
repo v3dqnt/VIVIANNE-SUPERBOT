@@ -13,11 +13,12 @@ import { ready } from './ahead';
 import { spokenSteps, waitsFor } from '../logic/chains';
 import { isOpen } from '../logic/asks';
 import { spokenEvery } from '../logic/repeat';
-import { APPS, MEMORY, PLACES, PLANS, PREPARED, SEARCH, TRANSLATE, WORK } from './tools';
+import { APPS, MEMORY, OWES, PLACES, PLANS, PREPARED, REMIND_OWED, SEARCH, TRANSLATE, WORK } from './tools';
 import type { Outgoing, Watch } from './world';
 import { array, asked, EXTRACT, reads, tongue, stamp, UNREACHED } from './words';
 import { takenAway } from './permissions';
 import { told, whatIfOf } from '../logic/history';
+import { line } from '../logic/owes';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -104,7 +105,7 @@ function doing(w: Watch, now: number): string {
 
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
-  const { reminders, placed, named, watches, questions, chains, asks, whatIfs } = desk.world();
+  const { reminders, placed, named, watches, questions, chains, asks, whatIfs, owes } = desk.world();
   const sets = (chain?: string) => (chain && chains.some((c) => c.id === chain) ? ` (sets off chain ${chain})` : '');
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}${r.run === undefined ? sets(r.chain) : ''}`),
@@ -115,6 +116,7 @@ export function keeping(desk: Desk): string {
     ...asks.filter(isOpen).map((a) => `- asked for them ${a.id}, ${stamp(a.at)}: ${a.who}, ${a.question} (${a.sent ? 'sent, waits for the answer' : 'the message waits for their Send'})`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
     ...whatIfs.map((w) => `- what-if, open in its own conversation: ${w.name}, ${w.guesses.length} tried out. They keep it or let it go there, or on the Memory screen.`),
+    ...owes.filter((o) => !o.settled).map((o) => `- ${o.check ? 'to check, read in an app,' : 'owed'} ${o.id}: ${line(o)}, for ${o.what}`),
     takenAway(desk.world()),
   ].filter(Boolean);
   // Their wording is the model's, from what may have been read: only how many there are is said here.
@@ -134,7 +136,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(ready(desk.world(), deps.now()).length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
+    return [...(ready(desk.world(), deps.now()).length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS, ...OWES, ...(deps.apps() ? [REMIND_OWED] : [])];
   }
 
   /**

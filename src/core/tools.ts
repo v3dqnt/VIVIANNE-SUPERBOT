@@ -165,3 +165,21 @@ export const PLANS: Tool[] = [
   tool('stop_keeping', 'Stop a reminder, something you keep an eye on, or a chain of steps, by its id. Stopping a chain also stops what sets it off.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];
+
+export const OWES: Tool[] = [
+  tool('note_owed', "Keep a debt: who owes whom, how much, and for what. Use me for the user. One debt per call; for a bill split between people, one for each who owes their share. From the user's own words it counts at once. From a group chat or mail you read with an app tool (Slack, Telegram, WhatsApp, Gmail), it is kept to check, and counts once the user confirms it on the Who owes what screen.", {
+    who: text('Who owes: a name, or me.'),
+    to: text('Whom it is owed to: a name, or me.'),
+    amount: { type: 'number', description: 'How much, in the money itself, not in paise or cents: 250.5.' },
+    currency: text('Its three-letter code: INR, USD. Leave out for rupees.'),
+    what: text('What it is for: dinner at Toit.'),
+  }, ['who', 'to', 'amount', 'what']),
+  tool('settle', 'Mark one debt as paid back, by the id who_owes shows, when the user says it was.', { id: text('The id shown with it.') }),
+  tool('who_owes', 'Who owes whom now: the open debts with their ids, what is left between each two people once what they owe each other is taken off, and what waits to be checked.', {}),
+];
+export const REMIND_OWED = tool('remind_owed', "Write somebody a friendly reminder of what they owe the user, through one of the user's apps. The amounts and what they were for are filled in from what is kept, so do not write them yourself. The user sees the message and sends it themselves. Find the app's send tool with find_app_tools first.", {
+  who: text('Who owes, as who_owes names them: Rahul.'),
+  send_tool: text('A tool that sends a message, exactly as find_app_tools gave it: SLACK_SEND_MESSAGE, TELEGRAM_SEND_MESSAGE, GMAIL_SEND_EMAIL.'),
+  send_args: { type: 'object', description: 'Its inputs saying where it goes: channel, chat_id, recipient_email, subject. Leave out the message itself.' },
+  note: text("A line of the user's own to add under it, if they gave one."),
+}, ['who', 'send_tool', 'send_args']);

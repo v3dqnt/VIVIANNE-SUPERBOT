@@ -8,6 +8,7 @@ import type { Mapping } from '../logic/cards/view';
 import type { Disk } from './disk';
 import type { Every } from '../logic/repeat';
 import { type Commit, commits, type WhatIf, whatIfs } from '../logic/history';
+import { type Owed, owedList } from '../logic/owes';
 
 export type Thread = {
   id: string;
@@ -183,6 +184,8 @@ export type World = {
   history: Commit[];
   /** Conversations where something is tried out: what is said there holds only there, until it is kept. */
   whatIfs: WhatIf[];
+  /** Who owes whom, from what they told it: open, and lately paid back. */
+  owes: Owed[];
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
   /** App tools the person took away, as the bot's rules name them. Nothing runs or watches them until they allow it again. */
@@ -213,7 +216,7 @@ export function stopped(world: World, id: string): Pick<World, 'reminders' | 'wa
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, history: [], whatIfs: [], revoked: [], parked: [], paused: false, ledger: null, morning: 0, review: 0, since: 0,
+  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, owes: [], history: [], whatIfs: [], revoked: [], parked: [], paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -266,6 +269,7 @@ export async function load(disk: Disk): Promise<World> {
   world.words = texts(saved.words);
   world.history = commits(saved.history);
   world.whatIfs = whatIfs(saved.whatIfs);
+  world.owes = owedList(saved.owes);
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
   world.revoked = texts(saved.revoked);

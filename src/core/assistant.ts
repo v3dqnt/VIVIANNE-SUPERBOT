@@ -9,6 +9,7 @@ import { stopping } from '../logic/chains';
 import { onCard, relinked, settled } from '../logic/asks';
 import { hands as makeHands, type Naming } from './hands';
 import { permissions, revoked, TAKEN } from './permissions';
+import { nudge } from '../logic/owes';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
@@ -338,6 +339,18 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** Takes a fact back from the Memory or History screen. `later`: it waits for a connection. */
     forget: hands.forgetKnown,
     erase: hands.eraseKnown,
+    /** Paid back, open again, confirmed or dropped, from the Who owes what screen. `false`: it is not there any more. */
+    owing: hands.owing,
+    /** From the Who owes what screen: a new conversation in which a reminder is written, which they see before it goes. */
+    remindOwed(who: string): string {
+      if (!nudge(desk.world().owes, who)) throw new Error(`${who} owes you nothing that counts.`);
+      if (!deps.apps()) throw new Error('Reminders go through your apps. Connect one under Settings, Apps.');
+      desk.open(null);
+      const id = desk.here();
+      desk.change(id, (t) => ({ ...t, title: `Remind ${who}` }));
+      void turns.goOn(id, `(They pressed Remind for ${JSON.stringify(who)} on the Who owes what screen. Find where they talk to ${who}: recall, then find_app_tools for Slack, Telegram, WhatsApp or mail. Then use remind_owed, so that they see the message before it goes. If you cannot tell where to send it, ask them in one line.)`, 0);
+      return id;
+    },
     pause: (paused: boolean) => desk.set({ paused }),
     /** One app tool, taken away until it is allowed again, as on Settings, Permissions. */
     revoke: allowed.revoke,

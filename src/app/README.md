@@ -13,6 +13,7 @@
 - `permissions.tsx`: each app tool it has met, by app: runs by itself or asks first, taken away and allowed again with one tap, a switch for all of an app, and watches stopped by it offered back.
 - `memory.tsx`: what is known, taking it back, and the what-ifs that are open, to keep or let go.
 - `history.tsx`: every change to memory made from this phone, with what they said that made it; a fact can be taken back there.
+- `owes.tsx`: who owes whom: what is left between each two, what was read in a chat and waits to be confirmed, paid back (and undone), and Remind, which writes a message they see before it goes.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
 - `places.tsx`: reminders that wait for a place, the places they named (home, work), and letting the phone tell arrivals while closed. `pick-place.tsx`: naming a place by pressing on a map.
