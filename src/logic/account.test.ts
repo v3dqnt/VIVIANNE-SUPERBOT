@@ -1,4 +1,4 @@
-import { again, type In, next, Refused, type Step, type Up, why } from './account';
+import { again, githubProblem, type In, next, Refused, type Step, type Up, why } from './account';
 
 /** A stand-in for Clerk that says what was asked of it. */
 function clerk(after: Record<string, string>, ways: string[] = [], refuse: Record<string, unknown> = {}) {
@@ -80,4 +80,12 @@ test('a code is sent again only where one was', async () => {
   const c = clerk({});
   for (const step of [{ at: 'code', for: 'new' }, { at: 'code', for: 'reset' }, { at: 'code', for: 'device' }, { at: 'code', for: 'app' }, { at: 'in' }] as Step[]) await again(step, c.signIn, c.signUp);
   expect(c.names()).toEqual(['sendNew', 'sendReset', 'send']);
+});
+
+test('explains a disabled GitHub provider without exposing Clerk internals', () => {
+  expect(githubProblem({ status: 422, errors: [{ code: 'form_param_value_invalid',
+    longMessage: 'oauth_github does not match one of the allowed values for parameter strategy' }] })).toMatch(/GitHub sign-in is unavailable/);
+  expect(githubProblem({ errors: [{ code: 'form_param_value_invalid', meta: { paramName: 'redirect_url' } }] })).toMatch(/mobile sign-in link/);
+  expect(githubProblem({ status: 429 })).toBeUndefined();
+  expect(githubProblem(null)).toBeUndefined();
 });
