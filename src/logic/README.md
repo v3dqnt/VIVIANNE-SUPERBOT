@@ -21,3 +21,4 @@
 - `signIn.ts`: signing in through the browser, for a build without Clerk's key. One at a time, by PKCE. The browser's answer can arrive twice; the first one counts, and one that
   does not carry this try's `state` is ignored.
 - `conversation.ts`: unpacks a conversation as the desktop packed it (with a limit) and keeps only what was said.
+- `handoff.ts`: when a turn is too heavy for the phone, and the task that lets a cloud machine finish it, within a cap.

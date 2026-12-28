@@ -8,11 +8,15 @@ import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
+import { asksForCode, handoffTask, heavy, LIMITS, nothingYet } from '../logic/handoff';
 import { spokenEvery } from '../logic/repeat';
+import { WORK as GIVE } from './apps';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
 
-const MOST_THINKING = 10;
+const MOST_THINKING = LIMITS.rounds;
+/** Said when a turn ran out of steps and is offered to a bigger machine. */
+export const HANDED = 'This got too long to finish on the phone. I can hand it on to your computer or a cloud machine to finish: say yes on the card here.';
 const HISTORY = 30;
 const LONGEST = 8000;
 const MOST_UNREAD = 40;
@@ -138,12 +142,20 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];
+    const stats = nothingYet();
+    const found: { step: string; text: string }[] = [];
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       if (!thought.calls.length || left === 0) {
-        const text = thought.text || 'I have nothing to add.';
+        let text = thought.text || 'I have nothing to add.';
+        // Out of steps: what is left can go to a bigger machine, once they say yes.
+        if (left === 0 && deps.computers() && heavy(stats)) {
+          const { title, task } = handoffTask(said, request, found);
+          desk.needs(GIVE, { title, task, place: 'cloud' }, id, `It got too long for the phone. Hand it on to finish: ${title}`, files);
+          text = `${text}\n\n${HANDED}`;
+        }
         const chosen = deps.language();
         const put = await written(sarvam, text, chosen);
         if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
@@ -153,9 +165,15 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       // What is still to be translated is not shown first.
       if (thought.text && !translates(deps.language())) desk.patch(id, reply, { text: thought.text });
       talk.push(thought.turn);
+      stats.rounds += 1;
       // One after another: what a call may do depends on what the one before it read.
       for (const call of thought.calls) {
+        const began = deps.now();
         const done: Done = stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
+        stats.longestMs = Math.max(stats.longestMs, deps.now() - began);
+        stats.output += done.text.length;
+        if (asksForCode(call.name, call.args)) stats.code = true;
+        found.push({ step: done.step, text: done.text });
         steps.push({ text: done.step, failed: !!done.failed });
         if (done.card) cards.push(done.card);
         desk.patch(id, reply, { steps: [...steps] });
