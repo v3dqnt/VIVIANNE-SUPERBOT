@@ -18,7 +18,9 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
 - `accountKey.ts`: the Sarvam key, the same on every device of one person.
 - `web.ts`: searching the web.
 - `places.ts`: places and ways from OpenStreetMap's data. `maps.ts`: the same for a turn and for a button. `acts.ts`: what the person does on a card.
-- `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes.
+- `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes. The `ask_for_me` tool asks someone for
+  them: the message waits on a card for their Send, then a watch looks for the answer and stops once it is told, or after a
+  week (`behalf.test.ts`).
 - `live.test.ts` runs against a real service when `HUB_URL` and `HUB_TOKEN` are set, and is skipped otherwise.
   `live_work.test.ts` also needs a `viv work` running, and `DESK_THREAD`, a conversation it has synced.
 - `live_sort.test.ts` sorts thirty requests with the real chat model, when `SORT_SARVAM_KEY` is set.

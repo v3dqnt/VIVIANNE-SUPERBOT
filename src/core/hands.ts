@@ -15,6 +15,8 @@ import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
 import type { Chain, Waits } from './world';
+import { stopped } from './world';
+import { relinked, settled } from '../logic/asks';
 import { findWork, workThread } from './finds';
 import { full, pace, seenIn } from './looks';
 import type { Heard } from './memory';
@@ -76,11 +78,11 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
 
   /** One exact call on a card. A letter written again takes the place of the one before it. */
   function onCard(turn: Turn, slug: string, args: Record<string, unknown>, why: string) {
-    if (tells(slug)) {
-      const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
-      for (const n of old) desk.approved(n.id);
-    }
+    const old = tells(slug) ? desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args))) : [];
+    for (const n of old) desk.approved(n.id);
     const made = desk.needs(ruled(slug), args as Json, turn.thread, why);
+    // Something asked for them goes on with the letter written in its place.
+    desk.set({ asks: relinked(desk.world().asks, turn.thread, ruled(slug), old.map((n) => n.id), made) });
     // A chain that waited for the card this one replaces waits for this one.
     const gone = new Set(desk.world().waiting.items.map((n) => n.id));
     const chains = desk.world().chains;
@@ -215,7 +217,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.${chained(made)}`, step: `Reminder: ${what}${often ? `, ${often}` : ''}${made ? `, then ${made.steps.length === 1 ? 'one step' : `${made.steps.length} steps`}` : ''}` };
   }
 
-  async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+  /** `ask`: it is for the answer to something asked for them, which is its own watch however like another. */
+  async function watch(turn: Turn, args: Record<string, unknown>, ask = false): Promise<Done & { id?: string }> {
     const slug = args.tool;
     const why = text(args.why);
     const next = following(turn, args.then);
@@ -227,7 +230,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
     const input = watched(String(slug), fields(args.args));
     // Asked for again, it takes the place of the one before it. Two reasons on one look are two watches.
-    const had = desk.world().watches.find((w) => w.tool === ruled(String(slug)) && w.why.toLowerCase() === why.toLowerCase());
+    const had = ask ? undefined : desk.world().watches.find((w) => w.tool === ruled(String(slug)) && w.why.toLowerCase() === why.toLowerCase() && !desk.world().asks.some((a) => a.watch === w.id));
     if (!had && desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step, failed: true };
@@ -243,7 +246,34 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     // Kept for the Activity page and the bot's rules; `pace` is what decides.
     const check = { ...made, every_minutes: pace(made) };
     desk.set({ watches: [...desk.world().watches.filter((w) => w !== had), check] });
-    return { text: `Watching (id ${id}), every ${check.every_minutes === 1 ? 'minute' : `${check.every_minutes} minutes`} while the app is open, and about every 15 to 30 minutes when it is closed.${chained(set)}`, step };
+    return { text: `Watching (id ${id}), every ${check.every_minutes === 1 ? 'minute' : `${check.every_minutes} minutes`} while the app is open, and about every 15 to 30 minutes when it is closed.${chained(set)}`, step, id };
+  }
+
+  /** The message goes on a card for their Send; the answer is watched for, and told when it comes. */
+  async function askForMe(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+    const [who, question] = [text(args.who), text(args.question)];
+    const step = `Asking ${who || 'someone'} for you: ${question}`;
+    // A message to someone else, and a watch that runs unasked: only the person's own words may start them.
+    if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to ask for it themselves.', step, failed: true };
+    if (!who || !question) return { text: 'Error: it needs who is asked and the question.', step, failed: true };
+    const send = args.send_tool;
+    if (!isSlug(send) || !tells(send)) return { text: 'Error: send_tool must be a tool that sends a message, as find_app_tools gave it, such as GMAIL_SEND_EMAIL.', step, failed: true };
+    const kept = await watch(turn, { tool: args.reply_tool, args: args.reply_args, every_minutes: args.every_minutes, why: `the answer from ${who} to: ${question}` }, true);
+    if (kept.failed || !kept.id) return { ...kept, step };
+    // A letter always waits for their Send.
+    const before = desk.world().waiting.next;
+    const sent = await runApp(turn, send, fields(args.send_args));
+    const card = desk.world().waiting.next !== before ? desk.world().waiting.next : undefined;
+    if (sent.failed) {
+      desk.set({ watches: desk.world().watches.filter((w) => w.id !== kept.id) });
+      return { ...sent, step };
+    }
+    const id = deps.uuid().slice(0, 8);
+    // A letter to the same person written in place of an earlier one takes its card: that ask has no message any more.
+    for (const a of desk.world().asks.filter((x) => card !== undefined && x.card === card && !x.sent)) desk.set(settled(desk.world(), a.id, { ended: `Its message was written again, to ask: ${question}` }));
+    desk.set({ asks: [...desk.world().asks, { id, who, question, watch: kept.id, at: deps.now(), thread: turn.thread, tool: ruled(send), ...(card ? { card } : {}) }] });
+    desk.log(`Asking ${who} for you`, `${question}. The message waits for your Send.`, 'done', turn.thread);
+    return { text: `${sent.text}\nOnce they press Send, you watch for the answer (id ${id}) and tell them what it says. It stops by itself once the answer is told, or after a week.`, step: `${sent.step}. Then I watch for the answer.`, ...(sent.card ? { card: sent.card } : {}) };
   }
 
   function findings(turn: Turn, id: string): Done {
@@ -271,10 +301,11 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   }
 
   function stop(id: string): Done {
-    const { reminders, watches, chains } = desk.world();
-    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why })), ...chains.map((c) => ({ id: c.id, what: `when ${c.when}, ${spokenSteps(c.steps)}` }))].find((x) => x.id === id);
+    const { reminders, watches, chains, asks } = desk.world();
+    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why })), ...chains.map((c) => ({ id: c.id, what: `when ${c.when}, ${spokenSteps(c.steps)}` })), ...asks.map((a) => ({ id: a.id, what: `the answer from ${a.who} to: ${a.question}` }))].find((x) => x.id === id);
     if (!found) return { text: 'Error: nothing has that id.', step: 'Stop', failed: true };
     desk.set(stopping(desk.world(), id));
+    desk.set(stopped(desk.world(), id));
     deps.schedule(desk.world().reminders);
     return { text: 'Stopped.', step: `Stopped: ${found.what}` };
   }
@@ -394,6 +425,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return await connect(turn, text(args.app).toLowerCase());
         case 'watch':
           return await watch(turn, args);
+        case 'ask_for_me':
+          return await askForMe(turn, args);
         case 'remind':
           return remind(turn, args);
         case 'how_to_reach': {

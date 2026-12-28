@@ -46,6 +46,9 @@ export const chained = (when: string, steps: string[], next: number) =>
 export const stepBefore = (said?: string) => (said ? `The reminder for the step before came, and they were told: ${said}` : 'The step before is done.');
 /** A chain set off by a reminder. */
 export const remindedThen = (said: string) => `The reminder came, and they were told: ${said}`;
+/** Said beside what changed where the answer to something asked for them may come. */
+export const answerOf = (who: string, question: string) =>
+  `You asked ${who} for them: ${question}. If what came is that answer, tell them what it says in a line or two, and that it is from ${who}. If it is not the answer, reply with only ${NOTHING}: you go on watching.`;
 export const finished = (title: string, result: string) =>
   `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss?\n${result}`;
 export const due = (what: string, call: boolean) =>

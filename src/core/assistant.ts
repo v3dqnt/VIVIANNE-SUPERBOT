@@ -6,6 +6,7 @@ import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
 import { stopping } from '../logic/chains';
+import { onCard, relinked, settled } from '../logic/asks';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -17,7 +18,7 @@ import type { Message } from '../client/types';
 import type { Spot } from '../logic/jobs';
 import { isCode, movedTo, type Picks, spotOn } from '../logic/start';
 import { workThread } from './finds';
-import type { Listed, Thread } from './world';
+import { type Listed, stopped, type Thread } from './world';
 
 /** What did not reach a computer is said again now, so it does not stay in the way. */
 function dropFailed(thread: Thread): Thread {
@@ -235,6 +236,12 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
       alone.answered(id, item, { ok: ran.ok });
+      // What it asked someone for them: from now on the answer can come.
+      const ask = onCard(desk.world().asks, id);
+      if (ask && ran.ok) {
+        desk.set({ asks: desk.world().asks.map((a) => (a === ask ? { ...a, sent: deps.now() } : a)) });
+        desk.log(`Asked ${ask.who} for you`, `${ask.question}. It watches for the answer.`, 'done', thread);
+      } else if (ask) desk.set(settled(desk.world(), ask.id, { ended: 'The message did not go, so no answer is coming.' }));
       void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2, undefined, card ? [card] : undefined);
     },
     /**
@@ -247,6 +254,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const slug = slugOf(item.tool);
       desk.log(spoken(slug), 'You asked for changes.', 'done', item.thread);
       alone.revising(id, item);
+      // The letter written in its place carries what was asked.
+      desk.set({ asks: desk.world().asks.map((a) => (a === onCard(desk.world().asks, id) ? { ...a, revised: true } : a)) });
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
       const said = `(They want this changed before it is done: ${wish}\nNothing was done. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it, or say why not.)`;
       const before = desk.world().waiting.next;
@@ -256,12 +265,21 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         .save()
         .then(() => turns.goOn(thread, said, 2, undefined, undefined, true))
         // Their comment could not be taken up: the card comes back, so it is not lost.
-        .then(({ failed }) => void (failed && !replaced() && desk.needs(item.tool, item.args, thread, item.why ?? '', (item.files ?? []).map(deps.file), item.earlier)))
+        .then(({ failed }) => {
+          if (!failed || replaced()) return;
+          const made = desk.needs(item.tool, item.args, thread, item.why ?? '', (item.files ?? []).map(deps.file), item.earlier);
+          desk.set({ asks: relinked(desk.world().asks, thread, item.tool, [id], made) });
+        })
         .catch(() => {});
     },
     refuse(id: number) {
       const item = desk.approved(id);
       if (item) alone.refused(id, item);
+      // Not sent, so no answer is coming.
+      for (const ask of desk.world().asks.filter((a) => a.card === id && !a.sent)) {
+        desk.set(stopped(desk.world(), ask.id));
+        desk.log(`Asked ${ask.who}`, 'You cancelled the message, so it does not wait for an answer.', 'done', ask.thread);
+      }
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
     /** Where work belongs, picked on its card. */
@@ -291,6 +309,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     stopKeeping(id: string) {
       const chain = desk.world().chains.find((c) => c.id === id);
       desk.set(stopping(desk.world(), id));
+      desk.set(stopped(desk.world(), id));
       if (chain) desk.log(`Chain stopped: ${chain.when}`, 'You stopped it.', 'done', chain.thread);
       deps.schedule(desk.world().reminders);
     },

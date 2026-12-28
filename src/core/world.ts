@@ -106,6 +106,19 @@ export type Chain = {
   id: string; thread: string; at: number; /** What sets it off, as they care about it. */ when: string; steps: string[]; next: number; run: number;
   /** Set off again each time: by a watch, or a reminder that comes again. */ again: boolean; waits?: Waits; /** When a step last ran. */ ran?: number;
 };
+/**
+ * Something it asked someone for them: the message waits for their Send, and `watch` looks for the answer once it went.
+ * Once answered or ended it is kept a while to be seen, and its watch is gone.
+ */
+export type Ask = {
+  id: string; who: string; question: string; watch: string; at: number;
+  /** Where it was asked, and the tool that sends its message. */ thread?: string; tool?: string;
+  /** The card its message waits on. */ card?: number;
+  /** They asked for changes: the card written again in its place takes over. */ revised?: boolean;
+  /** When their Send went. */ sent?: number;
+  /** What they were told when the answer came, and when. */ answer?: string; answered?: number;
+  /** Why it stopped without an answer. */ ended?: string;
+};
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string; call?: boolean; /** A step of a chain is to run: run 0 sets it off anew. */ chain?: { id: string; run: number } } & ({ before: string; after: string } | { trigger: string });
@@ -134,6 +147,8 @@ export type World = {
   told?: string;
   /** What they asked to happen one after another. */
   chains: Chain[];
+  /** What it asked others for them, and watches for the answer to. */
+  asks: Ask[];
   log: Entry[];
   held: Held[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
@@ -157,9 +172,16 @@ export type World = {
   since: number;
 };
 
+/** What is kept once `id` is stopped: a reminder, a watch, or something asked for them with the watch for its answer. */
+export function stopped(world: World, id: string): Pick<World, 'reminders' | 'watches' | 'asks'> {
+  const asks = world.asks.filter((a) => a.id !== id && a.watch !== id);
+  const gone = new Set([id, ...world.asks.filter((a) => !asks.includes(a)).map((a) => a.watch)]);
+  return { reminders: world.reminders.filter((r) => r.id !== id), watches: world.watches.filter((w) => !gone.has(w.id)), asks };
+}
+
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], chains: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -198,7 +220,7 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'asks', 'log', 'held', 'news'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   if (Array.isArray(saved.chains)) world.chains = (saved.chains as unknown[]).filter((c): c is Chain => !!fields(c) && typeof (c as Chain).id === 'string' && Array.isArray((c as Chain).steps)).map((c) => ({ ...c, steps: texts(c.steps), next: Number(c.next) || 0, run: Number(c.run) || 0 }));

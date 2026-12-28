@@ -4,8 +4,9 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import type { Watch } from '../../core/world';
 import { type Day, type Did, week } from '../../logic/days';
-import { spokenEvery } from '../../logic/repeat';
+import { isOpen, spokenAsk } from '../../logic/asks';
 import { record, spokenRecord } from '../../logic/record';
+import { spokenEvery } from '../../logic/repeat';
 import { clock, day as nameOf } from '../../logic/when';
 import { STEPS } from '../../phone/engine';
 import type { IconName } from '../../ui/Icon';
@@ -140,6 +141,7 @@ export default function Activity() {
   const watches = useWorld((w) => w.watches);
   const reminders = useWorld((w) => w.reminders);
   const chains = useWorld((w) => w.chains);
+  const asks = useWorld((w) => w.asks);
   const log = useWorld((w) => w.log);
   const threads = useWorld((w) => w.threads);
   const [now, setNow] = useState(Date.now);
@@ -151,6 +153,9 @@ export default function Activity() {
   const shown = days.find((d) => d.start === picked) ?? days.at(-1)!;
   const isToday = shown.start === today;
   const running = works.filter((w) => w.state === 'running');
+  const asking = asks.filter(isOpen);
+  // What waits for an answer shows with what was asked.
+  const looking = watches.filter((w) => !asks.some((a) => a.watch === w.id));
   const go = (thread?: string) => {
     if (thread) void bot.open(thread).then(() => router.navigate('/'), () => {});
   };
@@ -187,9 +192,9 @@ export default function Activity() {
             ))}
           </Section>
         )}
-        {!!watches.length && (
+        {!!looking.length && (
           <Section title="Watching">
-            {watches.map((w) => (
+            {looking.map((w) => (
               <Row
                 key={w.id}
                 icon={w.state === 'failing' ? 'alert' : 'search'}
@@ -211,6 +216,14 @@ export default function Activity() {
               tone={chains.some((c) => c.waits?.kind === 'yes') ? 'warning' : 'muted'}
               onPress={() => router.push('/chains')}
             />
+          </Section>
+        )}
+        {isToday && (
+          <Section title="Asked for you">
+            {asking.map((a) => (
+              <Row key={a.id} icon={a.sent ? 'clock' : 'send'} title={`${a.who}: ${a.question}`} detail={spokenAsk(a)} tone={a.sent ? 'muted' : 'warning'} action={<Round label={`Stop waiting for ${a.who}`} icon="close" onPress={() => bot.stopKeeping(a.id)} />} />
+            ))}
+            <Row icon="inbox" title={asking.length ? 'Everything asked for you' : asks.length ? 'What came back' : 'Nothing asked yet'} detail={asks.length ? undefined : 'Say: ask Priya when the lease starts'} onPress={() => router.push('/asked')} />
           </Section>
         )}
         <View style={{ gap: 12 }}>
