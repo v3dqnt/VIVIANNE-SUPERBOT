@@ -7,7 +7,7 @@ import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
 import { stopping } from '../logic/chains';
 import { onCard, relinked, settled } from '../logic/asks';
-import { hands as makeHands } from './hands';
+import { hands as makeHands, type Naming } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
@@ -313,8 +313,14 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       desk.set(stopping(desk.world(), id));
       desk.set(stopped(desk.world(), id));
       if (chain) desk.log(`Chain stopped: ${chain.when}`, 'You stopped it.', 'done', chain.thread);
+      desk.set({ placed: desk.world().placed.filter((p) => p.id !== id) });
       deps.schedule(desk.world().reminders);
     },
+    /** The phone said they came to a place one waits for (`true`), or left it. */
+    reached: (id: string, entered: boolean) => alone.crossed(id, entered),
+    /** A name of theirs for where the phone is now, a point on the map, or an address. Says why when it could not. */
+    namePlace: (name: string, where: Naming) => hands.namePlace(name, where).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : 'It could not be saved.' })),
+    forgetPlace: (name: string) => void hands.forgetPlace(name),
     pause: (paused: boolean) => desk.set({ paused }),
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
@@ -343,7 +349,10 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     },
     /** What is under way changes nothing any more, here or in the account. */
     close: desk.close,
-    resume: works.resume,
+    resume() {
+      works.resume();
+      deps.fence?.(desk.world().placed);
+    },
   };
 }
 export type Assistant = Awaited<ReturnType<typeof assistant>>;

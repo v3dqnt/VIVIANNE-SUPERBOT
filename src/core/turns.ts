@@ -99,10 +99,12 @@ function doing(w: Watch, now: number): string {
 
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
-  const { reminders, watches, questions, chains, asks } = desk.world();
+  const { reminders, placed, named, watches, questions, chains, asks } = desk.world();
   const sets = (chain?: string) => (chain && chains.some((c) => c.id === chain) ? ` (sets off chain ${chain})` : '');
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}${r.run === undefined ? sets(r.chain) : ''}`),
+    ...placed.map((p) => `- reminder ${p.id}, on reaching ${p.place}${p.call ? ', with a call' : ''}: ${p.text}`),
+    ...(named.length ? [`- places they named, for remind_at_place: ${named.map((n) => n.name).join(', ')}`] : []),
     ...watches.filter((w) => !asks.some((a) => a.watch === w.id)).map((w) => `- eye on ${w.id}: ${w.why}${sets(w.chain)} (${doing(w, desk.deps.now())})`),
     ...chains.map((c) => `- chain ${c.id}, once ${c.when}: ${spokenSteps(c.steps)}. ${waitsFor(c, reminders, desk.deps.now())}`),
     ...asks.filter(isOpen).map((a) => `- asked for them ${a.id}, ${stamp(a.at)}: ${a.who}, ${a.question} (${a.sent ? 'sent, waits for the answer' : 'the message waits for their Send'})`),

@@ -131,6 +131,19 @@ export const PLANS: Tool[] = [
     then: then('the reminder'),
   }, ['text']),
   tool('how_to_reach', 'They said what should or should not ring them, or that you should have called: keep it in their words.', { rule: text('Their rule, with what it is about.') }, ['rule']),
+  tool('remind_at_place', 'Remind the user of something when they reach a place, instead of at a time: when I get to the office, next time I am at the station. It comes once, then it is gone. The phone looks where it is while the app is open, and about every 15 to 30 minutes when it is closed, so it can come a little late. Not for a time; use remind for that.', {
+    text: text('What it is about, in full: then you only have this. For something to find out then, write what: the trains from Dadar.'),
+    place: text('One of their named places as it is (home, work), or the place as the map knows it, with its town: Phoenix Mall, Pune. Their home or office by name only if it is saved; otherwise by its address, or ask them to save it first.'),
+    radius_m: { type: 'integer', description: 'How near counts as there, in metres: 150 if they did not say; 50 to 5000.' },
+    call: { type: 'boolean', description: 'true when they ask to be called when they get there.' },
+    find_out: { type: 'boolean', description: 'true when it is something to look up or do then, not only to say.' },
+  }, ['text', 'place']),
+  tool('save_place', 'Give a place a name of theirs, such as home or work, so that remind_at_place can use it by that name. Only when they ask to save or name a place: "this is home", "save my office, 12 MG Road, Pune, as work". With here, it takes where the phone is now; where they are stays on the phone. Not for a reminder by itself: save first, then use remind_at_place with the name.', {
+    name: text('One or two plain words: home, work, gym.'),
+    here: { type: 'boolean', description: 'true when it is where they are now.' },
+    address: text('Otherwise the address or place as the map knows it, with its town.'),
+    forget: { type: 'boolean', description: 'true to take the name away again.' },
+  }, ['name']),
   tool('learn_words', 'Keep names and words of theirs that hearing may get wrong: people, places, projects, slang. Keep one when they spell it for you, or correct how you heard it. They are kept with what you keep for them, so you read what they say with them in mind.', {
     words: { type: 'array', items: { type: 'string' }, description: 'Each as they write it: Priya, Ninesi, VIVIANNE.' },
     forget: { type: 'boolean', description: 'true to take these out again.' },

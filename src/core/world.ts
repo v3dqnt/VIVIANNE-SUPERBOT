@@ -67,6 +67,10 @@ export type Question = { id: string; thread: string; at: number; text: string } 
   | { kind: 'place'; spots: Spot[] }
 );
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** The chain it sets off when it comes; with `run`, a step of that chain waits for it. */ chain?: string; run?: number; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
+/** A reminder for when they reach a place. `inside`: where they were at the last look; not known at first. */
+export type Placed = { id: string; thread: string; text: string; place: string; lat: number; lon: number; radius: number; call?: boolean; first?: boolean; inside?: boolean };
+/** A place they gave a name to, such as home or work, to be used again by that name. `label`: what it is, in words. */
+export type NamedPlace = { name: string; label: string; lat: number; lon: number };
 /** A check, with why it is there and the thread its news goes to. */
 /** `call`: they asked to be called about it. */
 export type Watch = Check & {
@@ -141,6 +145,10 @@ export type World = {
   waiting: { next: number; items: (Needs & { thread?: string; why?: string; files?: KeptFile[]; earlier?: string })[] };
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
+  /** Reminders that wait for a place instead of a time. */
+  placed: Placed[];
+  /** Places they named, such as home and work. Where they are stays on the phone; only the names go to the model. */
+  named: NamedPlace[];
   watches: Watch[];
   /** What they said should or should not ring them, in their words. */
   reach: string[];
@@ -184,7 +192,7 @@ export function stopped(world: World, id: string): Pick<World, 'reminders' | 'wa
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, review: 0, since: 0,
+  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -227,6 +235,8 @@ export async function load(disk: Disk): Promise<World> {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   if (Array.isArray(saved.chains)) world.chains = (saved.chains as unknown[]).filter((c): c is Chain => !!fields(c) && typeof (c as Chain).id === 'string' && Array.isArray((c as Chain).steps)).map((c) => ({ ...c, steps: texts(c.steps), next: Number(c.next) || 0, run: Number(c.run) || 0 }));
+  if (Array.isArray(saved.placed)) world.placed = (saved.placed as Placed[]).filter((p) => fields(p) && typeof p.id === 'string' && typeof p.text === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.radius));
+  if (Array.isArray(saved.named)) world.named = (saved.named as NamedPlace[]).filter((p) => fields(p) && typeof p.name === 'string' && !!p.name && typeof p.label === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon));
   world.unread = texts(saved.unread);
   world.views = (fields(saved.views) ?? {}) as World['views'];
   world.reach = texts(saved.reach);

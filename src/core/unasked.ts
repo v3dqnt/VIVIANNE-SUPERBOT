@@ -11,10 +11,11 @@ import { nameOf } from '../logic/language';
 import { isOpen, overdue, settled } from '../logic/asks';
 import { begun, onCard, resting, stepped } from '../logic/chains';
 import { afterDue } from '../logic/repeat';
+import { crossed as crossedOf, step as stepOf } from '../logic/geofence';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
-import type { Chain, News, Reminder, Waits, Watch } from './world';
+import type { Chain, News, Reminder, Waits, Watch, Placed } from './world';
 import { translates, written } from './tongue';
 import { ahead } from './ahead';
 import { proposal } from './proposals';
@@ -410,6 +411,43 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     else if (r.run === chain.run) proceed(chain, stepBefore(said));
   }
 
+  /**
+   * Where the phone is, against the places it waits for. One they just reached becomes a reminder due now, so it comes the
+   * way one at a time does, then it is gone. Where they are is asked only while one waits, and stays on the phone.
+   */
+  async function places() {
+    if (!desk.world().placed.length) return;
+    const here = await deps.where().catch(() => null);
+    if (!here || desk.closed()) return;
+    void reach(desk.world().placed.map((p) => ({ p, ...stepOf(p, p.inside, here) })));
+  }
+
+  /** The phone itself said they came to one of the places, or left it, while the app may have been closed. */
+  async function crossed(id: string, entered: boolean): Promise<void> {
+    const p = desk.world().placed.find((x) => x.id === id);
+    if (!p || desk.closed()) return;
+    await reach(desk.world().placed.map((x) => (x === p ? { p: x, ...crossedOf(x.inside, entered) } : { p: x, inside: x.inside, entered: false })));
+  }
+
+  /** What it found out and said for each that came: waited for only when the phone woke the app for it. */
+  function reach(looked: { p: Placed; inside: boolean | undefined; entered: boolean }[]): Promise<unknown> {
+    const now = deps.now();
+    const come = looked.filter((x) => x.entered).map((x) => x.p);
+    desk.set({
+      placed: looked.filter((x) => !x.entered).map((x) => ({ ...x.p, ...(x.inside === undefined ? {} : { inside: x.inside }) })),
+      ...(come.length ? { reminders: [...desk.world().reminders, ...come.map(({ id, thread, text, call, first }) => ({ id, thread, at: now, text, ...(call ? { call } : {}), ...(first ? { first } : {}) }))].sort((a, b) => a.at - b.at) } : {}),
+    });
+    // The phone had nothing planned for these, so it is told here: a ring for a call, a note for the rest.
+    const said = come.map((r) => {
+      const into = desk.thread(r.thread) ? r.thread : desk.here();
+      if (r.call) return (deps.sarvam() ? arrive(r.id) : Promise.resolve(null)).catch(() => null).then((found) => deps.notify({ title: 'Superbot', body: found ?? r.text, thread: into, call: 'asked' }));
+      if (!(r.first && deps.sarvam()) && deps.looking() !== into) deps.notify({ title: 'Reminder', body: r.text, thread: into });
+      return r.first && deps.sarvam() ? arrive(r.id).catch(() => null) : null;
+    });
+    if (come.length) reminders();
+    return Promise.all(said);
+  }
+
   function held() {
     const waiting = desk.world().held;
     if (!waiting.length || stopped()) return;
@@ -478,7 +516,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const { day: now, minute } = clockOf(deps.now());
     const world = desk.world();
     if (minute < QUIET_TO || world.morning >= now || stopped() || !deps.sarvam()) return;
-    if (!deps.memory() && !world.watches.length && !world.reminders.length) return;
+    if (!deps.memory() && !world.watches.length && !world.reminders.length && !world.placed.length) return;
     desk.set({ morning: now });
     tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + nights.told(now), about: AHEAD, title: MORNING });
   }
@@ -523,7 +561,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   return {
     arrive,
+    crossed,
     async tick() {
+      await places();
       reminders();
       held();
       await checks();

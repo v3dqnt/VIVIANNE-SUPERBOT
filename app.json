@@ -66,7 +66,9 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Vivianne looks up where you are only when you ask for something near you.",
-          "isAndroidBackgroundLocationEnabled": false
+          "locationAlwaysAndWhenInUsePermission": "With this, a reminder for a place comes when you arrive, even while Vivianne is closed. Where you are stays on the phone.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false
         }
       ]
     ],

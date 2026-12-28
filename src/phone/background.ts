@@ -3,6 +3,7 @@ import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
 import { engine } from './engine';
+import { watchCrossings } from './fence';
 
 const NAME = 'superbot-tick';
 /** Android lets it run this often at most, and later when the battery is low. */
@@ -20,6 +21,13 @@ if (Platform.OS !== 'web') {
     }
   });
 }
+
+// The phone says they came to a place a reminder waits for, or left it.
+watchCrossings(async (id, entered) => {
+  const { bot } = (await engine()).now();
+  await bot.reached(id, entered);
+  await bot.save();
+});
 
 export async function goOnInBackground(): Promise<void> {
   if (Platform.OS === 'web') return;

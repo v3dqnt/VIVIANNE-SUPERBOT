@@ -25,6 +25,7 @@ import { disk, forgetFiles } from './disk';
 import { askToNotify, type Carried, forgetNotes, notify, plan } from './notes';
 import { hush, recorded } from './sound';
 import { forgetOldKeys, store } from './storage';
+import { fence } from './fence';
 import { where } from './where';
 
 /** Test builds may talk to a stand-in on the developer's machine. */
@@ -142,6 +143,7 @@ async function start() {
       const list = now.settings.notifications ? reminders : [];
       void plan(list, now.settings.botCalls).catch(() => {});
     },
+    fence: (placed) => void fence(placed).catch(() => {}),
     looking: () => ((looking || calling) && AppState.currentState === 'active' ? now.bot.world().current : null),
   };
 
@@ -215,6 +217,7 @@ async function start() {
       await now.bot.close();
       set({ bot: await assistant(deps, true) });
       await now.bot.save();
+      void fence([]).catch(() => {});
     }
     void askToNotify().catch(() => {});
     void service?.computers.join().catch(() => {});
@@ -236,6 +239,7 @@ async function start() {
     set({ service: null, person: null, stale: false, sarvam: null, shared: false, apps: null, models: readModels(null), ringing: null });
     set({ bot: await assistant(deps, true) });
     await now.bot.save();
+    void fence([]).catch(() => {});
     forgetFiles();
     await Promise.all([forgetNotes(), service?.hub.signOut(), clerkSignOut()].map((p) => Promise.resolve(p).catch(() => {})));
   }

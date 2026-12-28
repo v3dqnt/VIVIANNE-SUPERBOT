@@ -11,7 +11,7 @@ import type { MemoryClient } from './memory';
 import type { Places } from './places';
 import type { Bytes, Sarvam } from './sarvam';
 import { type AccountThreads, unsent } from './threads';
-import { empty, type Entry, load, MOST_MESSAGES, MOST_THREADS, type Reminder, saver, type Thread, type World } from './world';
+import { empty, type Entry, load, MOST_MESSAGES, MOST_THREADS, type Placed, type Reminder, saver, type Thread, type World } from './world';
 
 /** `call`: ring them. Asked for, it rings at any hour; for something urgent, only while they are up. */
 export type Note = { title: string; body: string; thread: string; call?: 'asked' | 'urgent' };
@@ -49,6 +49,8 @@ export type Deps = {
   notify(note: Note): void;
   /** The reminders as they are now, for the phone to ring even when the app is closed. */
   schedule(reminders: Reminder[]): void;
+  /** The places it waits for, for the phone to watch even when the app is closed. Without it, it looks when it ticks. */
+  fence?(placed: Placed[]): void;
   /** The thread the person is looking at right now. */
   looking(): string | null;
 };
@@ -81,6 +83,7 @@ export async function openDesk(given: Deps, fresh = false) {
     web: () => (closed ? null : given.web()),
     notify: (note) => void (closed || given.notify(note)),
     schedule: (reminders) => void (closed || given.schedule(reminders)),
+    fence: (placed) => void (closed || given.fence?.(placed)),
   };
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +91,7 @@ export async function openDesk(given: Deps, fresh = false) {
   function set(part: Partial<World>) {
     if (closed) return;
     world = { ...world, ...part };
+    if (part.placed) deps.fence?.(world.placed);
     timer ??= setTimeout(() => void save().catch(() => {}), SAVE_MS);
     listeners.forEach((run) => run());
   }
