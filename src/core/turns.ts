@@ -16,7 +16,7 @@ import { isOpen } from '../logic/asks';
 import { asksForCode, handoffTask, heavy, LIMITS, nothingYet } from '../logic/handoff';
 import { spokenEvery } from '../logic/repeat';
 import { WORK as GIVE } from './apps';
-import { APPS, MEMORY, OWES, PLACES, PLANS, PREPARED, REMIND_OWED, SEARCH, TRANSLATE, USE_BOT, WORK } from './tools';
+import { APPS, EDIT_PROMPT, MEMORY, OWES, PLACES, PLANS, PREPARED, REMIND_OWED, SEARCH, TRANSLATE, USE_BOT, WORK } from './tools';
 import type { Outgoing, Watch } from './world';
 import { array, asked, EXTRACT, reads, self, tongue, stamp, UNREACHED } from './words';
 import { takenAway } from './permissions';
@@ -232,7 +232,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       const last = left === 0 || !!handing;
-      const thought = await sarvam.think(deps.brain(), talk, last ? [] : active ? tools().filter((tool) => tool !== USE_BOT) : tools(), !!aloud);
+      const available = active ? tools().filter((tool) => tool !== USE_BOT) : tools();
+      if (!hidden && !late && !turn.outside && !desk.world().wearing) available.push(EDIT_PROMPT);
+      const thought = await sarvam.think(deps.brain(), talk, last ? [] : available, !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       // Now and then it sends nothing at all. Asked again, it answers.
       if (!thought.text && !thought.calls.length && !last && !again) {
@@ -267,7 +269,10 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
           ? call.args.tool.replaceAll('_', ' ').toLowerCase()
           : ({ web_search: 'Searching the web', find_work: 'Searching work memory', recall: 'Checking memory', find_app_tools: 'Finding app actions', ask_for_me: 'Preparing a question', start_work: 'Starting a job', find_places: 'Looking up places' } as Record<string, string>)[call.name] ?? call.name.replaceAll('_', ' ');
         desk.patch(id, reply, { doing: label + (typeof subject === 'string' && subject.trim() ? ' · ' + subject.trim().slice(0, 64) : '…') });
-        const done: Done = stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
+        const done: Done = call.name === EDIT_PROMPT.name && (!available.includes(EDIT_PROMPT) ||
+          desk.world().wearing || desk.world().keptBots.find((b) => b.thread === id)?.id !== active?.id)
+          ? { text: 'Prompt edits need a direct request in chat.', step: 'Prompt unchanged', failed: true }
+          : stopped.has(reply) ? { text: 'Stopped by the person.', step: 'Stopped', failed: true } : await hands.use(turn, call.name, call.args);
         stats.longestMs = Math.max(stats.longestMs, deps.now() - began);
         stats.output += done.text.length;
         if (asksForCode(call.name, call.args)) stats.code = true;

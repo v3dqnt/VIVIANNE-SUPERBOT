@@ -25,6 +25,29 @@ export function bots(desk: Desk, me: () => Bot) {
     desk.set({ keptBots: desk.world().keptBots.map((b) => b.id ? b : { ...b, id: deps.uuid() }) });
   }
   const actor = () => desk.world().keptBots.find((b) => b.thread && b.thread === desk.world().current);
+  function mayEdit(id: string) {
+    const author = actor();
+    if (id === 'prime') return !author;
+    const target = desk.world().keptBots.find((b) => b.id === id);
+    return !!target && (!author || author.id === id || (!!author.id && author.id === target.mother));
+  }
+
+  function propose(thread: string, name: string, instructions: string) {
+    if (!thread || thread !== desk.world().current || !instructions.trim() || instructions.length > 2000) return false;
+    const author = actor()?.id ?? 'prime';
+    const id = !name || name === 'self' ? author : /^(prime|superbot)$/i.test(name) ? 'prime'
+      : desk.world().keptBots.find((b) => b.name.toLowerCase() === name.toLowerCase())?.id;
+    if (!id || !mayEdit(id)) return false;
+    const drafts = desk.world().promptDrafts ?? [];
+    if (drafts.some((d) => d.thread === thread)) return false;
+    desk.set({ promptDrafts: [...drafts, { thread, actor: author, target: id, instructions: instructions.trim() }] });
+    return true;
+  }
+
+  function dismissDraft(thread: string) {
+    desk.set({ promptDrafts: desk.world().promptDrafts?.filter((d) => d.thread !== thread) });
+  }
+
   function mayForget(name: string) {
     const target = desk.world().keptBots.find((b) => b.name === name);
     const parent = actor();
@@ -161,7 +184,8 @@ export function bots(desk: Desk, me: () => Bot) {
   /** A kept bot under another name. `false`: no such bot, or the name is taken or cannot be a name. */
   function rename(name: string, to: string): boolean {
     const found = kept(name);
-    if (!found) return false;
+    const id = desk.world().keptBots.find((b) => b.name === name)?.id;
+    if (!found || !id || !mayEdit(id)) return false;
     const renamed = fork(found, to);
     if (/^(prime|superbot)$/i.test(to.trim()) || !to.trim() || renamed.name !== to.trim() || desk.world().keptBots.some((b) => b.name.toLowerCase() === renamed.name.toLowerCase() && b.name !== name)) return false;
     desk.set({ keptBots: desk.world().keptBots.map((b) => (b.name === name ? { ...b, name: renamed.name, dna: dnaText(renamed) } : b)) });
@@ -174,13 +198,17 @@ export function bots(desk: Desk, me: () => Bot) {
   function forget(name: string) {
     if (!mayForget(name)) return false;
     if (desk.world().wearing?.name === name) unwear();
-    desk.set({ keptBots: desk.world().keptBots.filter((b) => b.name !== name) });
+    const deleted = desk.world().keptBots.find((b) => b.name === name);
+    desk.set({
+      keptBots: desk.world().keptBots.filter((b) => b.name !== name),
+      promptDrafts: desk.world().promptDrafts?.filter((d) => d.actor !== deleted?.id && d.target !== deleted?.id),
+    });
     return true;
   }
 
   function update(id: string, instructions: string) {
     const persona = instructions.trim();
-    if (persona.length > 2000) return false;
+    if (!mayEdit(id) || persona.length > 2000) return false;
     if (id === 'prime') {
       desk.set({ primeInstructions: persona });
       return true;
@@ -196,6 +224,6 @@ export function bots(desk: Desk, me: () => Bot) {
     return true;
   }
 
-  return { update, chat, mayForget, mine, create, take, kept, wear, unwear, rename, forget };
+  return { propose, dismissDraft, mayEdit, update, chat, mayForget, mine, create, take, kept, wear, unwear, rename, forget };
 }
 export type Bots = ReturnType<typeof bots>;

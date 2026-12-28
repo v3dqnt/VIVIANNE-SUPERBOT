@@ -156,7 +156,9 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
 
     /** Sends to the assistant, which answers from the phone and gives a computer only what needs one. A conversation of a computer's goes on there. */
     send(said: Said) {
+      const fresh = !desk.world().current;
       const id = desk.here();
+      if (fresh && !desk.world().primeThread && !desk.world().wearing) desk.set({ primeThread: id });
       settle(id, said.text);
       close(id);
       const home = desk.thread(id)?.desktop;
@@ -185,8 +187,14 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** What waits for a connection goes now, if there is one. */
     sendWaiting: () => turns.flush(),
     newChat: () => { shared.unwear(); desk.open(null); },
-    async chatBot(name: string) {
-      const id = shared.chat(name);
+    async chatBot(name?: string) {
+      let id = name ? shared.chat(name) : desk.world().primeThread;
+      if (!id || (!desk.thread(id) && !desk.world().listed.some((l) => l.id === id))) {
+        if (name) throw new Error('Could not start this chat.');
+        id = deps.uuid();
+        desk.put({ id, title: 'Prime', at: deps.now(), rev: 0, messages: [] });
+        desk.set({ primeThread: id });
+      }
       shared.unwear();
       if (!desk.thread(id)) {
         const listed = desk.world().listed.find((l) => l.id === id);
@@ -232,6 +240,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     async remove(id: string) {
       if (desk.world().listed.some((l) => l.id === id)) await deps.account()?.remove(id);
       const { threads, listed, current } = desk.world();
+      shared.dismissDraft(id);
       desk.set({ keptBots: desk.world().keptBots.map((b) => b.thread === id ? { ...b, thread: undefined } : b), threads: threads.filter((t) => t.id !== id), listed: listed.filter((l) => l.id !== id) });
       if (current === id) desk.open(null);
     },
@@ -434,6 +443,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     dna: shared.mine,
     takeDna: shared.take,
     editBot: shared.update,
+    mayEditBot: shared.mayEdit,
+    dismissDraft: shared.dismissDraft,
     createBot: shared.create,
     forgetKept: shared.forget,
     renameBot: shared.rename,

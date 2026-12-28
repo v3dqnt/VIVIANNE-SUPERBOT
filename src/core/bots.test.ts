@@ -276,3 +276,47 @@ test('drafts use both sides of a conversation and stay editable until saved', as
   expect(bot.keptBot('Meetings')!.persona).toBe('Ask first');
   expect(bot.keptBot('Meetings')).not.toHaveProperty('mother');
 });
+
+test('only Prime, the creator or the bot itself can change instructions', async () => {
+  const { deps, asked } = fakeDeps([{ calls: [['edit_prompt', { name: 'Child', instructions: 'Review every draft' }]] }, 'Please review']);
+  const bot = await assistant(deps);
+  bot.createBot('Editor', 'Edit');
+  bot.createBot('Peer', 'Observe');
+  await bot.chatBot('Editor');
+  bot.createBot('Child', 'Read');
+  const child = bot.world().keptBots.find((b) => b.name === 'Child')!.id!;
+  await bot.send({ text: 'Update Child to review every draft' });
+  expect(asked[0]!.tools).toContain('edit_prompt');
+  expect(bot.keptBot('Child')?.persona).toBe('Read');
+  const proposal = bot.world().promptDrafts![0]!;
+  expect(proposal.target).toBe(child);
+  expect(bot.editBot(child, proposal.instructions)).toBe(true);
+  bot.dismissDraft(proposal.thread);
+  await bot.chatBot('Peer');
+  expect(bot.editBot(child, 'Wrong')).toBe(false);
+  expect(bot.editBot('prime', 'Wrong')).toBe(false);
+  expect(bot.keptBot('Child')?.persona).toBe('Review every draft');
+  await bot.chatBot('Child');
+  expect(bot.editBot(child, 'Self edit')).toBe(true);
+  bot.newChat();
+  expect(bot.editBot(child, 'Prime edit')).toBe(true);
+  expect(bot.editBot('prime', 'Prime instructions')).toBe(true);
+  expect(bot.world().promptDrafts).toEqual([]);
+});
+
+test('Prime opens one fresh DM, keeps legacy history and resumes after restart', async () => {
+  const { deps } = fakeDeps(['Hello'], { disk: lived() });
+  const bot = await assistant(deps);
+  await bot.chatBot();
+  const prime = bot.world().current;
+  expect(prime).not.toBe('t-private');
+  await bot.send({ text: 'Hi' });
+  bot.createBot('Helper', 'Assist');
+  await bot.chatBot('Helper');
+  await bot.save();
+  const next = await assistant(deps);
+  await next.chatBot();
+  expect(next.world().current).toBe(prime);
+  expect(next.world().threads.find((t) => t.id === prime)?.messages.at(-1)?.text).toBe('Hello');
+  expect(next.world().threads.some((t) => t.id === 't-private')).toBe(true);
+});

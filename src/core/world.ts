@@ -215,6 +215,8 @@ export type World = {
   /** When this phone first saw the account: what ended before is not news. */
   since: number;
   /** Copies of bots shared with them. They do not run; what the person chose of one runs as this bot. */
+  promptDrafts?: { thread: string; actor: string; target: string; instructions: string }[];
+  primeThread?: string;
   primeInstructions?: string;
   keptBots: KeptBot[];
   /** The kept bot it speaks as, chosen by the person. `null`: itself. */
@@ -306,6 +308,10 @@ export async function load(disk: Disk): Promise<World> {
   }
   world.review = Number(saved.review) || 0;
   world.since = Number(saved.since) || 0;
+  if (Array.isArray(saved.promptDrafts)) world.promptDrafts = saved.promptDrafts.filter((d) =>
+    d && typeof d.thread === 'string' && typeof d.actor === 'string' && typeof d.target === 'string' &&
+    typeof d.instructions === 'string' && d.instructions.length <= 2000);
+  if (typeof saved.primeThread === 'string' && saved.primeThread) world.primeThread = saved.primeThread;
   if (typeof saved.primeInstructions === 'string') world.primeInstructions = saved.primeInstructions.slice(0, 2000);
   const wearing = fields(saved.wearing);
   const before = fields(wearing?.before);

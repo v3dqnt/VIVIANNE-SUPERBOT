@@ -814,6 +814,12 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
           return await remindOwed(turn, args);
         case 'stop_keeping':
           return stop(text(args.id));
+        case 'edit_prompt': {
+          if (turn.outside || !kept?.().propose(turn.thread, text(args.name), text(args.instructions))) {
+            return { text: 'Cannot propose this prompt. Only the bot itself or its parents can edit it, with one pending draft per chat.', step: 'Prompt unchanged', failed: true };
+          }
+          return { text: 'Draft ready. Ask the user to review and save it in chat.', step: 'Prepared prompt for review' };
+        }
         case 'use_bot':
           // A kept bot's words go beside every turn, so only the person's own words choose one.
           if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say which bot themselves.', step: 'Bots', failed: true };

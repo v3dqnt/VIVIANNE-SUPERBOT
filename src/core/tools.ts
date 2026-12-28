@@ -134,7 +134,12 @@ export const TRANSLATE = tool('translate', "Put a text into another language wit
   from: text('The language it is in, only if they said. Leave it out and it is found.'),
 }, ['text', 'to']);
 
-export const USE_BOT = tool('use_bot', 'Speak as one of the bots they kept, by its name, or go back to being Superbot. Only when they ask for it in their own words, such as "be my Chef bot", "switch to Asha" or "back to normal". From your next message on, your name, how you describe yourself, your model and the language you reply in are that bot\'s. Their apps, tools, limits and watches stay the same. They can go back in Settings, Bots.', {
+export const EDIT_PROMPT = tool('edit_prompt', 'Only when the user asks to change bot instructions. Propose the full new prompt for yourself or a direct child. Prime may propose changes for any bot. The user reviews and saves it. Never claim it is already saved.', {
+  name: text('self or the exact name of the bot'),
+  instructions: text('Complete replacement instructions, up to 2000 characters. No private information or credentials.'),
+});
+
+export const USE_BOT = tool('use_bot', 'Speak as one of the bots they kept, by its name, or go back to being Superbot. Only when they ask for it in their own words, such as "be my Chef bot", "switch to Asha" or "back to normal". From your next message on, your name, how you describe yourself, your model and the language you reply in are that bot\'s. Their apps, tools, limits and watches stay the same. They can return to Prime in Inbox.', {
   name: text('The kept bot, by the name they said. Empty to go back to being Superbot.'),
 }, []);
 
