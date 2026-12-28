@@ -57,7 +57,8 @@ export const APPS: Tool[] = [
     args: { type: 'object', description: 'Its inputs, always the same.' },
     every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things.' },
     why: text('What the user cares about in it: a mail from Priya about the lease.'),
-  }),
+    then: text('Only when they said what should happen next once it comes, in their words: remind me to pay rent. You do it then; whatever acts on their apps still waits for their yes. Leave it out otherwise.'),
+  }, ['tool', 'args', 'every_minutes', 'why']),
 ];
 
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {

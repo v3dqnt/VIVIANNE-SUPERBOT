@@ -157,7 +157,7 @@ export default function Activity() {
         {isToday && !!watches.length && (
           <Section title="Watching">
             {watches.map((w) => (
-              <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
+              <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}${w.then ? `, then: ${w.then}` : ''}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
             ))}
           </Section>
         )}

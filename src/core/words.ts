@@ -44,6 +44,9 @@ const QUIET = `If none of it is worth hearing now, reply with only ${NOTHING}.`;
 
 export const changed = (why: string, before: string, after: string) =>
   `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${RING} ${QUIET}`;
+/** A chain: what they asked to come after something they keep an eye on. */
+export const chained = (then: string) =>
+  `They asked that when this happens you then: ${then}\nDo that now if what changed is what they meant. A reminder for them you may set with remind. Whatever acts on their apps or reaches other people is shown to them for a yes, so ask for it with the tool and say why.`;
 export const finished = (title: string, result: string) =>
   `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
 export const due = (what: string, call: boolean) =>

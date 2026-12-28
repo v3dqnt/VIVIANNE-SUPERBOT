@@ -38,6 +38,8 @@ export const FORGOT = 'Forgot something';
 /** Goes with what is also shown, so that it is not said twice. */
 const SEEN = '\n(They see this as a card under your reply. Say what matters in a line or two, by name, and do not list it again.)';
 const MOST_WATCHES = 20;
+/** How long what comes after a watch may be. */
+const MOST_THEN = 300;
 /** How many of their own words are kept, and how long one may be. */
 const MOST_WORDS = 100;
 const MOST_WORD_LENGTH = 40;
@@ -132,7 +134,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
     const slug = args.tool;
     const why = text(args.why);
-    const step = `Keeping an eye on: ${why}`;
+    const then = text(args.then).slice(0, MOST_THEN);
+    const step = `Keeping an eye on: ${why}${then ? `, then: ${then}` : ''}`;
+    // What comes next runs unasked later, so only the person's own words may set it.
+    if (then && turn.outside === 2) return { text: 'Error: what to do next can only come from the person, and text from an app or the web was read. Set the watch without then, or ask them to say it themselves.', step, failed: true };
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
     if (desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
@@ -143,10 +148,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!first.ok) return { text: outside(slug, first.text), step, failed: true };
     met(slug, true);
     const id = deps.uuid().slice(0, 8);
-    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15) };
+    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15), ...(then ? { then } : {}) };
     desk.set({ watches: [...desk.world().watches, check] });
     desk.limits((ledger) => ledger.saw(check, first.text, deps.now()));
-    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step };
+    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.${then ? ' When it finds something new you do what comes next.' : ''}`, step };
   }
 
   /** Their dictionary: kept as written, once each whatever the case, newest last. */

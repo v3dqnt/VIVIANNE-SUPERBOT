@@ -12,9 +12,9 @@ import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News } from './world';
 import { translates, written } from './tongue';
-import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
+import { FIND_APPS, MEMORY, PLANS, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
-import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
+import { AHEAD, callsFor, chained, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
@@ -26,6 +26,8 @@ const MOST_NEWS = 20;
 const MOST_CALLS = 2;
 const own = (name: string) => `mcp__superbot__${name}`;
 const RECALL = MEMORY.filter((t) => t.name === 'recall');
+/** Offered only when they asked for something to come after a watch: it reaches nobody but them. */
+const REMIND = PLANS.filter((t) => t.name === 'remind');
 /** How early a call screen may ask for a reminder that comes again. */
 const EARLY_MS = 60 * 60_000;
 
@@ -35,11 +37,12 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   const mark = (name: string) => name === 'paused' && desk.world().paused;
   const stopped = () => paused(mark, ID);
 
-  function bot(): Bot {
+  /** `chain`: a run for what they asked to come next, which may also set them a reminder. */
+  function bot(chain = false): Bot {
     const { tools, watches } = desk.world();
     return {
       ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
-      read_tools: [...OWN_READS, ...tools.read], act_tools: [WORK, ...tools.act],
+      read_tools: [...OWN_READS, ...(chain ? [own('remind')] : []), ...tools.read], act_tools: [WORK, ...tools.act],
       checks: watches.map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
     };
@@ -64,8 +67,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     return true;
   }
 
-  function offered() {
-    return [...(deps.memory() ? RECALL : []), ...(deps.apps() ? [FIND_APPS, USE_APP] : []), ...(deps.computers() ? [START_WORK] : [])];
+  function offered(chain: boolean) {
+    return [...(deps.memory() ? RECALL : []), ...(deps.apps() ? [FIND_APPS, USE_APP] : []), ...(deps.computers() ? [START_WORK] : []), ...(chain ? REMIND : [])];
   }
 
   /** Kept until it was thought about. News of a kind that still waits becomes one, from the first `before` to the last `after`. */
@@ -78,9 +81,10 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   async function think() {
     for (const news of desk.world().news) {
       const old = deps.now() - news.at > NEWS_MS;
-      const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after);
+      const then = typeof news.then === 'string' && news.then ? news.then : '';
+      const trigger = ['trigger' in news ? news.trigger : changed(news.about, news.before, news.after), then && chained(then)].filter(Boolean).join('\n');
       // Without a connection the others would not fare better: they wait for the next time.
-      if (!old && !(await wake(news.thread, trigger, news.about, news.title))) return;
+      if (!old && !(await wake(news.thread, trigger, news.about, news.title, !!then))) return;
       desk.set({ news: desk.world().news.filter((n) => n !== news) });
       await desk.save();
     }
@@ -90,9 +94,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
    * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
    * could not, and this waits.
    */
-  async function wake(thread: string, trigger: string, about: string, title: string): Promise<boolean> {
+  async function wake(thread: string, trigger: string, about: string, title: string, chain = false): Promise<boolean> {
     const sarvam = deps.sarvam();
-    const me = bot();
+    const me = bot(chain);
     if (!sarvam || stopped() || problems(me).length) return false;
     const left = desk.limits((ledger, day) => ledger.reserve(day, me.daily_steps));
     if (!left) return false;
@@ -108,7 +112,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
         { role: 'user', content: trigger },
       ];
       while (run.takeStep()) {
-        const thought = await sarvam.think(me.model, talk, offered());
+        const thought = await sarvam.think(me.model, talk, offered(chain));
         text = thought.text;
         if (!thought.calls.length) break;
         const calls = thought.calls.map((call) => {
@@ -123,7 +127,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
         if (run.halted()) break;
         talk.push(thought.turn);
         for (const [i, one] of calls.entries()) {
-          talk.push({ role: 'tool', tool_call_id: one.call.id, content: run.halted() ? 'Not done.' : await look(one.tool, one.args, verdicts[i]!, (verdict) => run.halt(verdict, one.tool, one.args)) });
+          talk.push({ role: 'tool', tool_call_id: one.call.id, content: run.halted() ? 'Not done.' : await look(thread, one.tool, one.args, verdicts[i]!, (verdict) => run.halt(verdict, one.tool, one.args)) });
         }
         if (run.halted()) break;
       }
@@ -145,12 +149,19 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     return halt?.verdict !== 'Paused';
   }
 
-  /** One admitted call. All of them only look. */
-  async function look(tool: string, args: Json, verdict: Verdict, halt: (verdict: Verdict) => void): Promise<string> {
+  /** One admitted call. All of them only look, but for a reminder for the person in a chain. */
+  async function look(thread: string, tool: string, args: Json, verdict: Verdict, halt: (verdict: Verdict) => void): Promise<string> {
     if (verdict !== 'Run') return 'Error: that is not one of your tools.';
     const given = args as Record<string, unknown>;
     try {
       if (tool === own('recall')) return (await deps.memory()?.recall(given))?.text ?? 'Nothing found.';
+      if (tool === own('remind')) {
+        // Only a plain one: what was read here came from outside, so it may not ring them or run a turn of its own later.
+        const plain = { text: given.text, in_minutes: given.in_minutes, at: given.at };
+        const done = await hands.use({ thread, heard: { lines: [], answered: [] }, files: [], outside: 2 }, 'remind', plain);
+        if (!done.failed) desk.log(done.step, 'Set because you asked for it to come next.', 'done', thread);
+        return done.text;
+      }
       const apps = deps.apps();
       if (!apps) return 'Error: no apps are connected.';
       if (tool === own('find_app_tools')) return outside('apps', await apps.find(String(given.need ?? '')));
@@ -232,7 +243,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       if (ran && !ran.ok && ran.refused) hands.met(slug, false);
       const change = desk.limits((ledger) => ledger.saw(w, ran?.ok ? ran.text : null, deps.now()));
       // In one write with what the ledger now takes for seen, so it is not lost if thinking about it fails.
-      if (change) tell({ key: `watch:${w.id}`, at: deps.now(), thread: w.thread, about: w.why, title: w.why, before: outside(slug, change.before), after: outside(slug, change.after) });
+      const then = typeof w.then === 'string' && w.then ? { then: w.then } : {};
+      if (change) tell({ key: `watch:${w.id}`, at: deps.now(), thread: w.thread, about: w.why, title: w.why, before: outside(slug, change.before), after: outside(slug, change.after), ...then });
       if (stopped()) return;
     }
   }

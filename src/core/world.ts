@@ -57,11 +57,11 @@ export type Question = { id: string; thread: string; at: number; text: string } 
   | { kind: 'connect'; app: string; url: string }
 );
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
-/** A check, with why it is there and the thread its news goes to. */
-export type Watch = Check & { id: string; why: string; thread: string };
+/** A check, with why it is there and the thread its news goes to. `then`: what to do next when it finds something, in the person's words. */
+export type Watch = Check & { id: string; why: string; thread: string; then?: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
-export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
+export type News = { key: string; at: number; thread: string; about: string; title: string; /** What they asked to happen next. */ then?: string } & ({ before: string; after: string } | { trigger: string });
 export type Held = { thread: string; text: string };
 /** How often it has called them on a day without being asked to. */
 export type Rang = { day: number; times: number };

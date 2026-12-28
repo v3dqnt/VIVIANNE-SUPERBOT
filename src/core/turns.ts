@@ -90,7 +90,7 @@ export function keeping(desk: Desk): string {
   const { reminders, watches, questions } = desk.world();
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
-    ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
+    ...watches.map((w) => `- eye on ${w.id}: ${w.why}${typeof w.then === 'string' && w.then ? `; when it comes, then: ${w.then}` : ''}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
   const { words } = desk.world();
