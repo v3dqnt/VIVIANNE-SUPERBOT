@@ -5,8 +5,10 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import type { Over } from '../../core/waiting';
 import { ago, Button, Round, Row, Screen, Section, T, Title } from '../../ui/kit';
+import { Shards } from '../../ui/Shards';
+import { usePalette } from '../../ui/kit';
 import { useWhileOpen } from '../../ui/live';
-import { useApp, useOver } from '../../ui/state';
+import { useApp, useNeeds, useWorld } from '../../ui/state';
 
 function Threads({ over, now, onProblem }: { over: Over[]; now: number; onProblem: (text: string) => void }) {
   const { bot } = useApp();
@@ -26,16 +28,19 @@ function Threads({ over, now, onProblem }: { over: Over[]; now: number; onProble
 
 /** Conversations in the cloud and on the person's computers that finished their turn and wait for the next words. */
 export default function NeedsYou() {
-  const { bot, person, stale } = useApp();
-  const over = useOver();
+  const { bot, person, stale, refresh } = useApp();
+  const { active, over } = useNeeds();
+  const team = useWorld((w) => w.keptBots);
+  const primeHue = useWorld((w) => w.primeStyle?.hue);
+  const palette = usePalette();
   const [now, setNow] = useState(Date.now);
   const [problem, setProblem] = useState('');
   const signedIn = !!person && !stale;
   useWhileOpen(
     useCallback(async () => {
       setNow(Date.now());
-      if (signedIn) await bot.sync().then(() => setProblem(''), () => setProblem('Your account could not be reached.'));
-    }, [bot, signedIn]),
+      if (signedIn) await Promise.all([bot.sync(), refresh()]).then(() => setProblem(''), () => setProblem('Your account could not be reached.'));
+    }, [bot, signedIn, refresh]),
   );
   const [fresh, rest] = [over.filter((o) => o.fresh), over.filter((o) => !o.fresh)];
   return (
@@ -48,6 +53,24 @@ export default function NeedsYou() {
           </T>
         )}
         {stale && <Button label="Sign in again" icon="user" kind="primary" onPress={() => router.push('/sign-in')} />}
+        {[false, true].map((question) => {
+          const rows = active.filter((p) => p.question === question);
+          return rows.length ? (
+            <Section key={String(question)} title={question ? 'Questions' : 'For review'}>
+              {rows.map((p) => {
+                const owner = team.find((b) => b.thread && b.thread === p.thread);
+                return <Row key={p.key} title={p.text} detail={owner?.name ?? 'Prime'}
+                  mark={<Shards size={36} state="resting" color={palette[(owner ? owner.hue : primeHue) ?? 'work']} />}
+                  onPress={async () => {
+                    try {
+                      if (p.thread) await bot.open(p.thread);
+                      router.navigate({ pathname: '/', params: { reviewAt: String(Date.now()) } });
+                    } catch { setProblem('Could not open this chat. Try again.'); }
+                  }} />;
+              })}
+            </Section>
+          ) : null;
+        })}
         {!!fresh.length && (
           <Section title="Finished">
             <Threads over={fresh} now={now} onProblem={setProblem} />
@@ -58,7 +81,7 @@ export default function NeedsYou() {
             <Threads over={rest} now={now} onProblem={setProblem} />
           </Section>
         )}
-        {!over.length && (
+        {!active.length && !over.length && !problem && (
           <Animated.View entering={FadeIn.duration(300)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 32, paddingBottom: 48 }}>
             <T type="heading">All caught up</T>
             <View style={{ height: 8 }} />

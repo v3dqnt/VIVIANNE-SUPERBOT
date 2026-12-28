@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -143,7 +143,6 @@ export default function Chat() {
   );
   useWhileOpen(refresh);
   const current = useWorld((w) => w.current);
-  const management = useWorld((w) => w.management?.thread === w.current ? w.management : undefined);
   const proposal = useWorld((w) => w.promptDrafts?.find((d) => d.thread === w.current));
   const ids = useSyncExternalStore(chat.subscribeIds, chat.ids, chat.ids);
   const [away, setAway] = useState(false);
@@ -151,6 +150,13 @@ export default function Chat() {
   // A growing reply changes no ids, so the list does not follow it by itself. Only the person scrolling back stops it.
   const follow = useRef(true);
   const lastOffset = useRef(0);
+  const { reviewAt } = useLocalSearchParams<{ reviewAt?: string }>();
+  useEffect(() => {
+    if (!reviewAt) return;
+    follow.current = true;
+    const frame = requestAnimationFrame(() => void list.current?.scrollToEnd({ animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [reviewAt]);
   useEffect(() => {
     follow.current = true;
   }, [ids]);
@@ -207,7 +213,6 @@ export default function Chat() {
             <Button label="Sign in again" icon="user" kind="primary" onPress={() => router.push('/sign-in')} />
           </View>
         )}
-        {management && <Button label={'Review ' + management.action + ' · ' + management.name} onPress={() => router.push('/bot-change')} />}
         {proposal && <Button label="Review proposed prompt" onPress={() => router.push({ pathname: '/bot-dna', params: { target: proposal.target, review: 'yes' } })} />}
         <Composer />
       </AboveKeyboard>

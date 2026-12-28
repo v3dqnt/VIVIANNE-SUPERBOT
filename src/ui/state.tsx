@@ -6,6 +6,7 @@ import { hubSignIn } from '../client/hub';
 import type { CallApproval, JobApproval } from '../client/types';
 import { turnsOver } from '../core/waiting';
 import type { Question, World } from '../core/world';
+import { needs } from '../logic/needs';
 import { OPEN_MS } from '../logic/approvals';
 import { answer, type Outcome } from '../logic/answer';
 import { answered, type Loaded, NOTHING, recalled, shown } from '../logic/devices';
@@ -120,7 +121,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return on && <Running on={on}>{children}</Running>;
 }
 
-const HOUR = 60 * 60_000;
+
 
 type Ask = Question | CallApproval | JobApproval;
 
@@ -132,13 +133,17 @@ export function useAsks(): { here: Ask[]; elsewhere: { ask: Ask; thread: string 
   const items = useWorld((w) => w.waiting.items);
   const threads = useWorld((w) => w.threads);
   const current = useWorld((w) => w.current);
-  // A question that ran out may stay here for up to an hour. Answering it then does nothing.
-  const [hour] = useState(() => Math.floor(Date.now() / HOUR) * HOUR);
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    if (!items.length) return;
+    const timer = setInterval(() => tick(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [items.length]);
   return useMemo(() => {
     const all: { ask: Ask; thread?: string }[] = [
       ...(asks.data ?? []).map((ask) => ({ ask, thread: works.find((w) => w.job === ask.id.split('/')[0])?.thread })),
       ...items
-        .filter((n) => n.asked_ms + OPEN_MS > hour)
+        .filter((n) => n.asked_ms + OPEN_MS > now)
         .map((n) => ({ ask: { kind: 'call', id: String(n.id), tool: n.tool, args: (n.args ?? {}) as Record<string, unknown>, why: n.why ?? '', askedAt: n.asked_ms } satisfies CallApproval, thread: n.thread })),
       ...questions.map((ask) => ({ ask, thread: ask.thread })),
     ];
@@ -149,7 +154,7 @@ export function useAsks(): { here: Ask[]; elsewhere: { ask: Ask; thread: string 
       else here.push(ask);
     }
     return { here, elsewhere };
-  }, [works, questions, items, threads, current, asks.data, hour]);
+  }, [works, questions, items, threads, current, asks.data, now]);
 }
 
 /** The conversations whose turn is over, for the person to go on with. */
@@ -159,4 +164,16 @@ export function useOver() {
   const since = useWorld((w) => w.since);
   const [now] = useState(Date.now);
   return useMemo(() => turnsOver({ threads, works, since }, now), [threads, works, since, now]);
+}
+
+/** Both the tab badge and the page count the same outstanding decisions. */
+export function useNeeds() {
+  const { here, elsewhere } = useAsks();
+  const current = useWorld((w) => w.current);
+  const change = useWorld((w) => w.management);
+  const drafts = useWorld((w) => w.promptDrafts);
+  const team = useWorld((w) => w.keptBots);
+  const retired = useWorld((w) => w.retiredThreads);
+  const finished = useOver();
+  return needs({ current, management: change, promptDrafts: drafts, keptBots: team, retiredThreads: retired }, here, elsewhere, finished);
 }
