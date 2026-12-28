@@ -1,11 +1,12 @@
 import { outside } from '../bot/prompt';
 import type { Json } from '../bot/rust';
-import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
 import type { Card } from '../logic/cards/card';
+import { isCode } from '../logic/start';
 import { blind, letterCard, replaces, tells } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
-import { lean } from '../logic/cards/lean';
+import { fromPaths, fromShape, mapping } from '../logic/cards/view';
+import { lean, watched } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
 import { isEvery, spokenEvery } from '../logic/repeat';
@@ -13,9 +14,11 @@ import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
 import { findWork, workThread } from './finds';
+import { full, pace, seenIn } from './looks';
 import type { Heard } from './memory';
 import type { By } from './places';
 import type { Works } from './works';
+import { stamp } from './words';
 
 /** One turn, as its tools see it. */
 export type Turn = {
@@ -30,6 +33,8 @@ export type Turn = {
   outside: 0 | Outside;
   /** They listen, and may not be looking. */
   aloud?: boolean;
+  /** What reading tools gave in this turn, for showing it. */
+  results?: Map<string, { text: string; from: string }>;
 };
 export type Done = { text: string; /** What the person sees it did. */ step: string; failed?: boolean; card?: Card };
 
@@ -92,8 +97,39 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!ran.ok && ran.refused) return wait();
     if (ran.ok) met(slug, only);
     turn.outside = 2;
-    const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
-    return { text: outside(slug, ran.text) + (card && !turn.aloud ? SEEN : ''), step: spoken(slug), failed: !ran.ok, ...(card ? { card } : {}) };
+    const from = `${slug} ${JSON.stringify(args)}`;
+    let card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text) ?? (only ? fromShape(slug, ran.text) : null)) : null;
+    if (ran.ok && only) (turn.results ??= new Map()).set(slug, { text: ran.text, from });
+    if (ran.ok && only && !card) card = fromKept(slug, ran.text);
+    const came = ran.ok ? full(ran.text, args) : undefined;
+    const notes = [
+      came ? `\n(These are the first ${came}: there may be more.)` : '',
+      card ? (turn.aloud ? '' : SEEN) : ran.ok && only && ran.text.length > 200 ? '\n(Nothing of this is shown to them. To show it, call show_result with where things are in it.)' : '',
+    ];
+    return { text: outside(slug, ran.text) + notes.join(''), step: spoken(slug), failed: !ran.ok, ...(card ? { card: { ...card, from } } : {}) };
+  }
+
+  /** By the paths kept for this tool. One that finds nothing any more is dropped. */
+  function fromKept(slug: string, result: string) {
+    const tool = ruled(slug);
+    const { [tool]: had, ...rest } = desk.world().views;
+    if (!had) return null;
+    const card = fromPaths(slug, result, had);
+    if (!card) desk.set({ views: rest });
+    return card;
+  }
+
+  /** The model says where things are; every value is read from the result by code. */
+  function show(turn: Turn, args: Record<string, unknown>): Done {
+    const slug = text(args.tool);
+    const had = turn.results?.get(slug);
+    const step = 'Showed what was found';
+    if (!had) return { text: 'Error: use that tool first, in this turn.', step, failed: true };
+    const made = mapping(args);
+    const card = made && fromPaths(slug, had.text, made);
+    if (!made || !card) return { text: 'Error: those paths find nothing in what it gave.', step, failed: true };
+    desk.set({ views: { ...desk.world().views, [ruled(slug)]: made } });
+    return { text: `Shown.${turn.aloud ? '' : SEEN}`, step, card: { ...card, from: had.from } };
   }
 
   async function memory(turn: Turn, name: 'remember' | 'recall' | 'answer' | 'forget', args: Record<string, unknown>): Promise<Done> {
@@ -135,18 +171,30 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const step = `Keeping an eye on: ${why}`;
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
-    if (desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
+    const input = watched(String(slug), fields(args.args));
+    // Asked for again, it takes the place of the one before it. Two reasons on one look are two watches.
+    const had = desk.world().watches.find((w) => w.tool === ruled(String(slug)) && w.why.toLowerCase() === why.toLowerCase());
+    if (!had && desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step, failed: true };
-    const input = fields(args.args);
     const first = await apps.run('look', slug, input);
     if (!first.ok) return { text: outside(slug, first.text), step, failed: true };
     met(slug, true);
-    const id = deps.uuid().slice(0, 8);
-    const check = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: Math.max(SOONEST_MINUTES, Math.round(Number(args.every_minutes)) || 15) };
-    desk.set({ watches: [...desk.world().watches, check] });
-    desk.limits((ledger) => ledger.saw(check, first.text, deps.now()));
-    return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step };
+    const id = had?.id ?? deps.uuid().slice(0, 8);
+    const made = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: 0, ...(typeof args.call === 'boolean' ? { call: args.call } : {}), seen: seenIn(first.text), cut: !!full(first.text, input), checkedAt: deps.now(), state: 'polling' as const, ...(had?.found ? { found: had.found } : {}) };
+    // Kept for the Activity page and the bot's rules; `pace` is what decides.
+    const check = { ...made, every_minutes: pace(made) };
+    desk.set({ watches: [...desk.world().watches.filter((w) => w !== had), check] });
+    return { text: `Watching (id ${id}), every ${check.every_minutes === 1 ? 'minute' : `${check.every_minutes} minutes`} while the app is open, and about every 15 to 30 minutes when it is closed.`, step };
+  }
+
+  function findings(turn: Turn, id: string): Done {
+    const watch = desk.world().watches.find((w) => w.id === id);
+    const step = 'Looked at what was found';
+    if (!watch) return { text: 'Error: no watch has that id.', step, failed: true };
+    if (!watch.found?.length) return { text: 'Nothing new since it began.', step };
+    turn.outside = 2;
+    return { text: outside(watch.tool.split('__').at(-1)!, watch.found.map((f) => `${stamp(f.at)}: ${f.text}`).join('\n')), step };
   }
 
   /** Their dictionary: kept as written, once each whatever the case, newest last. */
@@ -183,6 +231,37 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: 'A Connect button is right here in the conversation. Tell them to press it; go on once it is connected.', step: `Connect ${appName(app)}` };
   }
 
+  /**
+   * Work for their computer. Coding work, and anything that may be, waits on a card where they pick how it is run; a task
+   * for the Superbot section of the computer goes like any other call.
+   */
+  async function work(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+    const [title, task] = [text(args.title) || 'Work', text(args.task)];
+    if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
+    const id = text(args.thread);
+    const project = text(args.project);
+    const into = id ? await workThread(desk, id) : undefined;
+    if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
+    const call = args.call === true;
+    const wish = { model: text(args.model), thinking: text(args.thinking), place: text(args.place) };
+    // Only what was said, so that a card shows nothing empty.
+    const said = Object.fromEntries(Object.entries({ ...wish, thread: id, project }).filter(([, value]) => value));
+    const card = (kind: 'code' | 'superbot', why: string) =>
+      desk.needs(WORK, { title, task, kind, ...said, ...(call ? { call } : {}) }, turn.thread, why, turn.files, works.earlier(turn.thread, task));
+    // Anything but a plain task for the Superbot section is code.
+    if (isCode(args)) {
+      card('code', `Run this on your computer: ${title}`);
+      return { text: 'Not started. On a card right here in the conversation they pick the model, the mode and how hard it thinks, then start it; their computer finds the project. Say so in one short line.', step: `${title} waits for your pick` };
+    }
+    if (!deps.auto() || turn.outside === 2) {
+      card('superbot', `Give this to your computer: ${title}`);
+      return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
+    }
+    const how = await works.section({ ...wish, title });
+    works.launch(turn.thread, title, task, turn.files, { ...how, call });
+    return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to your computer: ${title}` };
+  }
+
   /** Does one call. What goes wrong is told to the model, which can try another way. */
   async function use(turn: Turn, name: string, args: Record<string, unknown> | null): Promise<Done> {
     if (!args) return { text: 'Error: the inputs were not readable JSON.', step: name, failed: true };
@@ -194,20 +273,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         case 'answer':
         case 'forget':
           return await memory(turn, name, args);
-        case 'start_work': {
-          const [title, task] = [text(args.title) || 'Work', text(args.task)];
-          if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };
-          const id = text(args.thread);
-          const into = id ? await workThread(desk, id) : undefined;
-          if (id && !into) return { text: 'Error: no conversation on their computers has that id. find_work gives them.', step: title, failed: true };
-          const where = into ? `your computer, in ${into.title || 'an earlier conversation'}` : 'your computer';
-          if (!deps.auto() || turn.outside === 2) {
-            desk.needs(WORK, { title, task, ...(id ? { thread: id } : {}) }, turn.thread, `Give this to ${where}: ${title}`, turn.files);
-            return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
-          }
-          await works.start(turn.thread, title, task, turn.files, into, args.call === true);
-          return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to ${where}: ${title}` };
-        }
+        case 'start_work':
+          return await work(turn, args);
         case 'find_work': {
           const found = await findWork(desk, text(args.words));
           if (turn.outside === 0) turn.outside = 1;
@@ -256,6 +323,19 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return await watch(turn, args);
         case 'remind':
           return remind(turn, args);
+        case 'how_to_reach': {
+          // Where anything else was read, only their own words are kept, never the model's.
+          const own = turn.heard.lines.at(-1);
+          const about = desk.world().told;
+          const rule = turn.outside === 0 ? text(args.rule) : own && `"${own.slice(0, 300)}"${about ? ` (after you told them about ${about})` : ''}`;
+          if (!rule) return { text: 'Error: ask them to say it again in a new message.', step: 'How to reach you', failed: true };
+          desk.set({ reach: [...desk.world().reach.filter((r) => r !== rule), rule].slice(-20) });
+          return { text: 'Kept.', step: `Reaching you: ${rule}` };
+        }
+        case 'what_watches_found':
+          return findings(turn, text(args.id));
+        case 'show_result':
+          return show(turn, args);
         case 'learn_words':
           // They go beside every turn, so only the person's own words may add to them, never an app's or a page's.
           if (turn.outside === 2 && args.forget !== true) return { text: 'Error: not after reading an app or the web. Ask them to say the words themselves.', step: 'Words', failed: true };

@@ -9,9 +9,14 @@ export const MOST_FILE_BYTES = 20 * 1024 * 1024;
 /** How much of an earlier conversation a computer that does not have it is told. */
 const MOST_EARLIER = 6000;
 
-export type Model = { id: string; name: string; children?: Model[] };
-export type Seat = { id: string; name: string; kind: string; models: Model[] };
-export type Machine = { id: string; name: string; cloud: boolean; live: boolean; seen_at: number; seats: Seat[] };
+export type Mode = 'auto' | 'ask' | 'plan';
+export type Thinking = 'off' | 'low' | 'medium' | 'high';
+/** `thinking`: how hard it can be told to think. `modes`: those it can keep to, where they are not its seat's. */
+export type Model = { id: string; name: string; children?: Model[]; thinking?: Thinking[]; modes?: Mode[] };
+/** `modes`: those it can keep to, when that is not all of them. */
+export type Seat = { id: string; name: string; kind: string; models: Model[]; modes?: Mode[] };
+/** `supports`: the parts of an order it knows, besides the first ones. */
+export type Machine = { id: string; name: string; cloud: boolean; live: boolean; seen_at: number; seats: Seat[]; supports?: string[]; projects?: { id: string; name: string }[] };
 /** The model a message goes to. `sub` is one of a coding agent's own; `name` is what the person saw. */
 export type Choice = { seat: string; model: string; sub?: string; name: string };
 
@@ -26,6 +31,18 @@ export type Order = {
   /** The conversation on a computer this goes on with, and that computer. */
   thread?: string;
   worker?: string;
+  /** Code in one of their projects, or a task for the Superbot section of their computer. */
+  kind?: 'code' | 'superbot';
+  /** The computer finds the project and the conversation. */
+  find?: boolean;
+  project?: string;
+  title?: string;
+  mode?: Mode;
+  thinking?: Thinking;
+  /** The conversation is to go on with this model and not its own. */
+  switch_model?: boolean;
+  /** Where it must be done, when that was said. */
+  place?: 'pc' | 'cloud';
   after?: string;
   earlier: string;
   files: OrderFile[];
@@ -67,7 +84,18 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 const words = (value: unknown) => (typeof value === 'string' ? value : '');
 
 export type Sent = OrderFile & { index: number };
-export type Heard = { text: string; steps: { text: string; failed: boolean }[]; notes: string[]; files: Sent[]; asks: Ask[] };
+/** Where work could go: a project, and one of its conversations or a new one. */
+export type Spot = { project: string; name: string; thread: string | null; title: string | null };
+/** `spots`: the computer could not tell where it belongs. `coding`: it turned out to be work on a project, and why. */
+export type Heard = { text: string; steps: { text: string; failed: boolean }[]; notes: string[]; files: Sent[]; asks: Ask[]; spots?: Spot[]; coding?: string };
+
+const MOST_SPOTS = 3;
+function spotsOf(value: unknown): Spot[] {
+  return (Array.isArray(value) ? value : []).flatMap((one) => {
+    const { project, name, thread, title } = record(one);
+    return words(project) && words(name) ? [{ project: words(project), name: words(name), thread: words(thread) || null, title: words(title) || null }] : [];
+  }).slice(0, MOST_SPOTS);
+}
 
 /** What a job has said so far. `asks` are the questions still open. */
 export function hear(events: JobEvent[], over: boolean): Heard {
@@ -83,6 +111,8 @@ export function hear(events: JobEvent[], over: boolean): Heard {
       heard.files.push({ index: said.index, name: words(said.name) || 'file', size: said.size, sha256: words(said.sha256) });
     }
     if (kind === 'note' && text) heard.notes.push(text);
+    if (kind === 'place') heard.spots = spotsOf(said.spots);
+    if (kind === 'coding') heard.coding = words(said.why).slice(0, 500);
     // Answered, or given up on.
     if (kind === 'answer' || kind === 'note') heard.asks = heard.asks.filter((a) => a.ask !== said.ask);
   }

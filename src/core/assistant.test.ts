@@ -6,6 +6,15 @@ import { fakeApps, fakeDeps, fakeDisk, NOON, type Step } from './fakes';
 import { type Deed, type MemoryClient, memoryClient } from './memory';
 import type { AccountThreads } from './threads';
 
+/** A computer that takes everything, with the chat's model and a coding agent on it. */
+const PC = { id: 'm', name: 'PC', cloud: false, live: true, seen_at: 0, supports: ['kind', 'mode', 'find', 'project', 'switch_model', 'title'], seats: [
+  { id: 'sarvam', name: 'Sarvam', kind: 'api', models: [{ id: 'sarvam-105b', name: 'Sarvam 105B', modes: ['auto', 'ask'] as ('auto' | 'ask')[] }] },
+  { id: 'harness', name: 'Agents', kind: 'agent', models: [{ id: 'claude', name: 'Claude', modes: ['ask'] as ('auto' | 'ask')[] }] },
+] };
+const chore = (more: object = {}) => ({ calls: [['start_work', { kind: 'superbot', title: 'x', task: 'Fix it', ...more }]] }) as Step;
+const picks = { choice: { seat: 'harness', model: 'claude', name: 'Claude' }, mode: 'ask' as const };
+
+const ring = (say: string) => JSON.stringify({ tell: 'call', why: 'urgent', say });
 const settle = () => new Promise((done) => setTimeout(done, 5));
 const last = (bot: Awaited<ReturnType<typeof assistant>>) => bot.world().threads.find((t) => t.id === bot.world().current)!.messages.at(-1)!;
 
@@ -36,7 +45,7 @@ test('a message is thought over with tools, and what memory holds goes beside it
   expect(last(bot)).toMatchObject({ from: 'bot', text: 'I will remind you tomorrow at 9.', streaming: false, failed: false });
   expect(last(bot).steps).toEqual([{ text: 'Remembered something', failed: false }, { text: 'Reminder: Call Priya', failed: false }]);
   expect(asked[0]!.talk[0]!.content).toContain('Asha is vegetarian.');
-  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'translate', 'find_places', 'directions', 'remind', 'learn_words', 'stop_keeping', 'ask_person']);
+  expect(asked[0]!.tools).toEqual(['remember', 'recall', 'answer', 'forget', 'translate', 'find_places', 'directions', 'remind', 'how_to_reach', 'learn_words', 'stop_keeping', 'ask_person']);
   // What the person typed is what makes a fact theirs.
   expect(memory.wrote[0]).toMatchObject({ do: 'remember', heard: { lines: ['Remind me to call my sister Priya tomorrow at 9'] } });
   expect(bot.world().reminders).toMatchObject([{ text: 'Call Priya', at: new Date(2026, 11, 26, 9).getTime() }]);
@@ -112,11 +121,12 @@ test('work goes to the computer by itself, its result comes back, and it is foll
   let end!: () => void;
   const give = jest.fn((_order: object, t: Tell) => { tell = t; return new Promise<void>((done) => (end = done)); });
   const follow = jest.fn(async (_job: string, t: Tell) => t({ text: 'Built it.', streaming: false, failed: false }));
-  const machines = [{ id: 'm', name: 'PC', cloud: false, live: true, seen_at: 0, seats: [{ id: 'harness', name: 'Agents', kind: 'agent', models: [{ id: 'claude', name: 'Claude' }] }] }];
-  const computers = { machines: async () => machines, cloud: async () => true, give, follow } as unknown as Computers;
-  const { bot, deps, notes } = await start([{ calls: [['start_work', { title: 'Snake game', task: 'Make a snake game' }]] }, 'It is on its way.', 'NOTHING'], { computers: () => computers });
+  const computers = { machines: async () => [PC], cloud: async () => true, give, follow } as unknown as Computers;
+  const { bot, deps, notes } = await start([chore({ title: 'Snake game', task: 'Make a snake game' }), 'It is on its way.', 'NOTHING'], { computers: () => computers });
   await bot.send({ text: 'Make me a snake game' });
-  expect(give.mock.calls[0]![0]).toMatchObject({ text: 'Make a snake game', choice: { seat: 'harness', model: 'claude' }, chat: bot.world().current });
+  await settle();
+  expect(give.mock.calls[0]![0]).toMatchObject({ text: 'Make a snake game', choice: { seat: 'sarvam', model: 'sarvam-105b' }, how: { kind: 'superbot', worker: 'm' }, chat: bot.world().current });
+  expect(give.mock.calls[0]![0]).not.toHaveProperty('how.mode');
   tell({ job: 'j1', doing: 'Working on PC' });
   await bot.save();
   const again = await assistant({ ...deps });
@@ -140,16 +150,23 @@ test('it finds a conversation in any project of a computer, and gives the next t
   const account = { list: async () => ({ all: [away], deleted: new Set<string>() }), pull, push: async () => ({ rev: 1, sent: new Set<string>() }) } as unknown as AccountThreads;
   const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j', text: 'Fixed.', failed: false }));
   let live = true;
-  const computers = { machines: async () => [{ id: 'm', name: 'PC', cloud: false, live, seen_at: 0, seats: [] }], cloud: async () => false, give } as unknown as Computers;
+  const computers = { machines: async () => [{ ...PC, live }], cloud: async () => false, give } as unknown as Computers;
   const on = { calls: [['start_work', { title: 'Reset link', task: 'Add a reset link', thread: 't3' }]] } as Step;
   const { bot, asked } = await start([{ calls: [['find_work', { words: 'login shop' }]] }, on, 'It goes on there.', 'NOTHING', { calls: [['start_work', { title: 'x', task: 'y', thread: 'nope' }]] }, 'No such one.', on, 'It is off.', 'NOTHING'], { account: () => account, computers: () => computers });
   await bot.sync();
   await bot.send({ text: 'Add a reset link to that login page' });
   await settle();
+  // Code waits for their pick, also with "Act by itself" on.
+  expect(give).not.toHaveBeenCalled();
+  const card = () => bot.world().waiting.items.at(-1)!;
+  await expect(bot.approve(card().id)).rejects.toThrow('on its card');
+  await bot.approve(card().id, picks);
+  await settle();
   const seen = JSON.stringify(asked[1]!.talk.at(-1));
   expect(seen).toContain('id t3: Login page for the shop. Project shop, on PC. Its turn is over');
   expect(give).toHaveBeenCalledTimes(1);
-  expect(give.mock.calls[0]![0]).toMatchObject({ chat: 't3', text: 'Add a reset link', choice: { seat: 'harness', model: 'claude' }, home: { thread: 't3', worker: 'm' } });
+  expect(give.mock.calls[0]![0]).toMatchObject({ chat: 't3', text: 'Add a reset link', choice: { seat: 'harness', model: 'claude' }, home: { thread: 't3', worker: 'm' }, how: { kind: 'code', mode: 'ask', switch_model: true } });
+  expect(give.mock.calls[0]![0]).not.toHaveProperty('how.find');
   // How it went is told where it was asked for.
   const here = () => bot.world().threads.find((t) => t.id === bot.world().current)!.messages.map((m) => m.text);
   expect(here()).toContain('Fixed.');
@@ -157,8 +174,10 @@ test('it finds a conversation in any project of a computer, and gives the next t
   live = false;
   await bot.send({ text: 'Once more' });
   await settle();
+  // What cannot start keeps its card.
+  await expect(bot.approve(card().id, picks)).rejects.toThrow('off');
+  expect(bot.world().waiting.items).toHaveLength(1);
   expect(give).toHaveBeenCalledTimes(1);
-  expect(here().join(' ')).toContain('which is off');
 });
 
 test('news from a watched app wakes it, it tells once, and what it wants to do is asked', async () => {
@@ -307,11 +326,10 @@ test('what was under way when somebody signed out changes nothing afterwards', a
 
 test('files the person attached go to the computer with the work, at once or after a yes', async () => {
   const give = jest.fn(async (_order: { files: { name: string }[] }) => {});
-  const seats = [{ id: 's', name: 'S', kind: 'api', models: [{ id: 'm', name: 'M' }] }];
-  const computers = { machines: async () => [{ id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats }], cloud: async () => false, give } as unknown as Computers;
+  const computers = { machines: async () => [PC], cloud: async () => false, give } as unknown as Computers;
   let auto = true;
-  const step: Step = { calls: [['start_work', { title: 'Fix', task: 'Fix it' }]] };
-  const { bot } = await start([step, 'On it.', 'NOTHING', step, 'Waiting.', 'NOTHING'], { computers: () => computers, auto: () => auto, worker: () => ({ seat: 's', model: 'm', name: 'M' }) });
+  const step = chore();
+  const { bot } = await start([step, 'On it.', 'NOTHING', step, 'Waiting.', 'NOTHING'], { computers: () => computers, auto: () => auto });
   const files = [{ name: 'a.ts', size: 2, path: 'file:///a.ts', bytes: async () => new TextEncoder().encode('hi') as Uint8Array<ArrayBuffer> }];
   await bot.send({ text: 'Fix this', files });
   await settle();
@@ -368,28 +386,123 @@ test('what was said before something was forgotten is not read for facts afterwa
   expect(memory.wrote.map((d) => d.do)).toEqual(['note', 'forget']);
 });
 
-test('with every computer off the cloud does it, unless the account has none', async () => {
-  const claude = { seat: 'harness', model: 'claude', name: 'Claude' };
-  const pc = (live: boolean) => [{ id: 'w', name: 'PC', cloud: false, live, seen_at: 0, seats: [{ id: 'harness', name: 'Agents', kind: 'agent', models: [{ id: 'claude', name: 'Claude' }] }] }];
-  for (const [live, cloud, want] of [[true, true, 'claude'], [false, true, 'sarvam-105b'], [false, false, 'claude']] as const) {
+test('a task for the Superbot section goes to the cloud when every computer is off, unless there is none', async () => {
+  for (const [live, cloud, want] of [[true, true, 'm'], [false, true, undefined], [false, false, null]] as const) {
     const give = jest.fn(async () => {});
-    const computers = { machines: async () => pc(live), cloud: async () => cloud, give } as unknown as Computers;
-    const { bot } = await start([{ calls: [['start_work', { title: 'x', task: 'Fix it' }]] }, 'On it.', 'NOTHING'], { computers: () => computers, worker: () => claude });
+    const computers = { machines: async () => [{ ...PC, live }], cloud: async () => cloud, give } as unknown as Computers;
+    const { bot, asked } = await start([chore(), 'On it.', 'NOTHING'], { computers: () => computers });
     await bot.send({ text: 'Fix this' });
     await settle();
-    expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ choice: { model: want } });
+    if (want === null) {
+      expect(give).not.toHaveBeenCalled();
+      expect(JSON.stringify(asked[1]!.talk.at(-1))).toContain('No computer of theirs is on');
+    } else {
+      expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ choice: { model: 'sarvam-105b' }, how: want ? { kind: 'superbot', worker: want } : { place: 'cloud' } });
+    }
   }
 });
 
-test('with nothing chosen, a computer that is off is not picked', async () => {
+test('a computer without the model the chat answers with is said so, and nothing is swapped', async () => {
+  for (const [model, gets, says] of [[undefined, null, 'Add your Sarvam key in Vivianne on PC'], ['claude', 'claude', 'Started'], ['gemini', null, 'These are on their computers: Claude']] as const) {
+    const give = jest.fn(async () => {});
+    const computers = { machines: async () => [{ ...PC, seats: PC.seats.slice(1) }], cloud: async () => true, give } as unknown as Computers;
+    const { bot, asked } = await start([chore({ model }), 'Ok.', 'NOTHING'], { computers: () => computers });
+    await bot.send({ text: 'Make a report' });
+    await settle();
+    expect((give.mock.calls as unknown[][]).map((c) => (c[0] as { choice: { model: string } }).choice.model)).toEqual(gets ? [gets] : []);
+    expect(JSON.stringify(asked[1]!.talk.at(-1))).toContain(says);
+  }
+});
+
+test('a yes that cannot be acted on keeps its card, and the cloud is said by name', async () => {
+  let live = false;
+  let cloud = false;
   const give = jest.fn(async () => {});
-  const seats = [{ id: 'harness', name: 'Agents', kind: 'agent', models: [{ id: 'claude', name: 'Claude' }] }];
-  const computers = { machines: async () => [{ id: 'w', name: 'PC', cloud: false, live: false, seen_at: 0, seats }], cloud: async () => false, give } as unknown as Computers;
-  const { bot, asked } = await start([{ calls: [['start_work', { title: 'x', task: 'Fix it' }]] }, 'Your computer is off.', 'NOTHING'], { computers: () => computers });
-  await bot.send({ text: 'Fix this' });
+  const computers = { machines: async () => [{ ...PC, live }], cloud: async () => cloud, give } as unknown as Computers;
+  const { bot } = await start([chore(), 'Waiting.', 'NOTHING'], { computers: () => computers, auto: () => false });
+  await bot.send({ text: 'Make a report' });
+  const card = () => bot.world().waiting.items[0]!;
+  expect(card().args).toEqual({ title: 'x', task: 'Fix it', kind: 'superbot' });
+  await expect(bot.approve(card().id)).rejects.toThrow('No computer of theirs is on');
+  expect(bot.world().waiting.items).toHaveLength(1);
+  cloud = true;
+  live = true;
+  await bot.approve(card().id);
+  expect(bot.world().waiting.items).toHaveLength(0);
+});
+
+test('what they asked to run in the cloud says so on the order, and does not run on the computer', async () => {
+  const give = jest.fn(async () => {});
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const { bot } = await start([chore({ place: 'cloud' }), 'On it.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Do it in the cloud' });
   await settle();
+  expect((give.mock.calls as unknown[][])[0]![0]).toMatchObject({ how: { place: 'cloud' }, choice: { seat: 'sarvam' } });
+  expect((give.mock.calls as unknown[][])[0]![0]).not.toHaveProperty('how.kind');
+});
+
+test('work that was held for a yes and never started is offered again', async () => {
+  const held = 'Allow this phone on PC: Settings, Phone & devices.\n\nThe computer doing this went away before it finished.';
+  const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j', text: held, streaming: false, failed: true, held: true }));
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const { bot } = await start([chore({ title: 'Report', task: 'Write the report', model: 'claude' }), 'On it.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Write the report with Claude' });
+  await settle();
+  expect(bot.world().waiting.items).toMatchObject([{ tool: 'mcp__superbot__start_work', args: { kind: 'superbot', title: 'Report', task: 'Write the report', model: 'Claude' } }]);
+  expect(give).toHaveBeenCalledTimes(1);
+});
+
+test('coding work waits on a card, then the computer finds the place; asked where, the same picks go there', async () => {
+  const spots = [{ project: 'p1', name: 'shop', thread: null, title: null }];
+  const give = jest.fn(async (order: { how?: { find?: boolean } }, t: Tell) =>
+    order.how?.find ? t({ job: 'j1', text: 'Pick one below.', spots, streaming: false, failed: false }) : t({ job: 'j2', text: 'Done.', failed: false }));
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const step: Step = { calls: [['start_work', { title: 'Login', task: 'Fix the login', project: 'the shop' }]] };
+  const { bot, notes } = await start([step, 'Pick how.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Fix the login in the shop' });
+  expect(bot.world().waiting.items).toMatchObject([{ tool: 'mcp__superbot__start_work', args: { kind: 'code' } }]);
+  await bot.approve(bot.world().waiting.items[0]!.id, picks);
+  await settle();
+  expect(give.mock.calls[0]![0]).toMatchObject({ text: 'Fix the login\n(They named: the shop)', how: { kind: 'code', find: true, mode: 'ask', worker: 'm', title: 'Login' } });
+  expect(bot.world().picks).toEqual(picks);
+  // Not finished: nobody is told so.
+  expect(notes.map((n) => n.title)).not.toContain('Finished');
+  const asked = bot.world().questions.find((q) => q.kind === 'place')!;
+  expect(asked).toMatchObject({ text: 'Login', spots });
+  await bot.place(asked.id, spots[0]!);
+  await settle();
+  expect(give.mock.calls[1]![0]).toMatchObject({ text: 'Fix the login\n(They named: the shop)', choice: picks.choice, how: { kind: 'code', mode: 'ask', project: 'p1' } });
+  expect(give.mock.calls[1]![0]).not.toHaveProperty('how.find');
+  await expect(bot.place(asked.id, spots[0]!)).rejects.toThrow('no longer open');
+  expect(give).toHaveBeenCalledTimes(2);
+});
+
+test('unasked, code cannot start: it waits for their pick like any other', async () => {
+  let inbox = 'one';
+  const { apps } = fakeApps(() => ({ ok: true, text: inbox }));
+  const give = jest.fn(async () => {});
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const { bot, clock } = await start(
+    [{ calls: [['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, every_minutes: 5, why: 'mail' }]] }, 'Ok.', 'NOTHING', { text: 'A bug was reported. Fix it?', calls: [['start_work', { title: 'Bug', task: 'Fix it' }]] }, 'NOTHING'],
+    { apps: () => apps, computers: () => computers },
+  );
+  await bot.send({ text: 'Watch my mail' });
+  await bot.tick();
+  clock.now += 6 * 60_000;
+  inbox = 'two';
+  await bot.tick();
   expect(give).not.toHaveBeenCalled();
-  expect(JSON.stringify(asked[1]!.talk.at(-1))).toContain('No computer of theirs is on');
+  expect(bot.world().waiting.items).toMatchObject([{ tool: 'mcp__superbot__start_work' }]);
+  await expect(bot.approve(bot.world().waiting.items[0]!.id)).rejects.toThrow('on its card');
+});
+
+test('a task that turns out to be code comes back as the card for it', async () => {
+  const give = jest.fn(async (_order: object, t: Tell) => t({ job: 'j1', text: 'This is project work.', coding: 'it has to change the app', streaming: false, failed: false }));
+  const computers = { machines: async () => [PC], cloud: async () => true, give } as unknown as Computers;
+  const { bot } = await start([chore({ title: 'Report', task: 'Write the report' }), 'On it.', 'NOTHING'], { computers: () => computers });
+  await bot.send({ text: 'Write the report' });
+  await settle();
+  expect(bot.world().waiting.items).toMatchObject([{ tool: 'mcp__superbot__start_work', args: { kind: 'code', title: 'Report', task: 'Write the report' } }]);
 });
 
 test('the phone uses the apps itself, whatever model was picked for the work on a computer', async () => {
@@ -398,7 +511,6 @@ test('the phone uses the apps itself, whatever model was picked for the work on 
   const computers = { machines: async () => [], cloud: async () => false, give } as unknown as Computers;
   const { bot } = await start([{ calls: [['use_app', { tool: 'GMAIL_FETCH_EMAILS', args: {} }]] }, 'You have two unread mails.', 'NOTHING'], {
     computers: () => computers,
-    worker: () => ({ seat: 's', model: 'm', name: 'M' }),
     apps: () => ({ run }) as never,
   });
   await bot.send({ text: 'Check my Gmail' });
@@ -406,21 +518,10 @@ test('the phone uses the apps itself, whatever model was picked for the work on 
   expect([run.mock.calls.length, give.mock.calls.length, bot.world().works.length]).toEqual([1, 0, 0]);
 });
 
-test('a model no computer has any more is not waited for', async () => {
-  const give = jest.fn(async () => {});
-  const computers = { machines: async () => [], cloud: async () => false, give } as unknown as Computers;
-  const step: Step = { calls: [['start_work', { title: 'x', task: 'Fix it' }]] };
-  const { bot, asked } = await start([step, 'No computer is there.', 'NOTHING'], { computers: () => computers, worker: () => ({ seat: 's', model: 'gone', name: 'Gone' }) });
-  await bot.send({ text: 'Fix this' });
-  await settle();
-  expect([give.mock.calls.length, bot.world().works.length]).toEqual([0, 0]);
-  expect(JSON.stringify(asked[1]!.talk)).toContain('cloud machine');
-});
-
 test('something urgent rings, a few times a day at most, and never at night unasked', async () => {
   let mails = 0;
   const run = jest.fn(async () => ({ ok: true, text: `${mails} mails` }));
-  const told = ['CALL: The server is down.', 'CALL: The bank wants an answer.', 'CALL: Buy this now.', 'CALL: Fire alarm.'];
+  const told = [ring('The server is down.'), ring('The bank wants an answer.'), ring('Buy this now.'), ring('Fire alarm.')];
   const { bot, notes, clock } = await start([{ calls: [['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, every_minutes: 5, why: 'mail' }]] }, 'Ok.', 'NOTHING', ...told], { apps: () => ({ run }) as never });
   await bot.send({ text: 'Watch my mail and call me when it is urgent' });
   await settle();
@@ -433,7 +534,7 @@ test('something urgent rings, a few times a day at most, and never at night unas
   for (let i = 0; i < 3; i++) await next(10 * 60_000);
   const rung = () => notes.filter((n) => n.call).map((n) => n.body);
   expect(rung()).toEqual(['The server is down.', 'The bank wants an answer.']);
-  expect(JSON.stringify(bot.world().threads)).not.toContain('CALL:');
+  expect(JSON.stringify(bot.world().threads)).not.toContain('"tell"');
   // The next day, at two in the night: it waits, and rings in the morning.
   await next(13.5 * 60 * 60_000);
   expect(rung()).toHaveLength(2);
@@ -442,12 +543,119 @@ test('something urgent rings, a few times a day at most, and never at night unas
   expect(rung()).toEqual(['The server is down.', 'The bank wants an answer.', 'Fire alarm.']);
 });
 
+const watching = (why: string, more: object = {}): [string, Record<string, unknown>] => ['watch', { tool: 'GMAIL_FETCH_EMAILS', args: {}, why, ...more }];
+
+test('what they asked to be called about rings, whatever it said unasked that day, and at night', async () => {
+  let mails = 0;
+  const run = jest.fn(async () => ({ ok: true, text: `${mails} mails` }));
+  const chatter = ['One.', 'Two.', 'Three.', ring('Four.'), ring('Five.')];
+  const { bot, notes, clock, asked } = await start(
+    [{ calls: [watching('mail')] }, 'Ok.', 'NOTHING', ...chatter, { calls: [watching('trouble with our servers', { call: true })] }, 'I will call.', ring('The servers are down.'), ring('They are still down.')],
+    { apps: () => ({ run }) as never },
+  );
+  const next = async (after: number) => {
+    mails += 1;
+    clock.now += after;
+    await bot.tick();
+    await settle();
+  };
+  await bot.send({ text: 'Watch my mail' });
+  await settle();
+  for (let i = 0; i < chatter.length; i++) await next(16 * 60_000);
+  bot.stopKeeping(bot.world().watches[0]!.id);
+  await bot.send({ text: 'Watch our servers and call me' });
+  expect(bot.world().watches).toMatchObject([{ call: true, every_minutes: 1 }]);
+  notes.length = 0;
+  await next(6 * 60_000);
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+  expect(JSON.stringify(asked.at(-1)!.talk)).toContain('they asked to be called about it');
+  clock.now = new Date(2026, 11, 25, 23, 30).getTime();
+  await next(0);
+  expect(notes.map((n) => n.body)).toEqual(['The servers are down.', 'They are still down.']);
+  expect(bot.world().held).toEqual([]);
+});
+
+test('two things watched with the same look are both thought about when it changes', async () => {
+  let inbox = 'a';
+  const { bot, notes, clock, asked } = await start(
+    [{ calls: [watching('mail from Priya', { every_minutes: 5 }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', ring('The servers are down.')],
+    { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never },
+  );
+  await bot.send({ text: 'Watch for Priya, and call me about our servers' });
+  await bot.tick();
+  notes.length = 0;
+  inbox = 'b';
+  clock.now += 6 * 60_000;
+  await bot.tick();
+  const told = JSON.stringify(asked.at(-1)!.talk);
+  expect([told.includes('mail from Priya'), told.includes('our servers')]).toEqual([true, true]);
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+  expect(asked).toHaveLength(4);
+});
+
+test('the app closing while it thinks costs a few steps, not the day, and the call still comes', async () => {
+  let inbox = 'a';
+  const disk = fakeDisk();
+  const apps = () => ({ run: async () => ({ ok: true, text: inbox }) }) as never;
+  const first = await start([{ calls: [watching('our servers', { call: true })] }, 'I will call.', 'NOTHING'], { apps, disk });
+  await first.bot.send({ text: 'Call me about our servers' });
+  await first.bot.tick();
+  await first.bot.save();
+  const stuck = { think: () => new Promise(() => {}) } as never;
+  const second = await start([], { apps, disk, sarvam: () => stuck });
+  second.clock.now += 6 * 60_000;
+  inbox = 'b';
+  void second.bot.tick();
+  await settle();
+  const third = await start([ring('The servers are down.')], { apps, disk });
+  third.clock.now += 7 * 60_000;
+  expect(third.bot.used()).toBeLessThanOrEqual(13);
+  await third.bot.tick();
+  expect(third.notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+});
+
+test('with the steps of the day used up, what they asked to be called about still rings', async () => {
+  let inbox = 'a';
+  let steps = 40;
+  const { bot, notes, clock } = await start([{ calls: [watching('our servers', { call: true })] }, 'I will call.', 'NOTHING', ring('The servers are down.')], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps });
+  await bot.send({ text: 'Call me about our servers' });
+  await bot.tick();
+  steps = 1;
+  notes.length = 0;
+  inbox = 'b';
+  clock.now += 6 * 60_000;
+  await bot.tick();
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+});
+
+test('news that has to wait for tomorrow does not hold up a call they asked for', async () => {
+  let inbox = 'a';
+  let n = 0;
+  let steps = 40;
+  const { bot, notes, clock } = await start([{ calls: [watching('mail from Priya', { every_minutes: 5, args: { q: 'priya' } }), watching('our servers', { call: true })] }, 'Ok.', 'NOTHING', ring('The servers are down.')], { apps: () => ({ run: async () => ({ ok: true, text: inbox }) }) as never, steps: () => steps, uuid: () => `${String(++n).padStart(8, '0')}-0000-4000-8000-000000000000` });
+  await bot.send({ text: 'Watch for Priya, and call me about our servers' });
+  await bot.tick();
+  steps = 1;
+  notes.length = 0;
+  inbox = 'b';
+  clock.now += 6 * 60_000;
+  await bot.tick();
+  expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
+  expect(bot.world().news).toMatchObject([{ about: 'mail from Priya' }]);
+});
+
+test('a call kept back for longer than a night is told and does not ring', async () => {
+  const disk = fakeDisk(new Map([['world.json', JSON.stringify({ threads: [], held: [{ thread: '', text: 'The servers are down.', how: 'call' }] })]]));
+  const { bot, notes } = await start(['NOTHING'], { disk });
+  await bot.tick();
+  expect(notes.map((n) => [n.body, n.call])).toEqual([['The servers are down.', undefined]]);
+});
+
 test('asked to call when work is done, it rings, also when they look at the conversation', async () => {
   const give = jest.fn(async (_job: unknown, tell: (now: object) => void) => tell({ text: 'Fixed.', job: 'j' }));
-  const seats = [{ id: 's', name: 'S', kind: 'api', models: [{ id: 'm', name: 'M' }] }];
-  const computers = { machines: async () => [{ id: 'w', name: 'PC', cloud: false, live: true, seen_at: 0, seats }], cloud: async () => false, give } as unknown as Computers;
+  const computers = { machines: async () => [PC], cloud: async () => false, give } as unknown as Computers;
   let at: string | null = null;
-  const { bot, notes } = await start([{ calls: [['start_work', { title: 'Login', task: 'Fix it', call: true }]] }, 'On it.', 'NOTHING', 'NOTHING'], { computers: () => computers, looking: () => at });
+  const { bot, notes } = await start([chore({ title: 'Login', call: true }), 'On it.', 'NOTHING', 'NOTHING'], { computers: () => computers, looking: () => at });
   at = bot.world().current;
   await bot.send({ text: 'Fix the login and call me when it is done' });
   await settle();

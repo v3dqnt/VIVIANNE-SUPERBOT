@@ -10,7 +10,8 @@ import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
 import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
-import { array, asked, EXTRACT, reads, stamp } from './words';
+import type { Watch } from './world';
+import { array, asked, EXTRACT, reads, tongue, stamp, UNREACHED } from './words';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -85,12 +86,20 @@ type Reply = { text: string; outside: Turn['outside']; cards?: Card[]; /** The c
 /** Whose words a message in the conversation may carry. */
 const from = (m: Message) => m.outside ?? (m.read !== undefined || (m.from === 'bot' && m.job) ? 1 : 0);
 
+/** How a watch is doing, in this app's words only. */
+function doing(w: Watch, now: number): string {
+  const ago = w.checkedAt === undefined ? 'not looked yet' : `looked ${Math.max(0, Math.round((now - w.checkedAt) / 60_000))} min ago`;
+  const how = w.state === 'failing' ? `failing: ${w.error ?? 'it did not work'}` : ago;
+  const found = w.found?.length ? `; found ${w.found.length}, last ${stamp(w.found.at(-1)!.at)}: what_watches_found reads them` : '; nothing new yet';
+  return `${how}${found}${w.cut ? '; its last look was full, so there may be more' : ''}`;
+}
+
 /** What it keeps, with the ids that stop it. */
 export function keeping(desk: Desk): string {
   const { reminders, watches, questions } = desk.world();
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
-    ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
+    ...watches.map((w) => `- eye on ${w.id}: ${w.why} (${doing(w, desk.deps.now())})`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
   const { words } = desk.world();
@@ -134,14 +143,23 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
       aloud: !!aloud,
     };
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
+    // It goes on in the language of the lines before unless it is told beside the request.
+    const last = talk.at(-1);
+    if (deps.language() && history.length > 1 && last?.role === 'user') talk[talk.length - 1] = { ...last, content: `${last.content}\n\n(${tongue(nameOf(deps.language()), translates(deps.language()))})` };
+    let again = false;
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
       const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
+      // Now and then it sends nothing at all. Asked again, it answers.
+      if (!thought.text && !thought.calls.length && left > 0 && !again) {
+        again = true;
+        continue;
+      }
       if (!thought.calls.length || left === 0) {
         const text = thought.text || 'I have nothing to add.';
         const chosen = deps.language();

@@ -2,7 +2,6 @@ import { Curious } from '../bot/curious';
 import type { Json } from '../bot/rust';
 import { slugOf, spoken, WORK } from './apps';
 import { type Deps, openDesk } from './desk';
-import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
@@ -14,6 +13,9 @@ import { outside } from '../bot/prompt';
 import { works as makeWorks } from './works';
 import { timesSaid, unsent } from './threads';
 import type { Message } from '../client/types';
+import type { Spot } from '../logic/jobs';
+import { isCode, movedTo, type Picks, spotOn } from '../logic/start';
+import { workThread } from './finds';
 import type { Listed, Thread } from './world';
 
 /** What did not reach a computer is said again now, so it does not stay in the way. */
@@ -97,7 +99,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   function settle(id: string, text: string) {
     const last = desk.thread(id)?.messages.filter((m) => m.from === 'bot').at(-1);
     const { questions, curious } = desk.world();
-    const open = questions.filter((q) => q.thread === id && q.kind !== 'connect');
+    // A card they act on stays until they do.
+    const open = questions.filter((q) => q.thread === id && q.kind !== 'connect' && q.kind !== 'place');
     if (!open.length) return;
     desk.set({ questions: questions.filter((q) => !open.includes(q)) });
     const about = open.find((q) => q.kind === 'curious');
@@ -179,7 +182,35 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     done: close,
 
     /** The person says yes to one stored call, once. It runs exactly as it was shown. */
-    async approve(id: number) {
+    /** `instead`: the computer they picked to start it anew on, when the conversation's own is gone. */
+    async approve(id: number, picks?: Picks, instead?: string) {
+      // Coding work is looked at again before the yes is used up, so that what cannot start keeps its card.
+      const asked = desk.world().waiting.items.find((n) => n.id === id);
+      const coding = asked?.tool === WORK && isCode((asked.args ?? {}) as Record<string, unknown>);
+      let ready: Awaited<ReturnType<typeof works.code>> | undefined;
+      // The project of a conversation started anew, for the computer to find.
+      let folder = '';
+      if (coding) {
+        if (!picks) throw new Error('Choose how to run it on its card first.');
+        const a = (asked.args ?? {}) as Record<string, unknown>;
+        const thread = typeof a.thread === 'string' && a.thread ? a.thread : undefined;
+        if (instead) {
+          const machines = (await deps.computers()?.machines()) ?? [];
+          const old = thread ? (await workThread(desk, thread))?.desktop : undefined;
+          const to = old && movedTo(machines, old.worker).find((m) => m.id === instead);
+          if (!old || !to) throw new Error('What can do this has changed. Pick again.');
+          folder = old.folder;
+          ready = await works.code({ title: String(a.title), worker: to.id, spot: spotOn(to, old.folder) }, picks);
+        } else {
+          ready = await works.code({ title: String(a.title), ...(thread ? { thread } : {}), ...(a.spot ? { spot: a.spot as Spot, worker: String(a.worker) } : {}) }, picks);
+        }
+      }
+      // Likewise a task for the Superbot section: where it can go is found out before the yes is used up.
+      let found: Awaited<ReturnType<typeof works.section>> | undefined;
+      if (asked?.tool === WORK && !coding) {
+        const a = (asked.args ?? {}) as Record<string, string | undefined>;
+        found = await works.section({ model: a.model, thinking: a.thinking, place: a.place, title: a.title });
+      }
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
@@ -187,9 +218,12 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       // Written before it runs: a yes counts once even if the app dies now.
       await desk.save();
       if (item.tool === WORK) {
-        const into = typeof args.thread === 'string' ? await workThread(desk, args.thread) : undefined;
-        if (args.thread && !into) throw new Error('That conversation is not in your account any more.');
-        await works.start(thread, String(args.title), String(args.task), (item.files ?? []).map(deps.file), into, args.call === true);
+        if (ready) desk.set({ picks: ready.picks });
+        // What they named goes along in their words: the computer looks for it.
+        const named = folder || (typeof args.project === 'string' ? args.project : '');
+        const task = ready && !ready.into && !ready.spot && named ? `${String(args.task)}\n(They named: ${named})` : String(args.task);
+        const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
+        works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
         return;
       }
       const apps = deps.apps();
@@ -213,6 +247,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const item = desk.approved(id);
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
+    /** Where work belongs, picked on its card. */
+    place: (question: string, spot: Spot) => works.place(question, spot),
     /** What the person does on a card. */
     act: cardActs.act,
     route: cardActs.route,

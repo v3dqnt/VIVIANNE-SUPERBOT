@@ -32,7 +32,11 @@ export type Phone = {
 
 type Call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeout?: number) => Promise<T>;
 /** `chat` is the folder on the computer it works in, and `after` the job before it there. */
-export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string } };
+export type Give = { id: string; chat: string; text: string; files: FileToSend[]; choice: Choice; after?: string; earlier: string; /** Goes on with a conversation of that computer's. */ home?: { thread: string; worker: string }; /** How and where it is to be done. */ how?: How };
+/** What a computer says of work it holds until this phone is allowed there (`work/park.rs` in the desktop's repository). */
+const HELD = 'Allow this phone on';
+
+export type How = Pick<Order, 'kind' | 'find' | 'worker' | 'project' | 'title' | 'mode' | 'thinking' | 'switch_model' | 'place'>;
 /** A phone that may give the person's computers work. */
 export type Phones = { id: string; name: string; since: number; here: boolean };
 type Known = { job: Job; order: Order; events: JobEvent[] };
@@ -122,14 +126,22 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   function reply(it: Known, cloud?: string): Partial<Message> {
     const { job, events } = it;
     const over = isOver(job.status);
-    const { text, steps, notes, files } = hear(events, over);
+    const { text, steps, notes, files, spots, coding } = hear(events, over);
     const on = nameOf(job.worker);
     const ended =
       job.status === 'failed' ? job.error || 'It did not work, and gave no reason.'
       : job.status === 'cancelled' ? 'Stopped.'
       : '';
+    const next =
+      spots?.length ? 'I am not sure which project this belongs to. Pick one below, and nothing starts until you do.'
+      : coding !== undefined ? 'This turned out to be work on one of your projects. Choose how to run it below.'
+      : '';
     return {
-      text: [text, ...notes, ended].filter(Boolean).join('\n\n') || (over ? 'Done.' : ''),
+      text: [text, ...notes, ended, next].filter(Boolean).join('\n\n') || (over ? 'Done.' : ''),
+      ...(over && spots?.length ? { spots } : {}),
+      ...(over && coding !== undefined ? { coding } : {}),
+      // Held for a yes on the computer and ended without one, so nothing of it ran. Not when the phone was removed.
+      ...(job.status === 'failed' && !text && !steps.length && !files.length && !job.error.includes('removed') && [...notes, job.error].some((n) => n.startsWith(HELD)) ? { held: true } : {}),
       steps,
       files: files.map((f) => ({ ...f, job: job.id })),
       ...(on ? { on: on.cloud ? 'the cloud' : on.name } : {}),
@@ -140,14 +152,16 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   }
 
   /** Asks for a cloud machine for a job that nothing that is on can do. Each call takes one step; `next` is when to ask again. */
-  async function wake(): Promise<{ says: string; next: number }> {
+  /** `only`: no computer of theirs may take it, so it is not said to wait for one. */
+  async function wake(only = false): Promise<{ says: string; next: number }> {
     const soon = (ms: number) => Date.now() + ms;
     try {
       const { state, why } = await call<{ state: 'starting' | 'on' | 'off'; why: string }>('POST', '/v1/cloud/wake', undefined, WAKE_TIMEOUT_MS);
       if (state !== 'off') return { says: 'Starting a machine in the cloud', next: soon(everyMs) };
-      return { says: why ? `Waiting for your computer. ${why}` : '', next: soon(30 * everyMs) };
+      const said = only ? `The cloud could not start this.${why ? ` ${why}` : ''}` : why ? `Waiting for your computer. ${why}` : '';
+      return { says: said, next: soon(30 * everyMs) };
     } catch (error) {
-      if (status(error) === 429) return { says: `Waiting for your computer: in the cloud ${(error as Error).message}`, next: soon(100 * everyMs) };
+      if (status(error) === 429) return { says: `${only ? 'The cloud could not start this' : 'Waiting for your computer'}: in the cloud ${(error as Error).message}`, next: soon(100 * everyMs) };
       // No cloud there at all, or it could not be asked now.
       return { says: '', next: passing(error) && status(error) !== 503 ? soon(5 * everyMs) : Infinity };
     }
@@ -163,8 +177,11 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         tell(reply(it, cloud.says));
         if (isOver(it.job.status)) return;
         if (!machines.some((m) => m.id === it.job.worker)) await look().catch(() => {});
-        if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && Date.now() >= cloud.next) {
-          cloud = whoRuns(machines, it.order).at === 'nobody' ? await wake() : { says: '', next: 0 };
+        if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && !it.order.worker && !it.order.find && Date.now() >= cloud.next) {
+          // Kept to the cloud, a computer that is on is no help.
+          const only = it.order.place === 'cloud';
+          const needed = only ? !machines.some((m) => m.cloud && m.live) : whoRuns(machines, it.order).at === 'nobody';
+          cloud = needed ? await wake(only) : { says: '', next: 0 };
         }
       } catch (error) {
         if (status(error) === 404) throw new Error('This job is not kept any more.');
@@ -207,7 +224,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     follow,
 
     /** Gives a computer something to do, and tells how it goes until it is over. */
-    async give({ id, chat, text, files, choice, after, earlier, home }: Give, tell: Tell): Promise<void> {
+    async give({ id, chat, text, files, choice, after, earlier, home, how }: Give, tell: Tell): Promise<void> {
       const problem = tooMuch(files);
       if (problem) throw new Error(problem);
       tell({ doing: files.length ? 'Reading your files' : 'Sending' });
@@ -220,6 +237,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         seat: choice.seat,
         model: choice.model,
         ...(choice.sub ? { sub: choice.sub } : {}),
+        ...how,
         ...home,
         ...(after ? { after } : {}),
         earlier,

@@ -36,7 +36,15 @@ export function Mark({ seat, id, name, size = 32 }: { seat: string; id: string; 
   );
 }
 
-/** An app's logo in the colour of the words, so a list of them stays quiet; without one, its first letter. */
+/** The colours of those whose own colour shows on both canvases; the rest (GitHub, Notion) take the words' colour. */
+const OWN: Record<string, string> = {
+  gmail: '#ea4335', googlecalendar: '#4285f4', googledrive: '#1ea362', googledocs: '#4285f4', googlesheets: '#1ea362',
+  slack: '#c2407a', discord: '#5865f2', telegram: '#229ed9', whatsapp: '#1faf54', outlook: '#1a7fd4', figma: '#f24e1e',
+  linear: '#7480e0', jira: '#2684ff', trello: '#2684ff', asana: '#f06a6a', airtable: '#2d9fe0', dropbox: '#2b7cff',
+  youtube: '#ff3b30', reddit: '#ff5a1f', spotify: '#1db954', hubspot: '#ff7a59', zoom: '#2d8cff',
+};
+
+/** An app's logo, in its own colour where that reads; without one, its first letter. */
 export function AppMark({ slug, name }: { slug: string; name: string }) {
   const palette = usePalette();
   const path = APPS[slug];
@@ -44,7 +52,7 @@ export function AppMark({ slug, name }: { slug: string; name: string }) {
     <View aria-hidden style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
       {path ? (
         <Svg width={22} height={22} viewBox="0 0 24 24">
-          <Path d={path} fill={palette.ink} fillRule="evenodd" />
+          <Path d={path} fill={OWN[slug] ?? palette.ink} fillRule="evenodd" />
         </Svg>
       ) : (
         <T type="strong" allowFontScaling={false} tone="muted">

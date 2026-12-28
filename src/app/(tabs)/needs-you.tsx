@@ -14,6 +14,7 @@ function Threads({ over, now, onProblem }: { over: Over[]; now: number; onProble
     <Row
       key={o.thread}
       icon={o.failed ? 'failed' : o.fresh ? 'done' : 'chat'}
+      hue={o.failed ? 'danger' : o.fresh ? 'success' : undefined}
       title={o.title || 'A conversation'}
       detail={`${o.failed ? 'Did not work' : 'Finished'}, ${o.where}, ${ago(o.at, now)}`}
       tone={o.failed ? 'danger' : 'muted'}

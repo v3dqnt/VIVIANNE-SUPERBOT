@@ -1,15 +1,17 @@
 import { FlashList } from '@shopify/flash-list';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 
 import { BRAIN, type Brain } from '../core/sarvam';
 import { type Choice, pickerRails, type Rail, SARVAM } from '../logic/jobs';
+import { modelsFor } from '../logic/start';
 import { feel } from '../ui/feel';
 import { Icon } from '../ui/Icon';
 import { Back, Button, Problem, Screen, T, TYPE, usePalette } from '../ui/kit';
 import { useWhileOpen } from '../ui/live';
 import { Mark } from '../ui/Mark';
+import { picks, usePicked } from '../ui/picks';
 import { useApp } from '../ui/state';
 
 type Row = Rail['models'][number] & { rail: Rail; label: string; twin: boolean };
@@ -81,7 +83,7 @@ function ModelRow({ row, chosen, all, onPress }: { row: Row; chosen: boolean; al
   );
 }
 
-/** The desktop's model picker: a rail of providers and coding agents, the models of one, and a search over all of them. */
+/** With `task` it picks for that one waiting task, and changes nothing else. The desktop's model picker: a rail of providers and coding agents, the models of one, and a search over all of them. */
 export default function ModelPicker() {
   const palette = usePalette();
   const { engine, sarvam, machines, models, service, stale, refresh } = useApp();
@@ -90,12 +92,14 @@ export default function ModelPicker() {
     if (sarvam) sarvam.brains().then((all) => all.length && setBrains(all), () => {});
   }, [sarvam]);
   const { brain, worker } = models;
-  const isChosen = (c: Choice) => (c.seat === SARVAM ? c.model === brain : same(worker, c));
+  const { task, worker: at, needs } = useLocalSearchParams<{ task?: string; worker?: string; needs?: string }>();
+  const forTask = usePicked(task ?? '');
+  const isChosen = (c: Choice) => (task ? !!forTask && same(forTask, c) : c.seat === SARVAM ? c.model === brain : same(worker, c));
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   useWhileOpen(refresh);
 
-  const rails = useMemo(() => pickerRails(brains, machines.data ?? []), [brains, machines.data]);
+  const rails = useMemo(() => (task ? modelsFor(machines.data ?? [], at ?? null, needs?.split(',')) : pickerRails(brains, machines.data ?? [])), [task, at, needs, brains, machines.data]);
   const rail = rails.find((r) => r.key === picked) ?? rails[0];
   const looking = query.trim().toLowerCase();
   const rows = useMemo(() => {
@@ -108,7 +112,7 @@ export default function ModelPicker() {
 
   return (
     <Screen>
-      <Back title="Choose a model" />
+      <Back title={task ? 'Model for this task' : 'Choose a model'} />
       {machines.failed && !stale && <Problem what="Could not look for your computers." onRetry={() => void refresh()} />}
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <View style={{ width: 72 }}>
@@ -149,14 +153,14 @@ export default function ModelPicker() {
                 {rows.length}
               </T>
             </View>
-            {!looking && (
+            {!looking && !task && (
               <T type="small" tone="muted" style={{ paddingHorizontal: 14, paddingBottom: 6 }}>
                 {rail?.seat === SARVAM ? 'Answers you and uses your apps' : 'For coding work on your computer'}
               </T>
             )}
             <FlashList
               data={rows}
-              extraData={models}
+              extraData={task ? forTask : models}
               keyExtractor={(row) => `${row.rail.key}/${row.choice.model}/${row.choice.sub ?? ''}`}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: 32 }}
@@ -181,8 +185,11 @@ export default function ModelPicker() {
                   chosen={isChosen(item.choice)}
                   all={!!looking}
                   onPress={() => {
+                    // It says why, and stays where it is.
+                    if (task && item.place.at === 'nobody') return feel('warn');
                     feel('tap');
-                    if (item.rail.seat === SARVAM) engine.think(item.choice.model);
+                    if (task) picks.set(task, item.choice);
+                    else if (item.rail.seat === SARVAM) engine.think(item.choice.model);
                     else engine.workWith(same(worker, item.choice) ? null : item.choice);
                     if (router.canGoBack()) router.back();
                     else router.replace('/');
