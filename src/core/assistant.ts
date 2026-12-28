@@ -6,6 +6,7 @@ import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
+import { bots as makeBots } from './bots';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -40,6 +41,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   const hands = makeHands(desk, works, maps);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
   alone = unasked(desk, hands, turns);
+  const shared = makeBots(desk, () => alone.me());
   let ticking: Promise<void> | null = null;
   let syncing: Promise<boolean> | null = null;
   let pushing: Promise<unknown> = Promise.resolve();
@@ -240,6 +242,10 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       deps.schedule(desk.world().reminders);
     },
     pause: (paused: boolean) => desk.set({ paused }),
+    /** This bot as a file to share, and what the person chose of one shared with them. */
+    dna: shared.mine,
+    takeDna: shared.take,
+    forgetBot: shared.forget,
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
 

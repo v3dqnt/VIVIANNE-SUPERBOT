@@ -37,7 +37,7 @@ export type Done = { text: string; /** What the person sees it did. */ step: str
 export const FORGOT = 'Forgot something';
 /** Goes with what is also shown, so that it is not said twice. */
 const SEEN = '\n(They see this as a card under your reply. Say what matters in a line or two, by name, and do not list it again.)';
-const MOST_WATCHES = 20;
+export const MOST_WATCHES = 20;
 /** How many of their own words are kept, and how long one may be. */
 const MOST_WORDS = 100;
 const MOST_WORD_LENGTH = 40;

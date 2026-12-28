@@ -266,6 +266,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   return {
     arrive,
+    /** The bot as it is now, with the person's tools and watches. */
+    me: bot,
     async tick() {
       reminders();
       held();
