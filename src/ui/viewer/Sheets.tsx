@@ -56,7 +56,7 @@ function Grid({ sheet }: { sheet: Sheet }) {
             ListFooterComponent={
               sheet.more ? (
                 <T type="small" tone="muted" style={{ padding: 16 }}>
-                  {sheet.more} more rows. Open it in another app to see them.
+                  More rows are available. Open the file in another app to see them.
                 </T>
               ) : null
             }

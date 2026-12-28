@@ -41,6 +41,8 @@ async function ask<T>(get: Fetch, address: string, { method = 'GET', token, body
   try {
     const reply = await get(address, {
       method,
+      cache: 'no-store',
+      redirect: 'error',
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -48,6 +50,9 @@ async function ask<T>(get: Fetch, address: string, { method = 'GET', token, body
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: stop.signal,
     });
+    if (reply.redirected || (reply.status >= 300 && reply.status < 400)) {
+      throw new HubError('The service redirected the request. Check its configured address.', 0);
+    }
     const said = (await reply.json().catch(() => null)) as { error?: string; retry_after?: number } | null;
     if (!reply.ok) throw new HubError(said?.error ?? `The service answered ${reply.status}.`, reply.status, said?.retry_after);
     if (!said) throw new HubError('The service sent an unreadable reply.', reply.status);

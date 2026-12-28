@@ -38,9 +38,24 @@ const same = (a: Record<string, unknown>, b: Record<string, unknown>) => a.role 
 /** Ready to go to the account: said to the end, and not there yet. */
 export const unsent = (thread: Thread) => (thread.apart ? [] : thread.messages.filter((m) => !m.kept && m.there === undefined && !m.streaming && !(m.failed && !m.job) && (m.text || m.files?.length)));
 
+/** Keep local messages until they are reconciled. Limit only history already in the account. */
+export function trimHistory(messages: Message[]): Message[] {
+  const cutoff = Math.max(0, messages.length - MOST_MESSAGES);
+  return cutoff ? messages.filter((message, index) => index >= cutoff || !message.kept) : messages;
+}
+
 /** How often the person said this, in what the account has. A computer may add the names of files after it. */
-export const timesSaid = (all: { from: string; text: string; there?: number }[], text: string) =>
-  all.filter((m) => m.from === 'you' && m.there === undefined && m.text.startsWith(text.trim())).length;
+export const timesSaid = (all: { from: string; text: string; there?: number }[], text: string) => {
+  const said = text.trim();
+  return all.filter((m) => {
+    if (m.from !== 'you' || m.there !== undefined) return false;
+    const words = m.text.trim();
+    if (words === said) return true;
+    if (said === '' || !words.startsWith(said + '\n\n')) return false;
+    const suffix = words.slice(said.length + 2);
+    return !suffix.includes('\n') && (suffix.startsWith('Attached: ') || (suffix.startsWith('[Files: ') && suffix.endsWith(']')));
+  }).length;
+};
 
 /** Without what a computer has by now put into its conversation: the person's words, and the reply that went well. */
 function arrived(left: Message[], all: Message[]): Message[] {
@@ -65,7 +80,7 @@ export function merge(mine: Message[], said: Said[], at: number): Message[] {
     if (found >= 0) return { ...left.splice(found, 1)[0]!, kept: true };
     return { id: `a${s.at ?? 0}-${i}`, from: s.from === 'you' ? 'you' : 'bot', text: s.text, at: s.at ?? at, kept: true, ...(s.from === 'you' ? {} : { outside: 2 as const }) };
   });
-  return [...all, ...arrived(left.filter((m) => !m.kept), all)].slice(-MOST_MESSAGES);
+  return trimHistory([...all, ...arrived(left.filter((m) => !m.kept), all)]);
 }
 
 export function accountThreads(call: Call) {
