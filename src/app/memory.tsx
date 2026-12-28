@@ -4,9 +4,10 @@ import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import type { Fact, Known, Part } from '../core/memory';
-import { ago, Back, Button, Field, Problem, Round, Row, Screen, T } from '../ui/kit';
+import { blame, DID } from '../logic/history';
+import { ago, Back, Button, Field, Problem, Round, Row, Screen, Section, T } from '../ui/kit';
 import { useWhileOpen } from '../ui/live';
-import { useApp } from '../ui/state';
+import { useApp, useWorld } from '../ui/state';
 
 const PARTS: { part: Part; label: string; none: string }[] = [
   { part: 'life', label: 'You', none: 'Nothing yet' },
@@ -23,6 +24,7 @@ export default function Memory() {
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState('');
   const [sure, setSure] = useState(false);
+  const history = useWorld((w) => w.history);
 
   const load = useCallback(async () => {
     if (!memory) return;
@@ -47,6 +49,8 @@ export default function Memory() {
   const words = query.trim().toLowerCase().split(/\s+/);
   const facts = here?.facts.filter((f) => words.every((w) => `${f.about} ${f.text}`.toLowerCase().includes(w)));
   const { none } = PARTS.find((p) => p.part === part)!;
+  // Each change made from this phone, newest first, with what they said that made it.
+  const changes = part === 'life' ? blame(history, { about: query }) : [];
   return (
     <Screen>
       <Back title="Memory" />
@@ -83,31 +87,42 @@ export default function Memory() {
             />
           )}
           ListFooterComponent={
-            here && here.count > 0 ? (
-              <View style={{ padding: 20, gap: 12 }}>
-                {here.count > here.facts.length && (
-                  <T type="small" tone="subtle">
-                    The newest {here.facts.length} of {here.count}.
-                  </T>
-                )}
-                {sure ? (
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <Button label="Keep it" style={{ flex: 1 }} onPress={() => setSure(false)} />
-                    <Button
-                      label="Forget it all"
-                      kind="danger"
-                      style={{ flex: 1 }}
-                      onPress={() => {
-                        setSure(false);
-                        void memory.erase(part).then(load, () => setProblem('It could not be erased. Try again.'));
-                      }}
-                    />
-                  </View>
-                ) : (
-                  <Button label="Forget everything…" onPress={() => setSure(true)} />
-                )}
-              </View>
-            ) : null
+            <>
+              {changes.length > 0 && (
+                <View style={{ paddingTop: 20, paddingHorizontal: 12 }}>
+                  <Section title="History">
+                    {changes.map((c) => (
+                      <Row key={c.id} title={`${DID[c.kind]}: ${c.text}`} detail={[c.why ? `You said "${c.why}"` : '', ago(c.at)].filter(Boolean).join(', ')} />
+                    ))}
+                  </Section>
+                </View>
+              )}
+              {here && here.count > 0 ? (
+                <View style={{ padding: 20, gap: 12 }}>
+                  {here.count > here.facts.length && (
+                    <T type="small" tone="subtle">
+                      The newest {here.facts.length} of {here.count}.
+                    </T>
+                  )}
+                  {sure ? (
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <Button label="Keep it" style={{ flex: 1 }} onPress={() => setSure(false)} />
+                      <Button
+                        label="Forget it all"
+                        kind="danger"
+                        style={{ flex: 1 }}
+                        onPress={() => {
+                          setSure(false);
+                          void memory.erase(part).then(load, () => setProblem('It could not be erased. Try again.'));
+                        }}
+                      />
+                    </View>
+                  ) : (
+                    <Button label="Forget everything…" onPress={() => setSure(true)} />
+                  )}
+                </View>
+              ) : null}
+            </>
           }
         />
       )}

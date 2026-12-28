@@ -8,6 +8,8 @@ import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
+import { stamp } from './words';
+import { blame, commit, DID, whyOf } from '../logic/history';
 import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
@@ -106,13 +108,37 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     }
     const deed = name === 'forget' ? { do: name, args } : { do: name, args, heard: turn.heard };
     const replies = await mind.write('life', [deed]);
+    const said = replies?.[0];
+    if (!said?.failed) record(turn, name, args, said?.id);
     if (!replies) return { text: 'Kept on the phone. It goes into memory when the service can be reached.', step };
-    const said = replies[0];
     if (said?.asks) {
       const id = said.asks;
       desk.change(turn.thread, (t) => ({ ...t, asked: [...new Set([...(t.asked ?? []), id])].slice(-20) }));
     }
     return { text: said?.text ?? 'Done.', step, failed: said?.failed };
+  }
+
+  /** The change, as a commit on the phone, with the line of theirs that made it. Kept while it waits for the service too. */
+  function record(turn: Turn, kind: 'remember' | 'answer' | 'forget', args: Record<string, unknown>, id?: string) {
+    const { history } = desk.world();
+    const gone = kind === 'forget' ? history.findLast((c) => c.fact === text(args.id)) : undefined;
+    const parts: Record<typeof kind, [about: string, said: string]> = {
+      remember: [text(args.about), text(args.text)],
+      answer: ['a question memory had', `Answered ${text(args.reply) || 'it'}`],
+      forget: [gone?.about ?? '', gone ? gone.text : `The fact ${text(args.id)}`],
+    };
+    const [about, said] = parts[kind];
+    const fact = kind === 'forget' ? text(args.id) : id || undefined;
+    desk.set({ history: commit(history, { id: deps.uuid().slice(0, 8), at: deps.now(), kind, about, text: said, ...(fact ? { fact } : {}), why: whyOf(turn.heard.lines), thread: turn.thread }) });
+  }
+
+  /** Why it believes something: the commits that touched it, newest first. */
+  function history(args: Record<string, unknown>): Done {
+    const found = blame(desk.world().history, { about: text(args.about), id: text(args.id) });
+    const step = `Looked at why it knows${text(args.about) ? `: ${text(args.about)}` : ''}`;
+    if (!found.length) return { text: 'No change made from this phone matches. Only what was remembered, settled or forgotten here is in this history; recall knows more of what is known.', step };
+    const lines = found.map((c) => `- ${stamp(c.at)}, ${DID[c.kind].toLowerCase()} (change ${c.id}${c.fact ? `, fact ${c.fact}` : ''})${c.about ? ` about ${c.about}` : ''}: ${c.text}. They said: "${c.why || 'nothing that was kept'}"`);
+    return { text: `The changes, newest first, with what they said that made each:\n${lines.join('\n')}`, step };
   }
 
   function remind(turn: Turn, args: Record<string, unknown>): Done {
@@ -194,6 +220,8 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         case 'answer':
         case 'forget':
           return await memory(turn, name, args);
+        case 'memory_history':
+          return history(args);
         case 'start_work': {
           const [title, task] = [text(args.title) || 'Work', text(args.task)];
           if (!task) return { text: 'Error: it needs a task.', step: title, failed: true };

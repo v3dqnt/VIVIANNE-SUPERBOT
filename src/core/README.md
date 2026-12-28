@@ -6,7 +6,7 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
   `unasked.ts` is what it does by itself, by the rules in `../bot`.
 - `desk.ts`: what those share. It gives the account, memory and computers only to the person the world belongs to.
 - `world.ts`: everything it keeps, and reading that back safely. `disk.ts` writes it.
-- `memory.ts`: the memory in the person's account, with a queue for when there is no connection.
+- `memory.ts`: the memory in the person's account, with a queue for when there is no connection. Each remember, answer and forget is also kept on the phone as a commit (`history` in the world); `memory_history` says why it believes something.
 - `threads.ts`: conversations, in the desktop's own format, merged when two devices wrote.
 - `waiting.ts`: which conversations finished their turn and wait for the person.
 - `works.ts`: work handed to a computer. `finds.ts`: looking through the conversations there. `tongue.ts`: putting what is written and said into the chosen language; the `translate` tool puts any text they give into another one. `files.ts`: what is attached. `words.ts`: what it is told about itself. The `learn_words` tool keeps the person's own names and words, which go beside every turn so speech that reached it misspelt is read right.

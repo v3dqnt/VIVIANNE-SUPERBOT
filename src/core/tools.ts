@@ -27,6 +27,10 @@ export const MEMORY: Tool[] = [
     reply: text('yes, no, the number of the one they meant, new (someone else), or never (do not ask again).'),
   }),
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
+  tool('memory_history', "Why you believe something: the changes this phone made to memory, newest first, each with the user's own line that made it. Use it when they ask why you think something, or when or how you learned it. Not for what is known now, which is recall.", {
+    about: text('Words of who or what it is about, or of the fact: Priya, Pune. Leave out for the latest changes.'),
+    id: text("A change's id, or a fact's id as recall shows it."),
+  }, []),
 ];
 
 export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer, or on a cloud machine when that is off. Only for writing code, working in their projects, and making or changing files. Not for their apps, mail or questions. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {

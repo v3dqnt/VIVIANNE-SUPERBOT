@@ -7,7 +7,7 @@
 - `model.tsx`: what the assistant answers with, and what does its coding work on a computer.
 - `computer.tsx`: devices of the account, and connecting a computer. One that is off stays listed, with when it was last seen.
 - `apps.tsx`: other apps, through the account: connected, common, and a search over all.
-- `memory.tsx`: what is known, and taking it back.
+- `memory.tsx`: what is known, taking it back, and the history of what changed and why.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.
