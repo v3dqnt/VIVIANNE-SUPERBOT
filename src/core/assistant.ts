@@ -54,6 +54,18 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   let syncing: Promise<boolean> | null = null;
   let pushing: Promise<unknown> = Promise.resolve();
 
+  /**
+   * A turn the phone could not finish went on elsewhere on their yes. Its result comes into the same conversation, under
+   * a line that says so, and Activity says what it went on with.
+   */
+  function handedOn(id: string, reason: string) {
+    const work = desk.world().works.find((w) => w.id === id);
+    if (!work) return;
+    desk.set({ works: desk.world().works.map((w) => (w.id === id ? { ...w, handed: reason } : w)) });
+    desk.patch(work.thread, work.message, { title: `${work.title}, handed on from the phone` });
+    desk.log('Handed on from the phone', `${work.title}: ${reason}. Its result comes back in the same conversation.`, 'done', work.thread);
+  }
+
   /** Sends what was said in one conversation to the account. Without a connection it waits for the next `sync`. */
   function push(id: string): Promise<unknown> {
     pushing = pushing.catch(() => {}).then(async () => {
@@ -239,6 +251,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
         const work = works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
         alone.answered(id, item, { work });
+        if (args.place === 'cloud') handedOn(work, typeof args.because === 'string' && args.because ? args.because : 'it was too much for the phone');
         return;
       }
       const apps = deps.apps();

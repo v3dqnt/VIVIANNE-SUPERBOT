@@ -31,3 +31,4 @@
   does not carry this try's `state` is ignored.
 - `conversation.ts`: unpacks a conversation as the desktop packed it (with a limit) and keeps only what was said.
 - `dna.ts`: a bot as one file to share (its tools, limits and watches, nothing of the person), read back strictly, and two bots compared in plain words.
+- `handoff.ts`: when a turn is too heavy for the phone, and the task that lets a cloud machine finish it, within a cap.

@@ -52,6 +52,8 @@ export type Work = {
   call?: boolean;
   /** What was sent, kept for when the computer asks where it belongs, or says it is code after all. */
   sent?: Sent;
+  /** Begun on the phone, which handed the rest on: why it could not finish it there. */
+  handed?: string;
   /** Whether the person has looked at how it ended. */
   seen: boolean;
   /** They answered, or said it needs nothing more. */

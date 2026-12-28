@@ -586,7 +586,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       const work = desk.world().works.find((w) => w.id === id);
       const result = desk.thread(work?.thread ?? '')?.messages.find((m) => m.id === work?.message);
       if (!work || !result) return;
-      desk.log(work.title, work.state === 'done' ? `Finished on ${work.on ?? 'your computer'}.` : 'It did not work.', work.state === 'done' ? 'done' : 'failed', work.thread);
+      const where = work.on ?? 'your computer';
+      desk.log(work.title, work.state === 'done' ? (work.handed ? `Finished what the phone handed on, on ${where}.` : `Finished on ${where}.`) : `It did not work${work.handed ? ` on ${where}, after the phone handed it on` : ''}.`, work.state === 'done' ? 'done' : 'failed', work.thread);
       void deps.memory()?.write('life', [{ do: 'note', thread: work.thread, asked: work.title, result: result.text }]).catch(() => {});
       const chain = desk.world().chains.find((c) => c.waits?.kind === 'work' && c.waits.id === id);
       if (chain && work.state !== 'done') end(chain, 'The work did not finish, so the rest did not run.', 'failed');
