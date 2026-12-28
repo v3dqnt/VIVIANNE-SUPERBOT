@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="#watch-superbot"><b>Watch</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.3-beta.1/vivianne-superbot-1.0.3-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.4-beta.1/vivianne-superbot-1.0.4-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
@@ -41,9 +41,9 @@ The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) r
 
 ## Install
 
-[Superbot 1.0.3 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.3-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
+[Superbot 1.0.4 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.4-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
 
-1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.3-beta.1/vivianne-superbot-1.0.3-arm64.apk).
+1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.4-beta.1/vivianne-superbot-1.0.4-arm64.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
@@ -79,7 +79,7 @@ Set a one-time, daily or weekday reminder, or ask to be reminded when you arrive
 
 ### 4. Work across apps and review actions
 
-Connect apps through Composio in Settings. Mail, calendar events, Slack messages and GitHub pull requests appear as cards. Outgoing messages are drafts until you send them. Superbot can draft a question for someone, watch for the answer after you send it and surface that answer in Activity. App permissions let you revoke an individual tool or disconnect Superbot's access to an entire app. Calendar suggestions and evening reviews propose changes for you to review. Settings → Other bots → Who owes what lets you confirm entries found in group chats and draft reminders without sending them automatically.
+Connect apps through Composio in Settings. Cards show email, calendar events, Slack messages and GitHub pull requests. [Additional formats in #52](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/52) include support tickets from Freshdesk, Zendesk and Intercom, Salesforce and Intercom contacts, Confluence pages and Basecamp tasks. Outgoing messages are drafts until you send them. Superbot can draft a question for someone, watch for the answer after you send it and surface that answer in Activity. App permissions let you revoke an individual tool or disconnect Superbot's access to an entire app. Calendar suggestions and evening reviews propose changes for you to review. Settings → Other bots → Who owes what lets you confirm entries found in group chats and draft reminders without sending them automatically.
 
 [Connected apps #5](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/5) · [Cards and drafts #12](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/12) · [Questions and replies #35](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/35) · [Evening review #36](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/36) · [Permissions #39](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/39) · [Expense ledger #41](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/41)
 
@@ -91,7 +91,7 @@ Pick the model and mode on the work card, then confirm the job. The Work view fo
 
 ### 6. Create, switch and share bots
 
-Tap the chat title to open Inbox. Tap Prime to open one persistent direct message thread. Older conversations stay stored outside Inbox. Use + to create or import a bot, then tap its name to chat. The gear beside Call edits instructions for the current bot and its children. Prime can edit any bot. In chat, ask for a prompt change, review the proposed instructions and save or discard them.
+Tap the chat title to open Inbox. Tap Prime to open one persistent direct message thread. Older conversations stay stored outside Inbox. Use + to create or import a bot, then tap its name to chat. Choose an icon color, reply style and preferred worker under the gear beside Call. Automatic uses an available PC or cloud worker. Project coding still runs on a PC. [Prime and parent controls #51](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/51) let you edit instructions for the current bot and its children. Prime can edit any bot. In chat, ask for a prompt change, review the proposed instructions and save or discard them.
 
 To turn a chat into a bot, open the chat, choose the gear and Create a child bot, then choose Turn this chat into a bot. The model reads the message text available on this phone. Review the draft for private information before saving or sharing. You can also draft instructions from a job description. Export a .bot.json file under Manage bots or import a file or pasted DNA from Inbox.
 
