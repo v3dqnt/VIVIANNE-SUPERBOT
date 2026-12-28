@@ -33,6 +33,8 @@ const EVENING = 21 * 60;
 const DAY_MS = 24 * 60 * 60_000;
 /** Lines of Activity it looks back at. */
 const MOST_LOOKED_BACK = 40;
+/** How a look back shows on Activity. */
+export const LOOKED_BACK = 'Looked back at the day';
 
 /** What it does with nobody asking. Every model request and tool call goes through the bot's own rules (`src/bot`). */
 export function unasked(desk: Desk, hands: Hands, turns: Turns) {
@@ -82,7 +84,10 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     desk.set({ news: [...desk.world().news.filter((n) => n.key !== news.key), next].slice(-MOST_NEWS) });
   }
 
-  async function think() {
+  let thinking: Promise<void> | null = null;
+  /** One at a time, however often it is asked: a look back asked for by hand and a tick do not think twice. */
+  const think = () => (thinking ??= thinkOnce().finally(() => (thinking = null)));
+  async function thinkOnce() {
     for (const news of desk.world().news) {
       const old = deps.now() - news.at > NEWS_MS;
       const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after);
@@ -253,17 +258,24 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())), about: AHEAD, title: 'Looked at the day ahead' });
   }
 
-  /** Once an evening: one change to how it works for them, asked and not made. Nothing to look back on, nothing asked. */
-  function evening() {
+  /**
+   * Once an evening: one change to how it works for them, asked and not made. Nothing to look back on, nothing asked.
+   * `asked`: they asked for it, so it does not wait for the evening and is not turned off by the switch.
+   */
+  function evening(asked = false): 'started' | 'nothing' | 'paused' | 'no-key' | 'not-yet' {
     const { day: now, minute } = clockOf(deps.now());
     const world = desk.world();
-    if (minute < EVENING || world.review >= now || stopped() || !deps.sarvam()) return;
+    if (!asked && (minute < EVENING || world.review >= now || !deps.review())) return 'not-yet';
+    if (stopped()) return 'paused';
+    if (!deps.sarvam()) return 'no-key';
     const since = deps.now() - DAY_MS;
-    const lines = world.log.filter((e) => e.at > since).slice(0, MOST_LOOKED_BACK).map((e) => `- ${stamp(e.at).slice(11)} ${e.title}: ${e.detail}${e.state === 'failed' ? ' (it failed)' : ''}`);
-    if (!lines.length) return;
+    // Its own looks back are not what it looks back at.
+    const lines = world.log.filter((e) => e.at > since && e.title !== LOOKED_BACK).slice(0, MOST_LOOKED_BACK).map((e) => `- ${stamp(e.at).slice(11)} ${e.title}: ${e.detail}${e.state === 'failed' ? ' (it failed)' : ''}`);
+    if (!lines.length) return 'nothing';
     desk.set({ review: now });
     // What Activity holds came partly from apps, so it is data and not what they asked for.
-    tell({ key: 'review', at: deps.now(), thread: world.current ?? '', trigger: review(outside('activity', lines.join('\n'))), about: LOOKING_BACK, title: 'Looked back at the day', ask: true });
+    tell({ key: 'review', at: deps.now(), thread: world.current ?? '', trigger: review(outside('activity', lines.join('\n'))), about: LOOKING_BACK, title: LOOKED_BACK, ask: true });
+    return 'started';
   }
 
   function curious() {
@@ -306,5 +318,17 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       await think();
     },
     used: () => desk.limits((ledger, now) => ledger.used(now)),
+    /** They asked for the look back now. What came of it, as Activity shows it. */
+    async lookBack(): Promise<'asked' | 'quiet' | 'held' | 'nothing' | 'paused' | 'no-key' | 'failed'> {
+      const started = evening(true);
+      if (started !== 'started') return started === 'not-yet' ? 'nothing' : started;
+      const waits = () => desk.world().news.some((n) => n.key === 'review');
+      await think();
+      // A look already under way had not seen it yet.
+      if (waits()) await think();
+      if (waits()) return 'failed';
+      const said = desk.world().log.find((e) => e.title === LOOKED_BACK)?.detail;
+      return said === 'Told you.' ? 'asked' : said === 'Kept for later.' ? 'held' : 'quiet';
+    },
   };
 }

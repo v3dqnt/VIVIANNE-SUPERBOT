@@ -42,6 +42,8 @@ export type Deps = {
   language(): string;
   /** Whether it acts without asking in turns the person started. */
   auto(): boolean;
+  /** Whether it looks back at the day each evening and asks about one change. */
+  review(): boolean;
   /** How many model requests it may spend unasked in a day. */
   steps(): number;
   sound(note: VoiceNote): Promise<Bytes>;

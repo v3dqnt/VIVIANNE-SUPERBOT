@@ -12,7 +12,7 @@
 - `kept.ts`: reading back saved choices.
 - `days.ts`: the last seven days, for Activity. `record.ts`: how it has done in them, as one line.
 - `repeat.ts`: reminders that come again each day or each weekday, and their next time.
-- `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
+- `settings.ts`: the switches, all on at first, the evening look back among them. What needs a yes is decided elsewhere, not by a switch.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `devices.ts`: the account's devices as last heard of, so that one that is off stays listed. A good answer replaces the list; it is one person's, and goes at sign-out.
 - `jobs.ts`: the job shapes shared with the computer, what is signed, who does a message (a computer that is on,
