@@ -63,6 +63,8 @@ export type Entry = { id: string; at: number; title: string; detail: string; sta
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
 export type Held = { thread: string; text: string };
+/** Something the person said with no connection, kept until it can be sent. `id` is the reply that waits for it. */
+export type Outgoing = { id: string; thread: string; text: string; at: number };
 /** How often it has called them on a day without being asked to. */
 export type Rang = { day: number; times: number };
 
@@ -81,6 +83,8 @@ export type World = {
   watches: Watch[];
   log: Entry[];
   held: Held[];
+  /** What the person said that could not reach the model for want of a connection, oldest first. */
+  outbox: Outgoing[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
   news: News[];
   /** Lines of the person's that no facts were drawn from yet. */
@@ -100,7 +104,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -139,7 +143,7 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'outbox', 'news'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);

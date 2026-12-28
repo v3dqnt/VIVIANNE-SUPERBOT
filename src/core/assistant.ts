@@ -248,6 +248,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       return (ticking ??= (async () => {
         // Each on its own: one that fails does not stop what comes after it.
         await sync().catch(() => {});
+        // What they said with no connection goes before anything it does by itself.
+        await turns.flush().catch(() => {});
         await alone.tick().catch(() => {});
         await desk.save();
       })().finally(() => (ticking = null)));
