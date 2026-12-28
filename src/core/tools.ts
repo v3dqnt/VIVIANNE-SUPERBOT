@@ -31,6 +31,12 @@ export const MEMORY: Tool[] = [
     about: text('Words of who or what it is about, or of the fact: Priya, Pune. Leave out for the latest changes.'),
     id: text("A change's id, or a fact's id as recall shows it."),
   }, []),
+  tool('what_if_start', 'Open a what-if in this conversation, when the user wants to try something out without it being true yet: "what if I moved to Pune", "suppose I take the Bangalore job". While it is open, what you remember here stays in this conversation only and memory does not change. Not for plans they have decided on, which you just remember.', {
+    name: text('What they try out, in a few words: moving to Pune.'),
+  }),
+  tool('what_if_end', "End this conversation's what-if. keep true when they say to keep it or that it is decided: what was tried out goes into memory. keep false when they let it go: none of it is kept.", {
+    keep: { type: 'boolean', description: 'true to put what was tried out into memory, false to let it go.' },
+  }),
 ];
 
 export const START_WORK = tool('start_work', "Give a job to Vivianne on the user's computer, or on a cloud machine when that is off. Only for writing code, working in their projects, and making or changing files. Not for their apps, mail or questions. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {

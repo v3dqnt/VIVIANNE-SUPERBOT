@@ -239,6 +239,17 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
       deps.schedule(desk.world().reminders);
     },
+    /** Keeps or lets go of a what-if, from the Memory screen. Its conversation is told. */
+    async endWhatIf(id: string, keep: boolean) {
+      const open = desk.world().whatIfs.find((w) => w.id === id);
+      const done = await hands.endWhatIf(id, keep);
+      if (done.failed && !done.text.startsWith('Kept')) throw new Error(done.text.replace(/^Error: /, ''));
+      if (open && desk.thread(open.thread)) desk.say(open.thread, done.text);
+      return done.text;
+    },
+    /** Takes a fact back from the Memory or History screen. `later`: it waits for a connection. */
+    forget: hands.forgetKnown,
+    erase: hands.eraseKnown,
     pause: (paused: boolean) => desk.set({ paused }),
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),

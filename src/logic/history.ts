@@ -44,5 +44,56 @@ export function commits(value: unknown): Commit[] {
     .slice(-MOST_COMMITS);
 }
 
+/** Why, when the person did it themselves on the Memory screen rather than said it. */
+export const BY_HAND = 'Done on the Memory screen';
+
+/** The facts that a later commit took back, so that they are not offered to be taken back again. */
+export function taken(history: Commit[]): Set<string> {
+  return new Set(history.filter((c) => c.kind === 'forget' && c.fact).map((c) => c.fact!));
+}
+
 /** What it did, as a word. */
 export const DID: Record<Commit['kind'], string> = { remember: 'Remembered', forget: 'Forgot', answer: 'Settled' };
+
+/** Something said in a what-if: it holds only in that conversation, until it is kept or let go. */
+export type Guess = { id: string; at: number; about: string; text: string; /** Their lines when it was said, for memory to judge it by once it is kept. */ lines: string[] };
+/** A what-if: a conversation where what they say is tried out, not kept. Kept, its guesses go into memory the usual way. */
+export type WhatIf = { id: string; thread: string; at: number; name: string; guesses: Guess[] };
+
+export const MOST_WHAT_IFS = 10;
+export const MOST_GUESSES = 30;
+const MOST_NAME = 80;
+const MOST_LINES = 5;
+const MOST_LINE = 300;
+
+/** A what-if's name, one short line. */
+export const nameOfWhatIf = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, MOST_NAME) : '');
+/** Their latest lines, cut short, kept with a guess. */
+export const linesOf = (lines: string[]) => lines.map((l) => l.trim().replace(/\s+/g, ' ').slice(0, MOST_LINE)).filter(Boolean).slice(-MOST_LINES);
+
+/** The open what-if of a conversation, if there is one. */
+export const whatIfOf = (all: WhatIf[], thread: string) => all.find((w) => w.thread === thread);
+
+/** What the model is told in a conversation with an open what-if. */
+export function told(w: WhatIf): string {
+  const guesses = w.guesses.length ? w.guesses.map((g) => `- ${g.id}${g.about ? ` (about ${g.about})` : ''}: ${g.text}`).join('\n') : '- nothing yet';
+  return `A what-if is open in this conversation: "${w.name}". They are trying something out. What is below holds only here: it is not true yet and is not in memory, so do not treat it as known anywhere else. While it is open, remember keeps things here, not in memory. When they say to keep it, call what_if_end with keep true; when they let it go, with keep false.\n${guesses}`;
+}
+
+/** What was kept, read back safely. */
+export function whatIfs(value: unknown): WhatIf[] {
+  if (!Array.isArray(value)) return [];
+  const str = (v: unknown) => typeof v === 'string';
+  const guess = (g: unknown): Guess | null => {
+    const x = (g && typeof g === 'object' ? g : {}) as Record<string, unknown>;
+    if (!str(x.id) || typeof x.at !== 'number' || !str(x.about) || !str(x.text) || !Array.isArray(x.lines)) return null;
+    return { id: x.id as string, at: x.at, about: x.about as string, text: x.text as string, lines: linesOf(x.lines.filter(str) as string[]) };
+  };
+  return value
+    .flatMap((w): WhatIf[] => {
+      const x = (w && typeof w === 'object' ? w : {}) as Record<string, unknown>;
+      if (!str(x.id) || !str(x.thread) || typeof x.at !== 'number' || !nameOfWhatIf(x.name) || !Array.isArray(x.guesses)) return [];
+      return [{ id: x.id as string, thread: x.thread as string, at: x.at, name: nameOfWhatIf(x.name), guesses: x.guesses.map(guess).filter((g) => g !== null).slice(-MOST_GUESSES) }];
+    })
+    .slice(-MOST_WHAT_IFS);
+}

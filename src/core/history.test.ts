@@ -1,7 +1,7 @@
 import { assistant } from './assistant';
-import { fakeDeps, fakeDisk } from './fakes';
+import { fakeDeps, fakeDisk, type Step } from './fakes';
 import type { Deed, MemoryClient } from './memory';
-import { blame, commit, commits, MOST_COMMITS, type Commit } from '../logic/history';
+import { blame, BY_HAND, commit, commits, linesOf, MOST_COMMITS, nameOfWhatIf, taken, told, whatIfs, type Commit } from '../logic/history';
 
 const last = (bot: Awaited<ReturnType<typeof assistant>>) => bot.world().threads.find((t) => t.id === bot.world().current)!.messages.at(-1)!;
 
@@ -77,4 +77,93 @@ test('a change that waits for a connection is a commit too, and one the service 
   reply = { text: 'Not filed.', failed: true };
   await bot.send({ text: 'I like rain' });
   expect(bot.world().history).toHaveLength(1);
+});
+
+test('in a what-if, what is said stays in its conversation, and keeping it puts it into memory with their lines', async () => {
+  const memory = fakeMemory((deed) => (deed.do === 'remember' ? { text: 'Saved.', id: `f-${String(deed.args.text).length}` } : deed.do === 'note' ? null : { text: 'Done.' }));
+  const script: Step[] = [
+    { calls: [['what_if_start', { name: 'moving to Pune' }], ['what_if_start', { name: 'again' }]] }, 'Let us try it.',
+    { calls: [['remember', { text: 'I live in Pune', about: 'me' }]] }, 'Then your commute is 20 minutes.',
+    'In Pune you would be near Priya.',
+  ];
+  const { deps, asked } = fakeDeps(script, { memory: () => memory.client });
+  const bot = await assistant(deps);
+  await bot.adopt('u1');
+  await bot.send({ text: 'What if I moved to Pune?' });
+  expect(last(bot).steps).toEqual([{ text: 'What if: moving to Pune', failed: false }, { text: 'What if: again', failed: true }]);
+  await bot.send({ text: 'Say I live in Pune now' });
+  expect(memory.wrote.filter((d) => d.do === 'remember' || d.do === 'note' || d.do === 'learn')).toEqual([]);
+  const [open] = bot.world().whatIfs;
+  expect(open).toMatchObject({ name: 'moving to Pune', guesses: [{ text: 'I live in Pune', about: 'me', lines: ['What if I moved to Pune?', 'Say I live in Pune now'] }] });
+  await bot.send({ text: 'Who is near?' });
+  const system = asked.at(-1)!.talk[0]!.content!;
+  expect(system).toContain('A what-if is open in this conversation: "moving to Pune"');
+  expect(system).toContain(`- ${open!.guesses[0]!.id} (about me): I live in Pune`);
+  // Another conversation is not told what was tried out.
+  bot.newChat();
+  script.push('Hello.');
+  await bot.send({ text: 'Hi' });
+  expect(asked.at(-1)!.talk[0]!.content).not.toContain('I live in Pune');
+  expect(asked.at(-1)!.talk[0]!.content).toContain('- what-if, open in its own conversation: moving to Pune, 1 tried out');
+  // Kept from the screen: written the usual way, judged by the lines it came from.
+  expect(await bot.endWhatIf(open!.id, true)).toBe('Kept: 1 of 1 went into memory.');
+  expect(memory.wrote.at(-1)).toEqual({ do: 'remember', args: { text: 'I live in Pune', about: 'me' }, heard: { lines: ['What if I moved to Pune?', 'Say I live in Pune now'], answered: [] } });
+  expect(bot.world().whatIfs).toEqual([]);
+  expect(bot.world().history.at(-1)).toMatchObject({ kind: 'remember', text: 'I live in Pune', fact: 'f-14', why: 'Say I live in Pune now', thread: open!.thread });
+  expect(bot.world().log[0]).toMatchObject({ title: 'Kept the what-if: moving to Pune', detail: '1 of 1 went into memory.', thread: open!.thread });
+  expect(bot.world().threads.find((t) => t.id === open!.thread)!.messages.at(-1)!.text).toBe('Kept: 1 of 1 went into memory.');
+  await expect(bot.endWhatIf(open!.id, true)).rejects.toThrow('not open any more');
+});
+
+test('a what-if let go of in words leaves memory as it was, and one of its things can be taken out first', async () => {
+  const memory = fakeMemory(() => null);
+  const script: Step[] = [
+    { calls: [['what_if_start', { name: 'taking the Bangalore job' }], ['remember', { text: 'I work in Bangalore' }], ['remember', { text: 'I rent in Indiranagar' }]] }, 'Ok.',
+  ];
+  const { deps } = fakeDeps(script, { memory: () => memory.client });
+  const bot = await assistant(deps);
+  await bot.adopt('u1');
+  await bot.send({ text: 'Suppose I take the Bangalore job' });
+  const [first] = bot.world().whatIfs[0]!.guesses;
+  script.push({ calls: [['forget', { id: first!.id }]] }, 'Taken out.', { calls: [['what_if_end', { keep: false }], ['what_if_end', { keep: true }]] }, 'Let go.');
+  await bot.send({ text: 'Not that part' });
+  expect(bot.world().whatIfs[0]!.guesses.map((g) => g.text)).toEqual(['I rent in Indiranagar']);
+  await bot.send({ text: 'Forget the whole idea' });
+  expect(last(bot).steps).toEqual([{ text: 'Let go of the what-if: taking the Bangalore job', failed: false }, { text: 'What if', failed: true }]);
+  expect(memory.wrote.filter((d) => d.do === 'remember' || d.do === 'forget')).toEqual([]);
+  expect(bot.world().whatIfs).toEqual([]);
+  expect(bot.world().log[0]).toMatchObject({ title: 'Let go of the what-if: taking the Bangalore job', detail: 'Nothing of it went into memory.' });
+});
+
+test('what is taken back on the Memory screen is in the history too, as done by them', async () => {
+  const memory = fakeMemory(() => ({ text: 'Done.' }));
+  const erased: string[] = [];
+  (memory.client as unknown as { erase: (p: string) => Promise<void> }).erase = async (p) => void erased.push(p);
+  const { deps, asked } = fakeDeps([{ calls: [['memory_history', {}]] }, 'You took it back yourself.'], { memory: () => memory.client });
+  const bot = await assistant(deps);
+  await bot.adopt('u1');
+  expect(await bot.forget('life', { id: 'f1', same: ['f2'], about: 'Priya', text: 'Priya lives in Delhi' })).toBe('done');
+  expect(memory.wrote).toEqual([{ do: 'forget', args: { id: 'f1' } }, { do: 'forget', args: { id: 'f2' } }]);
+  await bot.erase('code');
+  expect(erased).toEqual(['code']);
+  expect(bot.world().history).toMatchObject([
+    { kind: 'forget', about: 'Priya', text: 'Priya lives in Delhi', fact: 'f1', why: BY_HAND, thread: '' },
+    { kind: 'forget', text: 'Everything about your projects', why: BY_HAND },
+  ]);
+  expect(bot.world().log.map((e) => e.title)).toEqual(['Forgot: Everything about your projects', 'Forgot: Priya lives in Delhi']);
+  await bot.send({ text: 'Why did you forget Priya?' });
+  expect(asked[1]!.talk.at(-1)!.content).toContain('Priya lives in Delhi. They did it themselves on the Memory screen.');
+  memory.client.write = async () => [{ text: 'No such fact.', failed: true }];
+  await expect(bot.forget('life', { id: 'x', about: '', text: 'x' })).rejects.toThrow('No such fact.');
+  expect(bot.world().history).toHaveLength(2);
+});
+
+test('what-ifs are read back safely, and a fact taken back is known as such', () => {
+  const good = { id: 'a', thread: 't', at: 1, name: 'moving', guesses: [{ id: 'g', at: 1, about: '', text: 'x', lines: ['l', 7] }, { id: 'h' }] };
+  expect(whatIfs([good, { id: 'b', thread: 't', at: 1, name: '  ', guesses: [] }, null, 'x'])).toEqual([{ ...good, guesses: [{ id: 'g', at: 1, about: '', text: 'x', lines: ['l'] }] }]);
+  expect(whatIfs({})).toEqual([]);
+  expect(nameOfWhatIf(`  moving\n to ${'x'.repeat(100)}`)).toHaveLength(80);
+  expect(linesOf(['a', ' ', 'b', 'c', 'd', 'e', 'f   g'])).toEqual(['b', 'c', 'd', 'e', 'f g']);
+  expect([...taken([one('a', 'P', 'p', 'f1'), { ...one('b', 'P', 'p', 'f1'), kind: 'forget' }])]).toEqual(['f1']);
+  expect(told({ id: 'w', thread: 't', at: 0, name: 'n', guesses: [] })).toContain('- nothing yet');
 });
