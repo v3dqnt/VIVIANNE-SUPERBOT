@@ -48,10 +48,11 @@ test('when the answer comes, it tells them what it says', async () => {
 
 test('stopping what it asked ends its watch too, by either id, from the model or from a screen', async () => {
   const { apps } = fakeApps(() => ({ ok: true, text: 'no mail' }));
-  const script: Step[] = [{ calls: [['ask_for_me', ask]] }, 'Ready.', { calls: [['ask_for_me', ask]] }, 'Ready.'];
+  const work = { ...ask, send_args: { ...ask.send_args, recipient_email: 'priya@work.example.com' } };
+  const script: Step[] = [{ calls: [['ask_for_me', ask]] }, 'Ready.', { calls: [['ask_for_me', work]] }, 'Ready.'];
   const { bot } = await start(script, { apps: () => apps });
   await bot.send({ text: 'Ask Priya when the lease starts' });
-  await bot.send({ text: 'And ask her again' });
+  await bot.send({ text: 'And at her work address' });
   expect([bot.world().asks.length, bot.world().watches.length]).toEqual([2, 2]);
   const [one, two] = bot.world().asks;
   script.push({ calls: [['stop_keeping', { id: one!.id }]] }, 'Stopped.');
@@ -95,7 +96,104 @@ test('what it asked shows with what it keeps', async () => {
   await bot.send({ text: 'Anything from Priya?' });
   const system = String(asked.at(-1)!.talk[0]!.content);
   expect(system).toContain(`- asked for them ${bot.world().asks[0]!.id}`);
-  expect(system).toContain('Priya, when the lease starts (waits for the answer)');
+  expect(system).toContain('Priya, when the lease starts (the message waits for their Send)');
   expect(system).not.toContain('- eye on');
   expect(ran).toHaveLength(1);
+});
+
+const settle = () => new Promise((done) => setTimeout(done, 5));
+
+test('once the answer is told it stops watching by itself, and keeps the answer to be seen', async () => {
+  let inbox = 'no mail';
+  const { apps, ran } = fakeApps(() => ({ ok: true, text: inbox }));
+  const { bot, clock, asked } = await start([{ calls: [['ask_for_me', ask]] }, 'Ready.', 'Sent.', 'NOTHING', 'NOTHING', 'Priya says the lease starts on 1 February.'], { apps: () => apps });
+  await bot.send({ text: 'Ask Priya when the lease starts' });
+  await bot.approve(bot.world().waiting.items[0]!.id);
+  await settle();
+  expect(bot.world().asks[0]).toMatchObject({ sent: clock.now });
+  await bot.tick();
+  // Something else from Priya first: not the answer, so it goes on watching.
+  clock.now += 16 * 60_000;
+  inbox = 'Priya: happy new year';
+  await bot.tick();
+  expect(asked.at(-1)!.talk[1]!.content).toContain('You asked Priya for them: when the lease starts. If what came is that answer');
+  expect(bot.world().watches).toHaveLength(1);
+  clock.now += 16 * 60_000;
+  inbox = 'Priya: it starts on 1 February';
+  await bot.tick();
+  expect(last(bot).text).toBe('Priya says the lease starts on 1 February.');
+  expect(bot.world().watches).toEqual([]);
+  expect(bot.world().asks[0]).toMatchObject({ answer: 'Priya says the lease starts on 1 February.', answered: clock.now });
+  expect(bot.world().log[0]).toMatchObject({ title: 'Answered: Priya', detail: 'when the lease starts. It stopped watching.' });
+  const looks = ran.length;
+  clock.now += 60 * 60_000;
+  await bot.tick();
+  expect(ran).toHaveLength(looks);
+});
+
+test('nothing is looked for before their Send', async () => {
+  let inbox = 'no mail';
+  const { apps, ran } = fakeApps(() => ({ ok: true, text: inbox }));
+  const { bot, clock, asked } = await start([{ calls: [['ask_for_me', ask]] }, 'Ready.', 'NOTHING'], { apps: () => apps });
+  await bot.send({ text: 'Ask Priya when the lease starts' });
+  await bot.tick();
+  clock.now += 30 * 60_000;
+  inbox = 'Priya: something';
+  await bot.tick();
+  expect(ran).toHaveLength(1);
+  expect(asked).toHaveLength(3);
+});
+
+test('the letter written again after changes carries what was asked, and its Send counts', async () => {
+  const { apps } = fakeApps(() => ({ ok: true, text: 'no mail' }));
+  const again = { ...ask.send_args, body: 'Hi Priya, could you tell me when the lease starts? Asha' };
+  const { bot } = await start([{ calls: [['ask_for_me', ask]] }, 'Ready.', { calls: [['use_app', { tool: 'GMAIL_SEND_EMAIL', args: again }]] }, 'Changed it.', 'Sent.'], { apps: () => apps });
+  await bot.send({ text: 'Ask Priya when the lease starts' });
+  const first = bot.world().waiting.items[0]!.id;
+  bot.revise(first, 'more polite');
+  expect(bot.world().asks[0]).toMatchObject({ revised: true });
+  await settle();
+  const second = bot.world().waiting.items[0]!;
+  expect(second).toMatchObject({ args: again });
+  expect(bot.world().asks[0]).toMatchObject({ card: second.id, revised: false });
+  await bot.approve(second.id);
+  expect(bot.world().asks[0]!.sent).toBeDefined();
+  expect(bot.world().log.map((e) => e.title)).toContain('Asked Priya for you');
+});
+
+test('it stops by itself when the message was never sent, or no answer came in a week', async () => {
+  const { apps } = fakeApps(() => ({ ok: true, text: 'no mail' }));
+  const { bot, clock } = await start([{ calls: [['ask_for_me', ask]] }, 'Ready.', { calls: [['ask_for_me', { ...ask, who: 'Ravi', send_args: { ...ask.send_args, recipient_email: 'ravi@example.com' } }]] }, 'Ready.', 'Sent.', 'NOTHING'], { apps: () => apps });
+  await bot.send({ text: 'Ask Priya when the lease starts' });
+  await bot.send({ text: 'Ask Ravi too' });
+  await bot.approve(bot.world().waiting.items.at(-1)!.id);
+  // The card for Priya's message is past its day.
+  clock.now += 25 * 60 * 60_000;
+  bot.world().waiting.items.splice(0);
+  await bot.tick();
+  expect(bot.world().asks.find((a) => a.who === 'Priya')).toMatchObject({ ended: 'The message was never sent, so no answer is coming.' });
+  clock.now += 7 * 24 * 60 * 60_000;
+  await bot.tick();
+  expect(bot.world().asks.find((a) => a.who === 'Ravi')).toMatchObject({ ended: 'No answer in a week, so it stopped watching.' });
+  expect(bot.world().watches).toEqual([]);
+  expect(bot.world().log[0]).toMatchObject({ title: 'Asked Ravi: no answer', state: 'failed' });
+});
+
+test('a message that did not go ends the ask', async () => {
+  const { apps } = fakeApps((right) => (right === 'all' ? { ok: false, refused: false, text: 'Gmail is down' } : { ok: true, text: 'no mail' }));
+  const { bot } = await start([{ calls: [['ask_for_me', ask]] }, 'Ready.', 'It did not go.'], { apps: () => apps });
+  await bot.send({ text: 'Ask Priya when the lease starts' });
+  await bot.approve(bot.world().waiting.items[0]!.id);
+  expect(bot.world().asks[0]).toMatchObject({ ended: 'The message did not go, so no answer is coming.' });
+  expect(bot.world().watches).toEqual([]);
+});
+
+test('a second letter to the same person in place of the first ends the first ask', async () => {
+  const { apps } = fakeApps(() => ({ ok: true, text: 'no mail' }));
+  const { bot } = await start([{ calls: [['ask_for_me', ask]] }, 'Ready.', { calls: [['ask_for_me', { ...ask, question: 'the rent' }]] }, 'Ready.'], { apps: () => apps });
+  await bot.send({ text: 'Ask Priya when the lease starts' });
+  await bot.send({ text: 'No, ask her about the rent' });
+  expect(bot.world().waiting.items).toHaveLength(1);
+  expect(bot.world().asks.map((a) => [a.question, a.ended])).toEqual([['when the lease starts', 'Its message was written again, to ask: the rent'], ['the rent', undefined]]);
+  expect(bot.world().watches).toHaveLength(1);
 });

@@ -13,6 +13,7 @@ import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
 import { stopped } from './world';
+import { relinked, settled } from '../logic/asks';
 import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
 import type { By } from './places';
@@ -73,7 +74,9 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         // Written again, it takes the place of the one before it.
         const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
         for (const n of old) desk.approved(n.id);
-        desk.needs(ruled(slug), args as Json, turn.thread, '');
+        const made = desk.needs(ruled(slug), args as Json, turn.thread, '');
+        // Something asked for them goes on with the letter written in its place.
+        desk.set({ asks: relinked(desk.world().asks, turn.thread, ruled(slug), old.map((n) => n.id), made) });
         return { text: `Not sent yet: they see it on a card here, with Send, Revise and Cancel. Say in one short line that it is ready${turn.aloud ? ', who it is for and what it says in short' : ', and do not repeat it'}.`, step: `${spoken(slug)} is ready for you to send` };
       }
       desk.needs(ruled(slug), args as Json, turn.thread, `It wants to do this in ${spoken(slug).split(':')[0]}.`);
@@ -170,8 +173,11 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
       return { ...sent, step };
     }
     const id = deps.uuid().slice(0, 8);
-    desk.set({ asks: [...desk.world().asks, { id, who, question, watch: kept.id, at: deps.now(), ...(card ? { card } : {}) }] });
-    return { text: `${sent.text}\nOnce it is sent, you watch for the answer (id ${id}) and tell them what it says.`, step: `${sent.step}. Then I watch for the answer.`, ...(sent.card ? { card: sent.card } : {}) };
+    // A letter to the same person written in place of an earlier one takes its card: that ask has no message any more.
+    for (const a of desk.world().asks.filter((x) => card !== undefined && x.card === card && !x.sent)) desk.set(settled(desk.world(), a.id, { ended: `Its message was written again, to ask: ${question}` }));
+    desk.set({ asks: [...desk.world().asks, { id, who, question, watch: kept.id, at: deps.now(), thread: turn.thread, tool: ruled(send), ...(card ? { card } : {}) }] });
+    desk.log(`Asking ${who} for you`, `${question}. The message waits for your Send.`, 'done', turn.thread);
+    return { text: `${sent.text}\nOnce they press Send, you watch for the answer (id ${id}) and tell them what it says. It stops by itself once the answer is told, or after a week.`, step: `${sent.step}. Then I watch for the answer.`, ...(sent.card ? { card: sent.card } : {}) };
   }
 
   /** Their dictionary: kept as written, once each whatever the case, newest last. */

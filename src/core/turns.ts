@@ -8,6 +8,7 @@ import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
+import { isOpen } from '../logic/asks';
 import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
@@ -91,7 +92,7 @@ export function keeping(desk: Desk): string {
   const all = [
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
     ...watches.filter((w) => !asks.some((a) => a.watch === w.id)).map((w) => `- eye on ${w.id}: ${w.why}`),
-    ...asks.map((a) => `- asked for them ${a.id}, ${stamp(a.at)}: ${a.who}, ${a.question} (waits for the answer)`),
+    ...asks.filter(isOpen).map((a) => `- asked for them ${a.id}, ${stamp(a.at)}: ${a.who}, ${a.question} (${a.sent ? 'sent, waits for the answer' : 'the message waits for their Send'})`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
   const { words } = desk.world();

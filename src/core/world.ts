@@ -59,8 +59,19 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean; /** It comes again at the same time. */ every?: Every };
 /** A check, with why it is there and the thread its news goes to. */
 export type Watch = Check & { id: string; why: string; thread: string };
-/** Something it asked someone for them: the message waits for their Send, and `watch` looks for the answer. */
-export type Ask = { id: string; who: string; question: string; watch: string; at: number; /** The card its message waits on. */ card?: number };
+/**
+ * Something it asked someone for them: the message waits for their Send, and `watch` looks for the answer once it went.
+ * Once answered or ended it is kept a while to be seen, and its watch is gone.
+ */
+export type Ask = {
+  id: string; who: string; question: string; watch: string; at: number;
+  /** Where it was asked, and the tool that sends its message. */ thread?: string; tool?: string;
+  /** The card its message waits on. */ card?: number;
+  /** They asked for changes: the card written again in its place takes over. */ revised?: boolean;
+  /** When their Send went. */ sent?: number;
+  /** What they were told when the answer came, and when. */ answer?: string; answered?: number;
+  /** Why it stopped without an answer. */ ended?: string;
+};
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });

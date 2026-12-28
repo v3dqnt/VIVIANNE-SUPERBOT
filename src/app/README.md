@@ -8,6 +8,7 @@
 - `computer.tsx`: devices of the account, and connecting a computer. One that is off stays listed, with when it was last seen.
 - `apps.tsx`: other apps, through the account: connected, common, and a search over all.
 - `memory.tsx`: what is known, and taking it back.
+- `asked.tsx`: what it asked others for you, from Activity: what waits for your Send or the answer, and what came back.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.

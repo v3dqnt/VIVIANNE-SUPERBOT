@@ -44,6 +44,9 @@ const QUIET = `If none of it is worth hearing now, reply with only ${NOTHING}.`;
 
 export const changed = (why: string, before: string, after: string) =>
   `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${RING} ${QUIET}`;
+/** Said beside what changed where the answer to something asked for them may come. */
+export const answerOf = (who: string, question: string) =>
+  `You asked ${who} for them: ${question}. If what came is that answer, tell them what it says in a line or two, and that it is from ${who}. If it is not the answer, reply with only ${NOTHING}: you go on watching.`;
 export const finished = (title: string, result: string) =>
   `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
 export const due = (what: string, call: boolean) =>

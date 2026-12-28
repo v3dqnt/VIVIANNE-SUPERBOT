@@ -6,6 +6,7 @@ import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
+import { onCard, settled } from '../logic/asks';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -198,6 +199,12 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
       const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
+      // What it asked someone for them: from now on the answer can come.
+      const ask = onCard(desk.world().asks, id);
+      if (ask && ran.ok) {
+        desk.set({ asks: desk.world().asks.map((a) => (a === ask ? { ...a, sent: deps.now() } : a)) });
+        desk.log(`Asked ${ask.who} for you`, `${ask.question}. It watches for the answer.`, 'done', thread);
+      } else if (ask) desk.set(settled(desk.world(), ask.id, { ended: 'The message did not go, so no answer is coming.' }));
       void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2, undefined, card ? [card] : undefined);
     },
     /** Not as it is: it writes the letter again, with what the person wants changed. What was written is gone, so it cannot be sent any more. */
@@ -206,13 +213,18 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (!item) throw new Error('That draft is no longer open.');
       const slug = slugOf(item.tool);
       desk.log(spoken(slug), 'You asked for changes.', 'done', item.thread);
+      // The letter written in its place carries what was asked.
+      desk.set({ asks: desk.world().asks.map((a) => (a === onCard(desk.world().asks, id) ? { ...a, revised: true } : a)) });
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
       void turns.goOn(thread, `(They want this changed before it is sent: ${wish}\nNothing was sent. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it.)`, 2);
     },
     refuse(id: number) {
       const item = desk.approved(id);
       // Not sent, so no answer is coming.
-      for (const ask of desk.world().asks.filter((a) => a.card === id)) desk.set(stopped(desk.world(), ask.id));
+      for (const ask of desk.world().asks.filter((a) => a.card === id && !a.sent)) {
+        desk.set(stopped(desk.world(), ask.id));
+        desk.log(`Asked ${ask.who}`, 'You cancelled the message, so it does not wait for an answer.', 'done', ask.thread);
+      }
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
     /** What the person does on a card. */

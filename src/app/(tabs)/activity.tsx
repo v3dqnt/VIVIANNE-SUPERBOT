@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { type Day, week } from '../../logic/days';
+import { isOpen, spokenAsk } from '../../logic/asks';
 import { record, spokenRecord } from '../../logic/record';
 import { spokenEvery } from '../../logic/repeat';
 import { clock, day as nameOf } from '../../logic/when';
@@ -104,6 +105,7 @@ export default function Activity() {
   const works = useWorld((w) => w.works);
   const watches = useWorld((w) => w.watches);
   const reminders = useWorld((w) => w.reminders);
+  const asks = useWorld((w) => w.asks);
   const log = useWorld((w) => w.log);
   const threads = useWorld((w) => w.threads);
   const [now, setNow] = useState(Date.now);
@@ -115,6 +117,9 @@ export default function Activity() {
   const shown = days.find((d) => d.start === picked) ?? days.at(-1)!;
   const isToday = shown.start === today;
   const running = works.filter((w) => w.state === 'running');
+  const asking = asks.filter(isOpen);
+  // What waits for an answer shows with what was asked.
+  const looking = watches.filter((w) => !asks.some((a) => a.watch === w.id));
   const go = (thread?: string) => {
     if (thread) void bot.open(thread).then(() => router.navigate('/'), () => {});
   };
@@ -154,9 +159,17 @@ export default function Activity() {
             </T>
           )}
         </Section>
-        {isToday && !!watches.length && (
+        {isToday && (
+          <Section title="Asked for you">
+            {asking.map((a) => (
+              <Row key={a.id} icon={a.sent ? 'clock' : 'send'} title={`${a.who}: ${a.question}`} detail={spokenAsk(a)} tone={a.sent ? 'muted' : 'warning'} action={<Round label={`Stop waiting for ${a.who}`} icon="close" onPress={() => bot.stopKeeping(a.id)} />} />
+            ))}
+            <Row icon="inbox" title={asking.length ? 'Everything asked for you' : asks.length ? 'What came back' : 'Nothing asked yet'} detail={asks.length ? undefined : 'Say: ask Priya when the lease starts'} onPress={() => router.push('/asked')} />
+          </Section>
+        )}
+        {isToday && !!looking.length && (
           <Section title="Watching">
-            {watches.map((w) => (
+            {looking.map((w) => (
               <Row key={w.id} icon="search" title={w.why} detail={`Looks ${every(w.every_minutes)}`} action={<Round label={`Stop: ${w.why}`} icon="close" onPress={() => bot.stopKeeping(w.id)} />} />
             ))}
           </Section>

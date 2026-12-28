@@ -6,6 +6,7 @@ import type { Json } from '../bot/rust';
 import type { Verdict } from '../bot/unattended';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
+import { isOpen, overdue, settled } from '../logic/asks';
 import { afterDue } from '../logic/repeat';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
@@ -14,7 +15,7 @@ import type { News } from './world';
 import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
-import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
+import { AHEAD, answerOf, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
@@ -75,12 +76,22 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     desk.set({ news: [...desk.world().news.filter((n) => n.key !== news.key), next].slice(-MOST_NEWS) });
   }
 
+  /** The open ask whose answer this news may be. */
+  const askOf = (news: News) => desk.world().asks.find((a) => isOpen(a) && a.sent && news.key === `watch:${a.watch}`);
+
   async function think() {
     for (const news of desk.world().news) {
       const old = deps.now() - news.at > NEWS_MS;
-      const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after);
+      const ask = askOf(news);
+      const base = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after);
+      const trigger = ask ? `${base}\n${answerOf(ask.who, ask.question)}` : base;
+      // Once the answer is told, nothing more is watched for it.
+      const heard = ask ? (said: string) => {
+        desk.set(settled(desk.world(), ask.id, { answer: said, at: deps.now() }));
+        desk.log(`Answered: ${ask.who}`, `${ask.question}. It stopped watching.`, 'done', ask.thread);
+      } : undefined;
       // Without a connection the others would not fare better: they wait for the next time.
-      if (!old && !(await wake(news.thread, trigger, news.about, news.title))) return;
+      if (!old && !(await wake(news.thread, trigger, news.about, ask ? `The answer from ${ask.who}` : news.title, heard))) return;
       desk.set({ news: desk.world().news.filter((n) => n !== news) });
       await desk.save();
     }
@@ -90,7 +101,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
    * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
    * could not, and this waits.
    */
-  async function wake(thread: string, trigger: string, about: string, title: string): Promise<boolean> {
+  /** `heard`: told what it said, when it said something. */
+  async function wake(thread: string, trigger: string, about: string, title: string, heard?: (said: string) => void): Promise<boolean> {
     const sarvam = deps.sarvam();
     const me = bot();
     if (!sarvam || stopped() || problems(me).length) return false;
@@ -140,6 +152,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     } else if (halt?.verdict !== 'Paused') {
       if (translates(deps.language()) && !isNothing(withoutCall(text))) text = `${callsFor(text) ? 'CALL: ' : ''}${(await written(sarvam, withoutCall(text), deps.language())).text}`;
       desk.log(title, deliver(thread, text) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
+      if (!isNothing(withoutCall(text))) heard?.(withoutCall(text));
     }
     await desk.save();
     return halt?.verdict !== 'Paused';
@@ -224,9 +237,16 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const bad = desk.world().watches.filter((w) => !read.includes(w.tool));
     if (bad.length) desk.set({ watches: desk.world().watches.filter((w) => read.includes(w.tool)) });
     for (const w of bad) desk.log(`Stopped: ${w.why}`, 'That tool does more than read.', 'failed');
+    for (const { id, why } of overdue(desk.world().asks, desk.world().waiting.items.map((n) => n.id), deps.now())) {
+      const ask = desk.world().asks.find((a) => a.id === id)!;
+      desk.set(settled(desk.world(), id, { ended: why }));
+      desk.log(`Asked ${ask.who}: no answer`, why, 'failed', ask.thread);
+    }
     if (!apps || stopped() || problems(bot()).length) return;
+    // An answer cannot come before their Send.
+    const unsent = new Set(desk.world().asks.filter((a) => isOpen(a) && !a.sent).map((a) => a.watch));
     for (const w of desk.world().watches) {
-      if (!desk.limits((ledger) => ledger.due(w, deps.now()))) continue;
+      if (unsent.has(w.id) || !desk.limits((ledger) => ledger.due(w, deps.now()))) continue;
       const slug = slugOf(w.tool);
       const ran = await apps.run('look', slug, w.args as Record<string, unknown>).catch(() => null);
       if (ran && !ran.ok && ran.refused) hands.met(slug, false);
