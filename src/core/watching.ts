@@ -23,11 +23,16 @@ export type LiveRun = {
   on?: string;
   /** The conversation it shows in, if any. */
   thread?: string;
+  /** When it began, and when it was first seen to have ended. */
+  started?: number;
+  ended?: number;
 };
 
 export interface LiveSource {
   /** What is going on now. */
   runs(): LiveRun[];
+  /** What ended lately, newest first, to look back at. */
+  ended?(): LiveRun[];
   /** Hears one run as it changes, at once with how it is now. Gives the way to stop hearing it. */
   subscribe(id: string, on: (run: LiveRun) => void): () => void;
   pause?(id: string): Promise<void>;
@@ -37,6 +42,9 @@ export interface LiveSource {
 
 /** Only a picture the phone may show without loading anything it was not meant to. */
 export const showable = (screen?: string) => !!screen && (/^https:\/\/[^\s]+$/i.test(screen) || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(screen));
+
+/** How many ended runs are shown to look back at. */
+const MOST_ENDED = 10;
 
 const same = (a: LiveRun | null, b: LiveRun | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -60,7 +68,8 @@ export function fromWorks(read: { world(): World; subscribe(run: () => void): ()
     const lines: LiveLine[] = (message?.steps ?? []).map((s, i) => ({ at: at(`step ${i} ${s.text}`), text: s.text, kind: s.failed ? 'error' : 'step' }));
     if (message?.text) lines.push({ at: at('output'), text: message.text, kind: message.failed ? 'error' : 'output' });
     if (message?.doing && work.state === 'running') lines.push({ at: at(`doing ${message.doing}`), text: message.doing, kind: 'step' });
-    return { id: work.id, title: work.title, state: work.state, lines, thread: work.thread, ...(work.on ? { on: work.on } : {}) };
+    const ended = work.state === 'running' ? undefined : at('ended');
+    return { id: work.id, title: work.title, state: work.state, lines, thread: work.thread, started: work.at, ...(ended ? { ended } : {}), ...(work.on ? { on: work.on } : {}) };
   }
 
   const find = (id: string) => {
@@ -71,6 +80,7 @@ export function fromWorks(read: { world(): World; subscribe(run: () => void): ()
   const { stop } = more;
   return {
     runs: () => read.world().works.filter((w) => w.state === 'running').map(runOf),
+    ended: () => read.world().works.filter((w) => w.state !== 'running').sort((a, b) => b.at - a.at).slice(0, MOST_ENDED).map(runOf),
     subscribe(id, on) {
       let last = find(id);
       if (last) on(last);
@@ -91,6 +101,24 @@ export function fromWorks(read: { world(): World; subscribe(run: () => void): ()
       : {}),
   };
 }
+
+/** How long, in words: "under a minute", "6 min", "1 h 5 min". */
+export function spokenLength(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return 'under a minute';
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
+}
+
+/** How long a run took, or has taken so far. Empty when it is not known when it began. */
+export function took(run: LiveRun, now: number): string {
+  if (run.started === undefined) return '';
+  const going = run.state === 'running' || run.state === 'paused';
+  if (going) return `${spokenLength(now - run.started)} so far`;
+  return run.ended ? `took ${spokenLength(run.ended - run.started)}` : '';
+}
+
+/** Whether the screen is near enough its end to follow what comes, as a log does. */
+export const atEnd = ({ offset, content, view }: { offset: number; content: number; view: number }, slack = 80) => content - offset - view <= slack;
 
 /** A source held in memory, for tests and for trying the screen: runs are added and changed by hand. */
 export function memorySource(first: LiveRun[] = [], controls = true) {

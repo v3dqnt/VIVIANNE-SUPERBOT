@@ -1,4 +1,8 @@
-import { fromWorks, memorySource, type LiveRun, showable } from './watching';
+import type { Bot as Computers } from '../client/bot';
+import type { Tell } from '../client/types';
+import { assistant } from './assistant';
+import { fakeDeps } from './fakes';
+import { atEnd, fromWorks, memorySource, type LiveRun, showable, spokenLength, took } from './watching';
 import { empty, type World } from './world';
 
 /** A world that changes by hand, as the assistant's does. */
@@ -29,7 +33,7 @@ test('work going on shows as runs, line by line as it comes, each with when it w
   expect(source.runs().map((r) => r.id)).toEqual(['w1']);
   const heard: LiveRun[] = [];
   const stop = source.subscribe('w1', (r) => heard.push(r));
-  expect(heard).toEqual([{ id: 'w1', title: 'Fix the site', state: 'running', on: 'Cloud', thread: 't1', lines: [{ at: 100, text: 'Sending', kind: 'step' }] }]);
+  expect(heard).toEqual([{ id: 'w1', title: 'Fix the site', state: 'running', on: 'Cloud', thread: 't1', started: 1, lines: [{ at: 100, text: 'Sending', kind: 'step' }] }]);
 
   clock.now = 200;
   read.set({ threads: [thread({ steps: [{ text: 'Read the code', failed: false }, { text: 'Ran the tests', failed: true }], text: 'Half done' })] });
@@ -50,8 +54,9 @@ test('work going on shows as runs, line by line as it comes, each with when it w
   expect(heard.length).toBe(told);
 
   read.set({ works: [{ ...work, state: 'failed' }], threads: [thread({ text: 'It broke', failed: true, streaming: false })] });
-  expect(heard.at(-1)).toMatchObject({ state: 'failed', lines: [{ text: 'It broke', kind: 'error' }] });
+  expect(heard.at(-1)).toMatchObject({ state: 'failed', ended: 300, lines: [{ text: 'It broke', kind: 'error' }] });
   expect(source.runs()).toEqual([]);
+  expect(source.ended!().map((r) => r.id)).toEqual(['w1']);
   stop();
   read.set({ works: [{ ...work, title: 'Renamed' }] });
   expect(heard.at(-1)!.title).toBe('Fix the site');
@@ -102,4 +107,57 @@ test('only a picture that is safe to show is shown', () => {
   expect(showable('file:///etc/hosts')).toBe(false);
   expect(showable('data:text/html;base64,PHNjcmlwdD4=')).toBe(false);
   expect(showable(undefined)).toBe(false);
+});
+
+test('ended work is listed newest first, with how long it took once it was seen to end', () => {
+  const clock = { now: 1000 };
+  const read = worldOf({ works: [{ ...work, id: 'old', at: 1, state: 'done' }, { ...work, id: 'new', at: 50, state: 'failed' }, work], threads: [thread()] });
+  const source = fromWorks(read, { now: () => clock.now });
+  expect(source.ended!().map((r) => r.id)).toEqual(['new', 'old']);
+  expect(source.ended!()[0]).toMatchObject({ started: 50, ended: 1000 });
+  clock.now = 9000;
+  // When it ended is when it was first seen so, and stays that.
+  expect(source.ended!()[0]!.ended).toBe(1000);
+});
+
+test('how long a run took is said in words', () => {
+  expect(spokenLength(30_000)).toBe('under a minute');
+  expect(spokenLength(6 * 60_000 + 5000)).toBe('6 min');
+  expect(spokenLength(65 * 60_000)).toBe('1 h 5 min');
+  expect(spokenLength(120 * 60_000)).toBe('2 h');
+  const run: LiveRun = { id: 'r', title: 'x', state: 'running', lines: [], started: 0 };
+  expect(took(run, 3 * 60_000)).toBe('3 min so far');
+  expect(took({ ...run, state: 'done', ended: 10 * 60_000 }, 99e9)).toBe('took 10 min');
+  expect(took({ ...run, state: 'done' }, 99e9)).toBe('');
+  expect(took({ ...run, started: undefined }, 99e9)).toBe('');
+});
+
+test('the log follows what comes only while it is at its end', () => {
+  expect(atEnd({ offset: 920, content: 1500, view: 500 })).toBe(true);
+  expect(atEnd({ offset: 400, content: 1500, view: 500 })).toBe(false);
+  expect(atEnd({ offset: 0, content: 300, view: 500 })).toBe(true);
+});
+
+test('from a chat message to the work it gave, watched as it goes and listed once it ended', async () => {
+  let tell!: Tell;
+  let end!: () => void;
+  const give = jest.fn((_order: object, t: Tell) => { tell = t; return new Promise<void>((done) => (end = done)); });
+  const machines = [{ id: 'm', name: 'PC', cloud: false, live: true, seen_at: 0, seats: [{ id: 'harness', name: 'Agents', kind: 'agent', models: [{ id: 'claude', name: 'Claude' }] }] }];
+  const computers = { machines: async () => machines, cloud: async () => true, give, follow: jest.fn() } as unknown as Computers;
+  const { deps } = fakeDeps([{ calls: [['start_work', { title: 'Bakery page', task: 'Make a page for my bakery' }]] }, 'It is on its way.', 'NOTHING'], { computers: () => computers });
+  const bot = await assistant(deps);
+  await bot.send({ text: 'Make me a page for my bakery' });
+  const source = fromWorks(bot, { stop: (message) => bot.stop(message) });
+  const [run] = source.runs();
+  expect(run).toMatchObject({ title: 'Bakery page', state: 'running', thread: bot.world().current });
+  const heard: LiveRun[] = [];
+  source.subscribe(run!.id, (r) => heard.push(r));
+  tell({ job: 'j1', doing: 'Writing index.html' });
+  expect(heard.at(-1)!.lines.map((l) => l.text)).toContain('Writing index.html');
+  tell({ text: 'The page is ready.', failed: false });
+  end();
+  await new Promise((done) => setTimeout(done, 5));
+  expect(source.runs()).toEqual([]);
+  expect(source.ended!()[0]).toMatchObject({ title: 'Bakery page', state: 'done', thread: bot.world().current });
+  expect(heard.at(-1)!.lines.at(-1)).toMatchObject({ text: 'The page is ready.', kind: 'output' });
 });

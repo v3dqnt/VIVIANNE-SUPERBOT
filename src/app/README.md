@@ -12,5 +12,5 @@
 - `map.tsx`: the places of one card, on a map that moves.
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.
 - `conversations.tsx`: every conversation of the account. One opens in the chat.
-- `live.tsx`: what is being worked on now, and one run as it goes, with its screen and the controls its source has.
+- `live.tsx`: Work. What is being worked on now and what ended lately; one run as it goes, line by line with times, following the end, with its screen, the controls its source has, how it ended, and the conversation one press away. Opened from Activity and from the eye beside a reply that is working.
 - `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.

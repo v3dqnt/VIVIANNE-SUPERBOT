@@ -1,4 +1,5 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { router } from 'expo-router';
 import { memo, useCallback, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Image, Pressable, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -14,7 +15,7 @@ import { Cards } from './cards/Cards';
 import { Icon, type IconName } from './Icon';
 import { Round, T, usePalette } from './kit';
 import { Copy, Markdown } from './Markdown';
-import { useApp } from './state';
+import { useApp, useWorld } from './state';
 import { view } from './viewing';
 
 /** Messages this far apart get the time between them. */
@@ -131,11 +132,14 @@ function Steps({ steps, streaming }: { steps: NonNullable<Message['steps']>; str
 function Doing({ message }: { message: Message }) {
   const { bot } = useApp();
   const [said, setSaid] = useState('');
+  // Work given to a computer or the cloud can be watched as it goes.
+  const working = useWorld((w) => w.works.some((x) => x.message === message.id && x.state === 'running'));
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 8 }}>
       <T type="small" tone="muted" accessibilityLiveRegion="polite" style={{ flex: 1 }}>
         {said || `${message.doing}…`}
       </T>
+      {!said && working && <Round label="Watch it work" icon="eye" onPress={() => router.push({ pathname: '/live', params: { message: message.id } })} />}
       {!said && (
         <Round
           label="Stop"

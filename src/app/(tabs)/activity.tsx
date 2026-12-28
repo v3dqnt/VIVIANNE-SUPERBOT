@@ -126,8 +126,21 @@ export default function Activity() {
         {isToday && !!running.length && (
           <Section title="Working on">
             {running.map((w) => (
-              <Row key={w.id} icon="eye" title={w.title} label={`Watch it work: ${w.title}`} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => router.push({ pathname: '/live', params: { id: w.id } })} />
+              <Row
+                key={w.id}
+                icon="eye"
+                title={w.title}
+                label={`Watch it work: ${w.title}`}
+                detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`}
+                onPress={() => router.push({ pathname: '/live', params: { id: w.id } })}
+                action={<Round label={`Open the conversation: ${w.title}`} icon="chat" onPress={() => go(w.thread)} />}
+              />
             ))}
+          </Section>
+        )}
+        {isToday && !running.length && works.some((w) => dayOf(w.at) === today) && (
+          <Section title="Work">
+            <Row icon="eye" title="Work done today" detail="How each went, step by step." onPress={() => router.push('/live')} />
           </Section>
         )}
         {isToday && !!reminders.length && (
