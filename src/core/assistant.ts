@@ -5,6 +5,7 @@ import { type Deps, openDesk } from './desk';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
+import { stopping } from '../logic/chains';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -223,7 +224,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         const named = folder || (typeof args.project === 'string' ? args.project : '');
         const task = ready && !ready.into && !ready.spot && named ? `${String(args.task)}\n(They named: ${named})` : String(args.task);
         const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
-        works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
+        const work = works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
+        alone.answered(id, item, { work });
         return;
       }
       const apps = deps.apps();
@@ -232,6 +234,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const ran = await apps.run('all', slug, args).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : 'it did not work' }));
       const card = ran.ok ? (letterCard(slug, args, deps.now()) ?? toCard(slug, args, ran.text)) : null;
       desk.log(spoken(slug), ran.ok ? 'You said yes, and it is done.' : 'You said yes, and it did not work.', ran.ok ? 'done' : 'failed', thread);
+      alone.answered(id, item, { ok: ran.ok });
       void turns.goOn(thread, `(They said yes to ${spoken(slug)} with ${JSON.stringify(args as Json)}. ${ran.ok ? 'It is done.' : 'It did not work.'} Tell them in a few words, and go on if something is left of what they asked.)\n${outside(slug, ran.text)}`, 2, undefined, card ? [card] : undefined);
     },
     /**
@@ -243,6 +246,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (!item) throw new Error('That card is no longer open.');
       const slug = slugOf(item.tool);
       desk.log(spoken(slug), 'You asked for changes.', 'done', item.thread);
+      alone.revising(id, item);
       const thread = item.thread && desk.thread(item.thread) ? item.thread : desk.here();
       const said = `(They want this changed before it is done: ${wish}\nNothing was done. It was ${slug} with ${JSON.stringify(item.args)}. Use ${slug} again with the whole of it, changed, so that they see it, or say why not.)`;
       const before = desk.world().waiting.next;
@@ -257,6 +261,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     },
     refuse(id: number) {
       const item = desk.approved(id);
+      if (item) alone.refused(id, item);
       if (item) desk.log(item.tool === WORK ? 'Work for the computer' : spoken(slugOf(item.tool)), 'You said no.', 'done', item.thread);
     },
     /** Where work belongs, picked on its card. */
@@ -282,9 +287,11 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         void turns.goOn(desk.thread(q.thread) ? q.thread : desk.here(), `(They have connected ${q.app}. Go on with what they wanted from it. If they wanted nothing yet, look at what is new there, tell them the one thing that matters most, and keep an eye on it.)`, 0);
       }
     },
+    /** A reminder, a watch or a chain. A chain goes with what sets it off. */
     stopKeeping(id: string) {
-      const { reminders, watches } = desk.world();
-      desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+      const chain = desk.world().chains.find((c) => c.id === id);
+      desk.set(stopping(desk.world(), id));
+      if (chain) desk.log(`Chain stopped: ${chain.when}`, 'You stopped it.', 'done', chain.thread);
       deps.schedule(desk.world().reminders);
     },
     pause: (paused: boolean) => desk.set({ paused }),

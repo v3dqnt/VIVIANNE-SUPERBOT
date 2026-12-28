@@ -9,10 +9,12 @@ import { fromPaths, fromShape, mapping } from '../logic/cards/view';
 import { lean, watched } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
+import { MOST_CHAINS, MOST_STEPS, spokenSteps, stepsOf, stopping } from '../logic/chains';
 import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
 import type { Desk } from './desk';
+import type { Chain, Waits } from './world';
 import { findWork, workThread } from './finds';
 import { full, pace, seenIn } from './looks';
 import type { Heard } from './memory';
@@ -39,6 +41,8 @@ export type Turn = {
   cardsOnly?: boolean;
   /** What reading tools gave in this turn, for showing it. */
   results?: Map<string, { text: string; from: string }>;
+  /** A step of this chain runs in this turn: a reminder it sets carries the chain, and the next step waits for it. */
+  chain?: { id: string; run: number };
 };
 export type Done = { text: string; /** What the person sees it did. */ step: string; failed?: boolean; card?: Card };
 
@@ -76,7 +80,12 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
       const old = desk.world().waiting.items.filter((n) => n.thread === turn.thread && n.tool === ruled(slug) && replaces(slug, args, fields(n.args)));
       for (const n of old) desk.approved(n.id);
     }
-    desk.needs(ruled(slug), args as Json, turn.thread, why);
+    const made = desk.needs(ruled(slug), args as Json, turn.thread, why);
+    // A chain that waited for the card this one replaces waits for this one.
+    const gone = new Set(desk.world().waiting.items.map((n) => n.id));
+    const chains = desk.world().chains;
+    if (chains.some((c) => c.waits?.kind === 'yes' && !gone.has(c.waits.item) && c.waits.thread === turn.thread && c.waits.tool === ruled(slug)))
+      desk.set({ chains: chains.map((c) => (c.waits?.kind === 'yes' && !gone.has(c.waits.item) && c.waits.thread === turn.thread && c.waits.tool === ruled(slug) ? { ...c, waits: { ...c.waits, item: made } } : c)) });
   }
 
   function propose(turn: Turn, args: Record<string, unknown>): Done {
@@ -85,6 +94,26 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     onCard(turn, made.slug, made.args, made.why);
     return { text: 'Not done: it is on a card here with your reason, and waits for their yes.', step: `${spoken(made.slug)} is suggested` };
   }
+  /**
+   * What comes after, if they asked for it: the steps, or why not. Steps run later with nobody asking, so only the
+   * person's own words may set them, and a step of a chain cannot start another.
+   */
+  function following(turn: Turn, given: unknown): { steps: string[] } | { error: string } {
+    const steps = stepsOf(given);
+    if (!steps) return { error: `Error: at most ${MOST_STEPS} steps. Ask them which matter, or keep the rest for later.` };
+    if (!steps.length) return { steps };
+    if (turn.outside === 2 || turn.chain) return { error: 'Error: what comes after can only come from the person, and text from an app or the web was read. Leave then out, or ask them to say it themselves.' };
+    if (desk.world().chains.length >= MOST_CHAINS) return { error: `Error: at most ${MOST_CHAINS} chains at once. Stop one first.` };
+    return { steps };
+  }
+  /** Kept with its id, so that what sets it off and what it waits for can carry it. */
+  function chain(turn: Turn, when: string, steps: string[], again: boolean, waits?: Waits): Chain {
+    const made: Chain = { id: `c${deps.uuid().replaceAll('-', '').slice(-7)}`, thread: turn.thread, at: deps.now(), when, steps, next: 0, run: 0, again, ...(waits ? { waits } : {}) };
+    desk.set({ chains: [...desk.world().chains, made] });
+    desk.log('Chain set', `When ${when}: ${spokenSteps(steps)}`, 'done', turn.thread);
+    return made;
+  }
+  const chained = (made: Chain | null) => (made ? ` Then, chain ${made.id}: ${spokenSteps(made.steps)}. Each step runs once the one before is done.` : '');
 
   async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
@@ -174,18 +203,26 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const what = text(args.text);
     if (!what || Number.isNaN(at)) return { text: 'Error: it needs text, and in_minutes or at as YYYY-MM-DDTHH:MM.', step: 'A reminder', failed: true };
     if (at <= deps.now()) return { text: 'Error: that time is over.', step: 'A reminder', failed: true };
+    const next = following(turn, args.then);
+    if ('error' in next) return { text: next.error, step: `Reminder: ${what}`, failed: true };
     const id = deps.uuid().slice(0, 8);
     const every = isEvery(args.every) ? args.every : undefined;
-    desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(every ? { every } : {}) }].sort((a, b) => a.at - b.at) });
+    const made = next.steps.length ? chain(turn, `the reminder comes: ${what}`, next.steps, !!every) : null;
+    const carries = made ? { chain: made.id } : turn.chain ? { chain: turn.chain.id, run: turn.chain.run } : {};
+    desk.set({ reminders: [...desk.world().reminders, { id, thread: turn.thread, at, text: what, ...(args.call === true ? { call: true } : {}), ...(args.find_out === true ? { first: true } : {}), ...(every ? { every } : {}), ...carries }].sort((a, b) => a.at - b.at) });
     deps.schedule(desk.world().reminders);
     const often = spokenEvery(every);
-    return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.`, step: `Reminder: ${what}${often ? `, ${often}` : ''}` };
+    return { text: `Set (id ${id})${often ? `, ${often} at the same time` : ''}.${chained(made)}`, step: `Reminder: ${what}${often ? `, ${often}` : ''}${made ? `, then ${made.steps.length === 1 ? 'one step' : `${made.steps.length} steps`}` : ''}` };
   }
 
   async function watch(turn: Turn, args: Record<string, unknown>): Promise<Done> {
     const slug = args.tool;
     const why = text(args.why);
-    const step = `Keeping an eye on: ${why}`;
+    const next = following(turn, args.then);
+    const shown = stepsOf(args.then) ?? [];
+    const step = `Keeping an eye on: ${why}${shown.length ? `, then: ${spokenSteps(shown)}` : ''}`;
+    if ('error' in next) return { text: next.error, step, failed: true };
+    const { steps } = next;
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
     const input = watched(String(slug), fields(args.args));
@@ -198,11 +235,15 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (!first.ok) return { text: outside(slug, first.text), step, failed: true };
     met(slug, true);
     const id = had?.id ?? deps.uuid().slice(0, 8);
-    const made = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: 0, ...(typeof args.call === 'boolean' ? { call: args.call } : {}), seen: seenIn(first.text), cut: !!full(first.text, input), checkedAt: deps.now(), state: 'polling' as const, ...(had?.found ? { found: had.found } : {}) };
+    // Asked for again with no `then`, what it set off before stays.
+    const set = steps.length ? chain(turn, why, steps, true) : null;
+    if (set && had?.chain) desk.set({ chains: desk.world().chains.filter((c) => c.id !== had.chain) });
+    const carried = set?.id ?? had?.chain;
+    const made = { id, why, thread: turn.thread, tool: ruled(slug), args: input as Json, every_minutes: 0, ...(typeof args.call === 'boolean' ? { call: args.call } : {}), seen: seenIn(first.text), cut: !!full(first.text, input), checkedAt: deps.now(), state: 'polling' as const, ...(had?.found ? { found: had.found } : {}), ...(carried ? { chain: carried } : {}) };
     // Kept for the Activity page and the bot's rules; `pace` is what decides.
     const check = { ...made, every_minutes: pace(made) };
     desk.set({ watches: [...desk.world().watches.filter((w) => w !== had), check] });
-    return { text: `Watching (id ${id}), every ${check.every_minutes === 1 ? 'minute' : `${check.every_minutes} minutes`} while the app is open, and about every 15 to 30 minutes when it is closed.`, step };
+    return { text: `Watching (id ${id}), every ${check.every_minutes === 1 ? 'minute' : `${check.every_minutes} minutes`} while the app is open, and about every 15 to 30 minutes when it is closed.${chained(set)}`, step };
   }
 
   function findings(turn: Turn, id: string): Done {
@@ -230,10 +271,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   }
 
   function stop(id: string): Done {
-    const { reminders, watches } = desk.world();
-    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
+    const { reminders, watches, chains } = desk.world();
+    const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why })), ...chains.map((c) => ({ id: c.id, what: `when ${c.when}, ${spokenSteps(c.steps)}` }))].find((x) => x.id === id);
     if (!found) return { text: 'Error: nothing has that id.', step: 'Stop', failed: true };
-    desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
+    desk.set(stopping(desk.world(), id));
     deps.schedule(desk.world().reminders);
     return { text: 'Stopped.', step: `Stopped: ${found.what}` };
   }
@@ -263,20 +304,27 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const wish = { model: text(args.model), thinking: text(args.thinking), place: text(args.place) };
     // Only what was said, so that a card shows nothing empty.
     const said = Object.fromEntries(Object.entries({ ...wish, thread: id, project }).filter(([, value]) => value));
-    const card = (kind: 'code' | 'superbot', why: string) =>
-      desk.needs(WORK, { title, task, kind, ...said, ...(call ? { call } : {}) }, turn.thread, why, turn.files, works.earlier(turn.thread, task));
+    const next = following(turn, args.then);
+    if ('error' in next) return { text: next.error, step: title, failed: true };
+    const when = `the work is done: ${title}`;
+    let made: Chain | null = null;
+    const card = (kind: 'code' | 'superbot', why: string) => {
+      const item = desk.needs(WORK, { title, task, kind, ...said, ...(call ? { call } : {}) }, turn.thread, why, turn.files, works.earlier(turn.thread, task));
+      if (next.steps.length) made = chain(turn, when, next.steps, false, { kind: 'yes', item, thread: turn.thread, tool: WORK });
+    };
     // Anything but a plain task for the Superbot section is code.
     if (isCode(args)) {
       card('code', `Run this on your computer: ${title}`);
-      return { text: 'Not started. On a card right here in the conversation they pick the model, the mode and how hard it thinks, then start it; their computer finds the project. Say so in one short line.', step: `${title} waits for your pick` };
+      return { text: 'Not started. On a card right here in the conversation they pick the model, the mode and how hard it thinks, then start it; their computer finds the project. Say so in one short line.' + chained(made), step: `${title} waits for your pick` };
     }
     if (!deps.auto() || turn.cardsOnly || turn.outside === 2) {
       card('superbot', `Give this to your computer: ${title}`);
-      return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.', step: `${title} waits for your yes` };
+      return { text: 'Not started yet: it waits for the person to say yes, on a card right here in the conversation. Tell them so.' + chained(made), step: `${title} waits for your yes` };
     }
     const how = await works.section({ ...wish, title });
-    works.launch(turn.thread, title, task, turn.files, { ...how, call });
-    return { text: 'Started. It goes on by itself, and they see it here and how it ends.', step: `Gave to your computer: ${title}` };
+    const work = works.launch(turn.thread, title, task, turn.files, { ...how, call });
+    if (next.steps.length) made = chain(turn, when, next.steps, false, { kind: 'work', id: work });
+    return { text: `Started. It goes on by itself, and they see it here and how it ends.${chained(made)}`, step: `Gave to your computer: ${title}${made ? ', then more' : ''}` };
   }
 
   /** Does one call. What goes wrong is told to the model, which can try another way. */

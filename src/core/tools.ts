@@ -4,6 +4,12 @@ const tool = (name: string, description: string, properties: Record<string, unkn
   name, description, parameters: { type: 'object', properties, required },
 });
 const text = (description: string) => ({ type: 'string', description });
+/** What comes after, on the three things that can set it off. */
+const then = (once: string) => ({
+  type: 'array',
+  items: { type: 'string' },
+  description: `Only when they said what should happen after ${once}: each step in their words, in order, at most 5: ["remind me to pay rent", "an hour later, ask me if it went"]. Each runs once the one before is done; whatever acts on their apps or writes to someone still waits for their yes. Leave it out otherwise.`,
+});
 
 /** Vivianne's own words for these (`crates/memory/src/agent.rs`), without what is about a repository. */
 export const MEMORY: Tool[] = [
@@ -39,6 +45,7 @@ export const START_WORK = tool('start_work', "Give work to Vivianne on the user'
   thinking: { type: 'string', enum: ['off', 'low', 'medium', 'high'], description: 'Only when they say how hard to think.' },
   place: { type: 'string', enum: ['pc', 'cloud'], description: 'Only when they say where.' },
   call: { type: 'boolean', description: 'true when they ask to be called once it is done.' },
+  then: then('it is done'),
 }, ['kind', 'title', 'task']);
 export const FIND_WORK = tool('find_work', "Search the conversations with Vivianne and the coding agents on the user's computers, across all their projects. Gives each one's id, project and last state.", {
   words: text('Words of its title, its project or what was said. Empty: the latest ones.'),
@@ -69,6 +76,7 @@ export const APPS: Tool[] = [
     args: { type: 'object', description: 'Its inputs.' },
     why: text('What they care about, no narrower than they said.'),
     call: { type: 'boolean', description: 'true: they asked to be called. false: only to be told quietly. Else leave out.' },
+    then: then('it comes'),
   }, ['tool', 'args', 'why']),
   tool('what_watches_found', 'Read what something you keep an eye on found lately.', { id: text('The id shown under what you keep.') }),
   tool('show_result', 'Show what a reading tool just gave, when you were told nothing of it is shown. Say where things are, as dotted paths; the values are read from the result.', {
@@ -112,12 +120,13 @@ export const PLANS: Tool[] = [
     call: { type: 'boolean', description: 'true when they ask to be called: you call them then, at any hour, and say it. To call them right now, use in_minutes 0.1.' },
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
     every: { type: 'string', enum: ['day', 'weekday'], description: 'Only when they want it again at the same time each day, or each day from Monday to Friday. A morning or evening call with their day is call, find_out and every together.' },
+    then: then('the reminder'),
   }, ['text']),
   tool('how_to_reach', 'They said what should or should not ring them, or that you should have called: keep it in their words.', { rule: text('Their rule, with what it is about.') }, ['rule']),
   tool('learn_words', 'Keep names and words of theirs that hearing may get wrong: people, places, projects, slang. Keep one when they spell it for you, or correct how you heard it. They are kept with what you keep for them, so you read what they say with them in mind.', {
     words: { type: 'array', items: { type: 'string' }, description: 'Each as they write it: Priya, Ninesi, VIVIANNE.' },
     forget: { type: 'boolean', description: 'true to take these out again.' },
   }, ['words']),
-  tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
+  tool('stop_keeping', 'Stop a reminder, something you keep an eye on, or a chain of steps, by its id. Stopping a chain also stops what sets it off.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];

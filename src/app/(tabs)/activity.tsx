@@ -139,6 +139,7 @@ export default function Activity() {
   const works = useWorld((w) => w.works);
   const watches = useWorld((w) => w.watches);
   const reminders = useWorld((w) => w.reminders);
+  const chains = useWorld((w) => w.chains);
   const log = useWorld((w) => w.log);
   const threads = useWorld((w) => w.threads);
   const [now, setNow] = useState(Date.now);
@@ -195,10 +196,21 @@ export default function Activity() {
                 hue={w.state === 'failing' ? 'danger' : 'watch'}
                 title={w.why}
                 tone={w.state === 'failing' ? 'danger' : 'muted'}
-                detail={watching(w, now)}
+                detail={`${watching(w, now)}${w.chain && chains.some((c) => c.id === w.chain) ? ' · sets off a chain' : ''}`}
                 action={<Round label={`Stop: ${w.why}`} icon="close" fill="transparent" onPress={() => bot.stopKeeping(w.id)} />}
               />
             ))}
+          </Section>
+        )}
+        {isToday && (
+          <Section title="Chains">
+            <Row
+              icon="commit"
+              title={chains.length ? `${chains.length} ${chains.length === 1 ? 'chain' : 'chains'}` : 'No chains yet'}
+              detail={chains.some((c) => c.waits?.kind === 'yes') ? 'One waits for your yes' : 'Steps that run one after another'}
+              tone={chains.some((c) => c.waits?.kind === 'yes') ? 'warning' : 'muted'}
+              onPress={() => router.push('/chains')}
+            />
           </Section>
         )}
         <View style={{ gap: 12 }}>
