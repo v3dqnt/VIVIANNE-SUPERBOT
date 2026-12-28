@@ -10,6 +10,7 @@
 - `memory.tsx`: what is known, and taking it back.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
+- `places.tsx`: reminders that wait for a place, the places they named (home, work), and letting the phone tell arrivals while closed. `pick-place.tsx`: naming a place by pressing on a map.
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.
 - `conversations.tsx`: every conversation of the account. One opens in the chat.
 - `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.

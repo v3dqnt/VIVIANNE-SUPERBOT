@@ -1,0 +1,131 @@
+import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+
+import { askToWatch, fence, mayWatch } from '../phone/fence';
+import { Back, Button, Field, Round, Row, Screen, Section, T } from '../ui/kit';
+import { useWhileOpen } from '../ui/live';
+import { useApp, useWorld } from '../ui/state';
+
+/** Ways to name one quickly, while they are there. */
+const QUICK = ['home', 'work'];
+const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
+/** Reminders that wait for a place, the places they named, and whether the phone can tell while the app is closed. */
+export default function Places() {
+  const { bot } = useApp();
+  const placed = useWorld((w) => w.placed);
+  const named = useWorld((w) => w.named);
+  const [watching, setWatching] = useState<boolean | null>(null);
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [busy, setBusy] = useState('');
+  const [problem, setProblem] = useState<{ quick: boolean; why: string } | null>(null);
+
+  // Coming back from the phone's settings is a look too, and the places are given to it once it may watch.
+  const look = useCallback(async () => {
+    const on = await mayWatch();
+    setWatching(on);
+    if (on) await fence(bot.world().placed).catch(() => {});
+  }, [bot]);
+  useWhileOpen(look);
+
+  async function allow() {
+    const on = await askToWatch();
+    setWatching(on);
+    if (on) await fence(bot.world().placed).catch(() => {});
+  }
+
+  async function save(as: string, where: { here: true } | { address: string }) {
+    setBusy(as);
+    setProblem(null);
+    const done = await bot.namePlace(as, where);
+    setBusy('');
+    if (!done.ok) return setProblem({ quick: 'here' in where, why: done.why });
+    setName('');
+    setAddress('');
+  }
+
+  return (
+    <Screen>
+      <Back title="Places" />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 32, gap: 28 }}>
+        <Section title="Waiting for a place">
+          {placed.length ? (
+            placed.map((p) => (
+              <Row
+                key={p.id}
+                icon={p.call ? 'phone' : 'place'}
+                title={p.text}
+                detail={`When you reach ${p.place}${p.inside ? ', after you leave it first' : ''}`}
+                action={<Round label={`Forget: ${p.text}`} icon="close" onPress={() => bot.stopKeeping(p.id)} />}
+              />
+            ))
+          ) : (
+            <T tone="muted" style={{ padding: 20 }}>
+              Nothing yet. In the chat, say: remind me to buy milk when I get home.
+            </T>
+          )}
+        </Section>
+
+        <Section title="While the app is closed">
+          {watching === null ? (
+            <T tone="muted" style={{ padding: 20 }}>
+              Looking…
+            </T>
+          ) : watching ? (
+            <Row icon="done" title="The phone tells it when you arrive" detail="Where you are stays on the phone." />
+          ) : (
+            <View style={{ padding: 20, gap: 12 }}>
+              <T type="small" tone="muted">
+                Now it looks about every 15 minutes, so a reminder can come late. Allow location all the time, and the phone tells it as you arrive. Where you are stays on the phone.
+              </T>
+              <Button label="Allow all the time" icon="place" onPress={() => void allow()} />
+            </View>
+          )}
+        </Section>
+
+        <Section title="Your places">
+          {named.length ? (
+            named.map((n) => <Row key={n.name} icon="place" title={title(n.name)} detail={n.label} action={<Round label={`Forget ${n.name}`} icon="close" onPress={() => bot.forgetPlace(n.name)} />} />)
+          ) : (
+            <T tone="muted" style={{ padding: 20 }}>
+              None yet. Save home or work here, or say in the chat: this is home.
+            </T>
+          )}
+        </Section>
+
+        <Section title="Save where you are now">
+          <View style={{ padding: 20, gap: 12 }}>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {QUICK.map((q) => (
+                <Button key={q} label={busy === q ? 'Saving…' : `This is ${q}`} disabled={!!busy} style={{ flex: 1 }} onPress={() => void save(q, { here: true })} />
+              ))}
+            </View>
+            {problem?.quick && (
+              <T type="small" tone="danger" accessibilityLiveRegion="polite">
+                {problem.why}
+              </T>
+            )}
+          </View>
+        </Section>
+
+        <Section title="Save another place">
+          <View style={{ padding: 20, gap: 12 }}>
+            <Field accessibilityLabel="Name" placeholder="Name, such as gym" value={name} onChangeText={setName} autoCorrect={false} maxLength={40} />
+            <Field accessibilityLabel="Address" placeholder="Address, with its town" value={address} onChangeText={setAddress} />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button label="On the map" icon="place" disabled={!name.trim() || !!busy} style={{ flex: 1 }} onPress={() => router.push({ pathname: '/pick-place', params: { name: name.trim() } })} />
+              <Button label={busy && busy === name.trim() ? 'Saving…' : 'Save'} kind="primary" disabled={!name.trim() || !address.trim() || !!busy} style={{ flex: 1 }} onPress={() => void save(name.trim(), { address: address.trim() })} />
+            </View>
+            {problem && !problem.quick && (
+              <T type="small" tone="danger" accessibilityLiveRegion="polite">
+                {problem.why}
+              </T>
+            )}
+          </View>
+        </Section>
+      </ScrollView>
+    </Screen>
+  );
+}

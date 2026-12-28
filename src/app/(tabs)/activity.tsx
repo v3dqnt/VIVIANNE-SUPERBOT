@@ -148,6 +148,7 @@ export default function Activity() {
                 icon={p.call ? 'phone' : 'place'}
                 title={p.text}
                 detail={`When you reach ${p.place}`}
+                onPress={() => router.push('/places')}
                 action={<Round label={`Forget: ${p.text}`} icon="close" onPress={() => bot.stopKeeping(p.id)} />}
               />
             ))}
