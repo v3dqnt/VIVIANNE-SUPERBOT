@@ -130,7 +130,7 @@ npm run android
 
 Open the installed app and add your Sarvam key under <kbd>Settings</kbd> → <kbd>Sarvam key</kbd>. Sign in for cloud memory, connected apps, conversation sync and desktop handoff.
 
-The bundled configuration uses the hosted Vivianne service and browser sign-in. For a custom service or native Clerk sign-in, copy [`.env.example`](.env.example) to `.env.local` and set `EXPO_PUBLIC_HUB_URL` or `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. For native GitHub sign-in, enable GitHub in the Hub Clerk instance and allow the mobile redirect `vivianne://sso-callback`. These values are public build settings. Enter the Sarvam key inside the app.
+The bundled configuration uses the hosted Vivianne service and browser sign-in. For a custom service or native Clerk sign-in, copy [`.env.example`](.env.example) to `.env.local` and set `EXPO_PUBLIC_HUB_URL` or `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. For native GitHub sign-in, enable GitHub for sign-in in the production Clerk instance used by the app and allow `vivianne://sso-callback` under Native applications. The separate browser flow needs `vivianne://callback` registered on the Hub OAuth client. These values are public build settings. Enter the Sarvam key inside the app.
 
 To check the source without an Android device or service credentials, run the test suite with the live integration suites excluded.
 

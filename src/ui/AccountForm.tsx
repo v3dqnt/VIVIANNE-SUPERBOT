@@ -3,7 +3,7 @@ import { useSSO, useClerk, useSignIn, useSignUp } from '@clerk/expo';
 import { type ReactNode, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, type TextInputInstance, type TextInputProps, View } from 'react-native';
 
-import { again, next, Refused, type Step, type Typed, why } from '../logic/account';
+import { again, githubProblem, next, Refused, type Step, type Typed, why } from '../logic/account';
 import { explain } from '../logic/signIn';
 import { Button, Round, T, TYPE, usePalette } from './kit';
 import { Shards } from './Shards';
@@ -120,6 +120,10 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
     const result = await startSSOFlow({
       strategy: 'oauth_github',
       redirectUrl: makeRedirectUri({ scheme: 'vivianne', path: 'sso-callback' }),
+    }).catch((error: unknown) => {
+      const message = githubProblem(error);
+      if (message) throw new Refused(message);
+      throw error;
     });
     if (result.authSessionResult?.type === 'cancel' || result.authSessionResult?.type === 'dismiss') return;
     if (!result.createdSessionId || !result.setActive)

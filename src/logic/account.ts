@@ -113,3 +113,17 @@ export async function again(step: Step, signIn: In, signUp: Up): Promise<void> {
   if (step.at !== 'code' || step.for === 'app') return;
   await must(step.for === 'new' ? signUp.verifications.sendEmailCode() : step.for === 'reset' ? signIn.resetPasswordEmailCode.sendCode() : signIn.mfa.sendEmailCode());
 }
+
+/** Only classify failures from starting GitHub SSO, never the Hub session exchange. */
+export function githubProblem(error: unknown): string | undefined {
+  const errors = (error as { errors?: { code?: string; longMessage?: string; meta?: { paramName?: string } }[] } | null)?.errors;
+  if (!Array.isArray(errors)) return;
+  for (const item of errors) {
+    if (item?.code !== 'form_param_value_invalid') continue;
+    const field = item.meta?.paramName;
+    if (field === 'strategy' || /oauth_github/i.test(item.longMessage ?? ''))
+      return 'GitHub sign-in is unavailable on this service. Use email to continue.';
+    if (field === 'redirect_url' || /redirect_url/i.test(item.longMessage ?? ''))
+      return 'This service does not accept the mobile sign-in link. Use email to continue.';
+  }
+}
