@@ -75,7 +75,6 @@ export default function SettingsScreen() {
             <Row icon="apps" hue="watch" title="Apps" onPress={() => router.push(apps ? '/apps' : '/sign-in')} />
             <Row icon="chat" hue="work" title="Other bots" detail={bots ? `${bots} known` : 'Bots you write to, and that write to you'} onPress={() => router.push('/bots')} />
             {person && <Row icon="memory" hue="watch" title="Memory" detail={whatIfs ? `${whatIfs} what-if${whatIfs === 1 ? '' : 's'} open` : undefined} onPress={() => router.push('/memory')} />}
-            {person && <Row icon="clock" hue="watch" title="Memory history" detail="What changed, and what you said that changed it" onPress={() => router.push('/history')} />}
             {person && <Row icon="devices" hue="work" title="Devices" detail={on ? `${on} on` : off ? `${off} offline` : undefined} onPress={() => router.push('/computer')} />}
           </Section>
 

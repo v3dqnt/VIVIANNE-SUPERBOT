@@ -4,7 +4,7 @@ import { at, first, parse, say, when, wordsOf } from './read';
 type Fields = Record<string, unknown>;
 type Make = (row: Fields, args: Fields, app: string) => Item | null;
 
-const TWO = ['GOOGLE_MAPS', 'MICROSOFT_TEAMS'];
+const TWO = ['GOOGLE_MAPS', 'MICROSOFT_TEAMS', 'MICROSOFT_TODO'];
 /** `GMAIL_SEND_EMAIL` belongs to `gmail`. */
 export const appOf = (slug: string) => (TWO.find((t) => slug.startsWith(`${t}_`)) ?? slug.split('_')[0]!).toLowerCase();
 
@@ -16,7 +16,7 @@ const LOOKS: [RegExp, Kind][] = [
   [/^GITHUB_(?!SEARCH_ISSUES).*(PULL_REQUESTS?|PULL_REQUESTS_ASSOCIATED\w*)$|^GITLAB_.*MERGE_REQUESTS?$/, 'pull'],
   [/^GITHUB_(LIST_COMMITS\w*|GET_A_COMMIT|SEARCH_COMMITS)$|^GITLAB_.*COMMITS?$/, 'commit'],
   [/^(GITHUB|GITLAB|LINEAR|JIRA)_.*ISSUES?(_\w+)?$/, 'issue'],
-  [/^(GOOGLETASKS|TODOIST|ASANA|CLICKUP)_.*TASKS?(_\w+)?$|^TRELLO_.*CARDS?(_BY\w+)?$|^MONDAY_.*ITEMS?(_\w+)?$/, 'task'],
+  [/^(GOOGLETASKS|TODOIST|ASANA|CLICKUP|MICROSOFT_TODO)_.*TASKS?(_\w+)?$|^TRELLO_.*CARDS?(_BY\w+)?$|^MONDAY_.*ITEMS?(_\w+)?$/, 'task'],
   [/^(SLACK|DISCORD|DISCORDBOT|MICROSOFT_TEAMS|TELEGRAM|WHATSAPP|INSTAGRAM)_.*(MESSAGES?|HISTORY|REPLIES|THREAD|CONVERSATION)(_\w+)?$/, 'chat'],
   [/^GOOGLESHEETS_(BATCH_GET|VALUES_GET|GET_SPREADSHEET_VALUES|LOOKUP\w+)$|^GOOGLEDOCS_GET_DOCS_SPREADSHEET_VALUES$|^AIRTABLE_.*RECORDS?$/, 'table'],
   [/^(GOOGLEDRIVE|GOOGLEDOCS|GOOGLESHEETS|GOOGLESLIDES|GOOGLEFORMS|DROPBOX|FIGMA|ONE_DRIVE|BOX)_/, 'file'],
@@ -148,12 +148,12 @@ const issue: Make = (row, args, app) => {
 
 const task: Make = (row, args) => {
   const name = text(row, 'title', 'content', 'name');
-  const id = text(row, 'gid', 'id', 'task_id');
+  const id = text(row, 'gid', 'id', 'task_id', 'taskId');
   if (!name || !id) return null;
   const status = text(row, 'status');
   const list = /\/lists\/([^/]+)\/tasks/.exec(text(row, 'selfLink'))?.[1] ?? (text(row, 'tasklist_id', 'tasklistId') || say(args.tasklist_id));
   return {
-    title: name, text: wordsOf(text(row, 'notes', 'description', 'desc')), ...moment(row, 'due.datetime', 'due.date', 'due_on', 'due_at', 'due_date', 'due'), url: text(row, 'url', 'permalink_url', 'shortUrl', 'webViewLink'),
+    title: name, text: wordsOf(text(row, 'notes', 'description', 'desc', 'body.content')), ...moment(row, 'due.datetime', 'due.date', 'due_on', 'due_at', 'due_date', 'dueDateTime.dateTime', 'due'), url: text(row, 'url', 'permalink_url', 'shortUrl', 'webViewLink'),
     from: text(row, 'assignee', 'project.name', 'tasklist_title'), state: /^(needsAction|completed)$/.test(status) ? '' : title(status), done: status === 'completed' || row.completed === true || row.checked === true || row.is_completed === true || row.closed === true || row.dueComplete === true, ids: ids({ task: id, list }),
   };
 };

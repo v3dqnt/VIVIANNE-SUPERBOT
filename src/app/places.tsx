@@ -20,6 +20,7 @@ export default function Places() {
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState('');
+  const [saved, setSaved] = useState('');
   const [problem, setProblem] = useState<{ quick: boolean; why: string } | null>(null);
 
   // Coming back from the phone's settings is a look too, and the places are given to it once it may watch.
@@ -39,17 +40,28 @@ export default function Places() {
   async function save(as: string, where: { here: true } | { address: string }) {
     setBusy(as);
     setProblem(null);
-    const done = await bot.namePlace(as, where);
-    setBusy('');
-    if (!done.ok) return setProblem({ quick: 'here' in where, why: done.why });
-    setName('');
-    setAddress('');
+    setSaved('');
+    try {
+      const done = await bot.namePlace(as, where);
+      if (!done.ok) return setProblem({ quick: 'here' in where, why: done.why });
+      setName('');
+      setAddress('');
+      setSaved(`${title(as)} saved. Ask in chat for a reminder when you arrive.`);
+    } catch {
+      setProblem({ quick: 'here' in where, why: 'Could not save this place. Please try again.' });
+    } finally {
+      setBusy('');
+    }
   }
 
   return (
     <Screen>
       <Back title="Places" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 4, paddingBottom: 32, gap: 28 }}>
+        <T type="small" tone="muted" style={{ paddingHorizontal: 20 }}>
+          Save a place, then ask in chat for a reminder when you arrive. Turn on background location below for reminders while the app is closed.
+        </T>
+        {!!saved && <T type="small" tone="success" accessibilityLiveRegion="polite" style={{ paddingHorizontal: 20 }}>{saved}</T>}
         <Section title="Waiting for a place">
           {placed.length ? (
             placed.map((p) => (
@@ -78,7 +90,7 @@ export default function Places() {
           ) : (
             <View style={{ padding: 20, gap: 12 }}>
               <T type="small" tone="muted">
-                Now it looks about every 15 minutes, so a reminder can come late. Allow location all the time, and the phone tells it as you arrive. Where you are stays on the phone.
+                Allow background location so your phone can report arrivals while the app is closed. Delivery can depend on Android settings.
               </T>
               <Button label="Allow all the time" icon="place" onPress={() => void allow()} />
             </View>
