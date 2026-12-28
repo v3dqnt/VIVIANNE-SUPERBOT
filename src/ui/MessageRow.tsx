@@ -80,7 +80,7 @@ function FileCard({ file }: { file: ChatFile }) {
         <Icon name={LOOKS[what] ?? 'file'} size={22} color={palette.ink} />
       </View>
       <View style={{ flexShrink: 1, flexGrow: 1 }}>
-        <T type="small" numberOfLines={1} ellipsizeMode="middle" style={{ fontFamily: 'GeneralSans-Semibold' }}>
+        <T type="small" numberOfLines={1} ellipsizeMode="middle" style={{ fontFamily: 'GeneralSans-Regular' }}>
           {file.name}
         </T>
         <T type="label" tone="muted">

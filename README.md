@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="#watch-superbot"><b>Watch</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.2-beta.1/vivianne-superbot-1.0.2-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
@@ -41,9 +41,9 @@ The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) r
 
 ## Install
 
-The test APK is for Android phones with a 64-bit ARM processor. It comes from the [26 December checkpoint](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.0-checkpoint.1). Use the [source build](#run-it-from-source) for features added after that checkpoint.
+[Superbot 1.0.2 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.2-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
 
-1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk).
+1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.2-beta.1/vivianne-superbot-1.0.2-arm64.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
@@ -51,13 +51,13 @@ The test APK is for Android phones with a 64-bit ARM processor. It comes from th
 ## Try it
 
 1. **Ask in your language.** Open Chat. Choose Marathi as the reply language, then send a text or voice note asking for a short checklist for tomorrow. With a voice note, Saaras transcribes your request. Sarvam 105B produces the answer, with translation or spoken output where needed.
-2. **Read a document.** Attach a photo of a sample agenda and ask for its action items. Sarvam Document AI reads the page so Superbot can answer from it. Try this from source if the checkpoint APK does not offer the same attachment flow.
+2. **Read a document.** Attach a photo of a sample agenda and ask for its action items. Sarvam Document AI reads the page so Superbot can answer from it.
 3. **Follow through.** Ask for a reminder five minutes from now. Allow Android notifications and check Activity for the scheduled item. To try a watch, connect an app in <kbd>Settings</kbd> → <kbd>Apps</kbd> first.
 4. **Optional desktop handoff.** Run Vivianne on your computer under the same account. Ask for a coding task, select the computer and confirm the job before it starts. Check <kbd>Needs you</kbd> when it finishes.
 
 ## What it does
 
-These chapters describe the source build. The downloadable checkpoint predates the later chapters. Each chapter links to the change that introduced the feature.
+The [1.0.1 update](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) includes bot creation, live chat status, clearer Places controls and a daily background step counter in Settings.
 
 ### 1. Talk in your language and read a document
 
@@ -67,7 +67,7 @@ Type, record a voice note or start a turn-by-turn call. Saaras transcribes voice
 
 ### 2. Remember context and keep going offline
 
-Cloud memory follows the account across devices. Memory History shows why a fact was kept and links back to the conversation. A what-if keeps trial facts inside that conversation until you choose to keep or discard them. The offline outbox queues text, voice notes and files when a turn could not start. Activity shows what is waiting, and the pending reply offers Try now and Don't send.
+Cloud memory follows the account across devices. Settings → Memory → Work memory lets you search recent delegated jobs and their results. The History tab shows why a fact was kept and links back to the conversation. A what-if keeps trial facts inside that conversation until you choose to keep or discard them. The offline outbox queues text, voice notes and files when a turn could not start. Activity shows what is waiting, and the pending reply offers Try now and Don't send.
 
 [Account sync #3](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/3) · [Offline queue #38](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/38) · [Memory history #40](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/40)
 
@@ -79,9 +79,9 @@ Set a one-time, daily or weekday reminder, or ask to be reminded when you arrive
 
 ### 4. Work across apps and review actions
 
-Connect apps through Composio in Settings. Mail, calendar events, Slack messages and GitHub pull requests appear as cards. Outgoing messages are drafts until you send them. Superbot can draft a question for someone, watch for the answer after you send it and surface that answer in Activity. App permissions let you revoke an individual tool or disconnect Superbot's access to an entire app. Calendar suggestions and evening reviews propose changes for you to review. The shared expense ledger lets you confirm entries found in group chats and draft reminders without sending them automatically.
+Connect apps through Composio in Settings. Mail, calendar events, Slack messages and GitHub pull requests appear as cards. Outgoing messages are drafts until you send them. Superbot can draft a question for someone, watch for the answer after you send it and surface that answer in Activity. App permissions let you revoke an individual tool or disconnect Superbot's access to an entire app. Calendar suggestions and evening reviews propose changes for you to review. Settings → Other bots → Who owes what lets you confirm entries found in group chats and draft reminders without sending them automatically.
 
-[Connected apps #5](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/5) · [Cards and drafts #12](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/12) · [Asked for you #35](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/35) · [Evening review #36](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/36) · [Permissions #39](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/39) · [Expense ledger #41](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/41)
+[Connected apps #5](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/5) · [Cards and drafts #12](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/12) · [Questions and replies #35](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/35) · [Evening review #36](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/36) · [Permissions #39](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/39) · [Expense ledger #41](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/41)
 
 ### 5. Hand longer work to a computer
 
@@ -91,11 +91,13 @@ Pick the model and mode on the work card, then confirm the job. The Work view fo
 
 ### 6. Create, switch and share bots
 
-Open **Settings → Bots → Create bot**, give it a name and describe what it should do. Choose **Create and use** to switch immediately or **Save for later** to keep it in the list. Each new bot starts with your current model and reply language. Your app permissions and watches stay in place. Choose **Back to Superbot** to restore the previous model and language.
+Tap the chat title to open Inbox. Prime holds your existing direct messages as separate threads. Use + to create or import a bot, then tap its name to chat. The gear beside Call edits instructions for the current bot.
 
-You can still share a bot's settings and import someone else's with a comparison before saving. Bot-to-bot messages use a separate flow and still wait for you to press Send.
+To turn a chat into a bot, open the chat, choose the gear and Create a child bot, then choose Turn this chat into a bot. The model reads the message text available on this phone. Review the draft for private information before saving or sharing. You can also draft instructions from a job description. Export a .bot.json file under Manage bots or import a file or pasted DNA from Inbox.
 
-[Direct creation in this PR #49](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) · [Share and import #43](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/43) · [Bot-to-bot messages #42](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/42)
+Every bot has Prime as its father. When another bot creates it, that bot is its mother. Only a parent chat can retire a bot through Manage bots. Names and exported files do not carry deletion rights. Type @ to consult up to four other local bots in order. They receive the request, recent context and earlier opinions without tools. External messages still wait for Send.
+
+[Direct creation #49](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) · [Share and import #43](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/43) · [Bot-to-bot messages #42](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/42)
 
 
 ## Sarvam products used

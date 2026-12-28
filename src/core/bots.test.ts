@@ -212,3 +212,67 @@ test('which bot it speaks as is read back after a restart, and a damaged one is 
   const broken = fakeDeps([], { disk: lived({ wearing: { name: 'Chef', before: 'x' } }) });
   expect((await assistant(broken.deps)).world().wearing).toBeNull();
 });
+
+test('only Prime or the actual creator can retire a child across rename and restart', async () => {
+  const { deps } = fakeDeps([]);
+  const bot = await assistant(deps);
+  bot.createBot('Designer', 'Design');
+  bot.createBot('Writer', 'Write');
+  await bot.chatBot('Designer');
+  bot.createBot('Reviewer', 'Review');
+  expect(bot.mayForget('Reviewer')).toBe(true);
+  expect(bot.forgetKept('Designer')).toBe(false);
+  bot.renameBot('Designer', 'Studio');
+  await bot.chatBot('Writer');
+  expect(bot.forgetKept('Reviewer')).toBe(false);
+  expect(() => bot.takeDna(bot.dna(), 'Reviewer', { keep: true, watch: false })).toThrow();
+  await bot.save();
+  const next = await assistant(deps);
+  await next.chatBot('Studio');
+  expect(next.mayForget('Reviewer')).toBe(true);
+  next.createBot('Temporary', 'One job');
+  expect(next.forgetKept('Temporary')).toBe(true);
+  next.newChat();
+  expect(next.forgetKept('Studio')).toBe(true);
+  next.createBot('Studio', 'Other');
+  await next.chatBot('Studio');
+  expect(next.forgetKept('Reviewer')).toBe(false);
+  next.newChat();
+  expect(next.forgetKept('Reviewer')).toBe(true);
+});
+
+test('bot chats resume independently and mentions consult peers without tools', async () => {
+  const { deps, asked } = fakeDeps(['Check spelling', 'Use a shorter title', 'Agreed', 'Done']);
+  const bot = await assistant(deps);
+  bot.createBot('Design', 'Draw');
+  bot.createBot('Design lead', 'Check layouts');
+  bot.createBot('Writer', 'Write articles');
+  await bot.chatBot('Writer');
+  const id = bot.world().current;
+  await bot.send({ text: '@Design lead @Prime review this with @Design lead' });
+  expect(asked[0]!.tools).toEqual([]);
+  expect(asked[0]!.talk[0]!.content).toContain('Check layouts');
+  expect(asked[1]!.talk[1]!.content).toContain('Check spelling');
+  expect(asked[2]!.talk[0]!.content).toContain('Write articles');
+  bot.newChat();
+  await bot.send({ text: 'hello@Design.com' });
+  expect(asked).toHaveLength(4);
+  await bot.chatBot('Writer');
+  expect(bot.world().current).toBe(id);
+  expect(bot.world().threads.find((t) => t.id === id)?.messages.at(-1)?.text).toBe('Agreed');
+});
+
+test('drafts use both sides of a conversation and stay editable until saved', async () => {
+  const { deps, asked } = fakeDeps(['An answer', 'Ask about time zones']);
+  const bot = await assistant(deps);
+  await bot.send({ text: 'Schedule meetings' });
+  const draft = await bot.draftBot(bot.world().current!);
+  expect(asked[1]!.talk[1]!.content).toContain('Schedule meetings');
+  expect(asked[1]!.talk[1]!.content).toContain('An answer');
+  expect(bot.world().keptBots).toHaveLength(0);
+  bot.createBot('Meetings', draft);
+  const id = bot.world().keptBots[0]!.id!;
+  expect(bot.editBot(id, 'Ask first')).toBe(true);
+  expect(bot.keptBot('Meetings')!.persona).toBe('Ask first');
+  expect(bot.keptBot('Meetings')).not.toHaveProperty('mother');
+});

@@ -105,6 +105,9 @@ export function Composer() {
   const tapToRecord = useAccessibilityFlag('screenReader');
   const recorder = useAudioRecorder(RECORDING);
   const [text, setText] = useState('');
+  const team = useWorld((w) => w.keptBots);
+  const mention = /(?:^|\s)@([^@\n]*)$/.exec(text);
+  const choices = mention && !/\s$/.test(text) ? ['Prime', ...team.map((b) => b.name)].filter((n) => n.toLowerCase().startsWith(mention[1]!.toLowerCase())) : [];
   const [files, setFiles] = useState<FileToSend[]>([]);
   const [state, setState] = useState<VoiceState>('idle');
   const [problem, setProblem] = useState('');
@@ -214,12 +217,22 @@ export function Composer() {
           {problem}
         </T>
       )}
+      {!recording && !!choices.length && (
+        <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
+          {choices.map((name) => (
+            <Pressable accessibilityRole="button" key={name} onPress={() => setText(text.slice(0, text.lastIndexOf('@')) + '@' + name + ' ')}
+              style={{ padding: 12, backgroundColor: palette.surface1, borderRadius: 18 }}>
+              <T>@{name}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       <View style={{ borderRadius: 28, padding: 6, backgroundColor: palette.surface1 }}>
         {!!files.length && <Attached files={files} onRemove={(file) => setFiles(files.filter((f) => f !== file))} />}
         {!recording && (
           <TextInput
             accessibilityLabel="Message to Superbot"
-            placeholder="Message"
+            placeholder={team.length ? 'Message or @mention a bot' : 'Message'}
             placeholderTextColor={palette.subtle}
             selectionColor={palette.muted}
             value={text}

@@ -65,7 +65,7 @@ export function CodeText({ text, language }: { text: string; language: string })
   const palette = usePalette();
   const made = useMemo(() => pieces(text, language), [text, language]);
   const looks: Record<NonNullable<Piece['as']>, TextStyle> = {
-    word: { fontFamily: 'JetBrainsMono-Bold' }, quote: { color: palette.muted }, number: { color: palette.muted }, note: { color: palette.subtle, fontStyle: 'italic' }, more: { color: palette.success }, less: { color: palette.danger },
+    word: { fontFamily: 'JetBrainsMono-Regular' }, quote: { color: palette.muted }, number: { color: palette.muted }, note: { color: palette.subtle, fontStyle: 'italic' }, more: { color: palette.success }, less: { color: palette.danger },
   };
   return (
     <T type="code" selectable>

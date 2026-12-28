@@ -81,7 +81,7 @@ export function StartCard({ work, machines, first, may, onStart, onNotNow }: Pro
         </T>
         {!whole && (
           <Pressable accessibilityRole="button" onPress={() => setWhole(true)} style={{ minHeight: 48, justifyContent: 'center' }}>
-            <T type="small" style={{ fontFamily: 'GeneralSans-Bold' }}>
+            <T type="small" style={{ fontFamily: 'GeneralSans-Regular' }}>
               Read all of it
             </T>
           </Pressable>

@@ -17,7 +17,7 @@ export function Chip({ label, icon, on, disabled, spoken, onPress }: { label: st
       style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderRadius: 16, backgroundColor: on ? palette.ink : palette.surface3, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 })}
     >
       {icon && <Icon name={icon} size={18} color={color} />}
-      <T type="small" style={{ fontFamily: 'GeneralSans-Bold', color }}>
+      <T type="small" style={{ fontFamily: 'GeneralSans-Regular', color }}>
         {label}
       </T>
     </Pressable>

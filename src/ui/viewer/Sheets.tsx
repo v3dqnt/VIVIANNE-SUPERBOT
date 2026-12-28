@@ -18,7 +18,7 @@ const Line = memo(function Line({ row, at, widths }: { row: Cell[]; at: number; 
       {widths.map((width, c) => {
         const cell = row[c];
         return (
-          <T key={c} selectable type="small" numberOfLines={4} style={{ width, paddingHorizontal: 12, paddingVertical: 8, borderLeftWidth: 1, borderColor: palette.surface3, ...(cell?.right ? { textAlign: 'right', fontVariant: ['tabular-nums'] } : {}), ...(cell?.strong ? { fontFamily: 'GeneralSans-Bold' } : {}) }}>
+          <T key={c} selectable type="small" numberOfLines={4} style={{ width, paddingHorizontal: 12, paddingVertical: 8, borderLeftWidth: 1, borderColor: palette.surface3, ...(cell?.right ? { textAlign: 'right', fontVariant: ['tabular-nums'] } : {}), ...(cell?.strong ? { fontFamily: 'GeneralSans-Regular' } : {}) }}>
             {cell?.text ?? ''}
           </T>
         );
