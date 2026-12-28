@@ -164,6 +164,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (work?.job) await deps.computers()?.stop(work.job);
       else turns.stop(message);
     },
+    /** What waits for a connection goes now, if there is one. */
+    sendWaiting: () => turns.flush(),
     newChat: () => desk.open(null),
     async open(id: string) {
       if (desk.thread(id)) {
@@ -330,6 +332,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       return (ticking ??= (async () => {
         // Each on its own: one that fails does not stop what comes after it.
         await sync().catch(() => {});
+        // What they said with no connection goes before anything it does by itself.
+        await turns.flush().catch(() => {});
         await alone.tick().catch(() => {});
         await desk.save();
       })().finally(() => (ticking = null)));

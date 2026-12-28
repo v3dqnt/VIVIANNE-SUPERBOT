@@ -1,9 +1,9 @@
 import type { Needs } from '../bot/needs_you';
 import type { Check } from '../bot/watch';
-import type { KeptFile, Message } from '../client/types';
+import type { KeptFile, Message, Outside, VoiceNote } from '../client/types';
 import type { Spot } from '../logic/jobs';
 import type { Picks } from '../logic/start';
-import { cards } from '../logic/cards/card';
+import { type Card, cards } from '../logic/cards/card';
 import type { Mapping } from '../logic/cards/view';
 import type { Disk } from './disk';
 import type { Every } from '../logic/repeat';
@@ -130,6 +130,16 @@ export type News = { key: string; at: number; thread: string; about: string; tit
 export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping'; ask?: boolean; /** News of a watch: not counted among what it says unasked. */ watched?: boolean };
 /** How often it has called them on a day: `times` without being asked to, `asked` about what they told it to watch. */
 export type Rang = { day: number; times: number; asked?: number };
+/**
+ * Something that could not reach the model for want of a connection, kept until it can. `id` is the reply that waits for
+ * it, `mine` the person's message. A voice note is heard and files are read when it goes, unless that was done already.
+ * `hidden`: not something they said, but what came of something they did, such as a yes on a card, to be told.
+ */
+export type Outgoing = {
+  id: string; thread: string; text: string; at: number; mine?: string; voice?: VoiceNote; files?: KeptFile[];
+  /** They are on a call, or sent their voice. */ spoken?: boolean; /** The language it answers aloud in, once known. */ aloud?: string;
+  hidden?: { text: string; outside: 0 | Outside; cards?: Card[] };
+};
 
 export type World = {
   /** Whose this is. `null` while nobody has signed in. */
@@ -160,6 +170,8 @@ export type World = {
   asks: Ask[];
   log: Entry[];
   held: Held[];
+  /** What the person said that could not reach the model for want of a connection, oldest first. */
+  outbox: Outgoing[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
   news: News[];
   /** Lines of the person's that no facts were drawn from yet. */
@@ -192,7 +204,7 @@ export function stopped(world: World, id: string): Pick<World, 'reminders' | 'wa
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, review: 0, since: 0,
+  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -237,6 +249,7 @@ export async function load(disk: Disk): Promise<World> {
   if (Array.isArray(saved.chains)) world.chains = (saved.chains as unknown[]).filter((c): c is Chain => !!fields(c) && typeof (c as Chain).id === 'string' && Array.isArray((c as Chain).steps)).map((c) => ({ ...c, steps: texts(c.steps), next: Number(c.next) || 0, run: Number(c.run) || 0 }));
   if (Array.isArray(saved.placed)) world.placed = (saved.placed as Placed[]).filter((p) => fields(p) && typeof p.id === 'string' && typeof p.text === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Number.isFinite(p.radius));
   if (Array.isArray(saved.named)) world.named = (saved.named as NamedPlace[]).filter((p) => fields(p) && typeof p.name === 'string' && !!p.name && typeof p.label === 'string' && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  if (Array.isArray(saved.outbox)) world.outbox = (saved.outbox as Outgoing[]).filter((o) => fields(o) && typeof o.id === 'string' && typeof o.thread === 'string' && typeof o.text === 'string').map(({ hidden, ...o }) => (fields(hidden) && typeof hidden!.text === 'string' ? { ...o, hidden: { text: hidden!.text, outside: hidden!.outside === 1 || hidden!.outside === 2 ? hidden!.outside : 0, ...(hidden!.cards ? { cards: cards(hidden!.cards) } : {}) } } : o));
   world.unread = texts(saved.unread);
   world.views = (fields(saved.views) ?? {}) as World['views'];
   world.reach = texts(saved.reach);

@@ -186,6 +186,7 @@ export default function Activity() {
   const chains = useWorld((w) => w.chains);
   const asks = useWorld((w) => w.asks);
   const placed = useWorld((w) => w.placed);
+  const outbox = useWorld((w) => w.outbox);
   const log = useWorld((w) => w.log);
   const threads = useWorld((w) => w.threads);
   const [now, setNow] = useState(Date.now);
@@ -220,6 +221,23 @@ export default function Activity() {
             {running.map((w) => (
               <Row key={w.id} icon="eye" hue="work" title={w.title} detail={`${w.on ? `On ${w.on}, since` : 'Since'} ${clock(w.at)}`} onPress={() => go(w.thread)} />
             ))}
+          </Section>
+        )}
+        {!!outbox.length && (
+          <Section title="Waiting for a connection">
+            {outbox.map((o) => (
+              <Row
+                key={o.id}
+                icon="clock"
+                title={o.hidden ? 'Telling you what came of your yes' : o.text || (o.voice ? 'A voice note' : 'Your files')}
+                detail={`${dayOf(o.at) === today ? 'Today' : new Date(o.at).toDateString().slice(4, 10)}, ${clock(o.at)}. Goes by itself.`}
+                onPress={() => go(o.thread)}
+                action={<Round label={`Don’t send: ${o.text || 'this'}`} icon="close" onPress={() => void bot.stop(o.id)} />}
+              />
+            ))}
+            <View style={{ padding: 16 }}>
+              <Button label="Try now" onPress={() => void bot.sendWaiting()} />
+            </View>
           </Section>
         )}
         {!!(reminders.length || placed.length) && (

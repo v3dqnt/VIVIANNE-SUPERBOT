@@ -14,7 +14,7 @@ import { Cards } from './cards/Cards';
 import { Icon, type IconName } from './Icon';
 import { Round, T, usePalette } from './kit';
 import { Copy, Markdown } from './Markdown';
-import { useApp } from './state';
+import { useApp, useWorld } from './state';
 import { view } from './viewing';
 
 /** Messages this far apart get the time between them. */
@@ -177,12 +177,43 @@ function Listen({ message }: { message: Message }) {
   );
 }
 
+/** A reply that waits for a connection: it says so quietly, goes by itself, and can be sent now or not at all. */
+function Waiting({ id }: { id: string }) {
+  const palette = usePalette();
+  const { bot } = useApp();
+  const link = { minHeight: 48, justifyContent: 'center' as const, paddingHorizontal: 4 };
+  return (
+    <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name="clock" size={18} color={palette.muted} />
+        <T tone="muted" style={{ flexShrink: 1 }}>
+          Waiting for a connection. It goes by itself.
+        </T>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 16, marginLeft: 22 }}>
+        <Pressable accessibilityRole="button" onPress={() => void bot.sendWaiting()} style={link}>
+          <T type="label" tone="ink">
+            Try now
+          </T>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => void bot.stop(id)} style={link}>
+          <T type="label" tone="muted">
+            Don’t send
+          </T>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 /** One message. It redraws only when its own message changes. */
 export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatStore; id: string }) {
   const palette = usePalette();
   const subscribe = useCallback((run: () => void) => store.subscribe(id, run), [store, id]);
   const message = useSyncExternalStore(subscribe, () => store.get(id), () => store.get(id));
   const [now] = useState(Date.now);
+  // Kept beside the message, not in it: the message's shape is shared with the account.
+  const waits = useWorld((w) => w.outbox.some((o) => o.id === id));
   if (!message) return null;
   const mine = message.from === 'you';
   const before = store.before(id);
@@ -228,7 +259,7 @@ export const MessageRow = memo(function MessageRow({ store, id }: { store: ChatS
           </T>
         )}
         {message.voice && <Voice note={message.voice} />}
-        {message.voice && !message.text ? null : message.doing && !message.text ? null : !mine && !message.failed && message.text ? (
+        {waits && !message.streaming ? <Waiting id={id} /> : message.voice && !message.text ? null : message.doing && !message.text ? null : !mine && !message.failed && message.text ? (
           <Markdown text={message.text} />
         ) : (
           <T
