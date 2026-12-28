@@ -14,6 +14,7 @@ import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
 import type { News, Watch } from './world';
 import { translates, written } from './tongue';
+import { ahead, type Run } from './ahead';
 import { proposal } from './proposals';
 import { FIND_APPS, MEMORY, PROPOSE, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
@@ -130,24 +131,16 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     if (last) console.log(`watch ${id} ok=${last.ok} changed=${last.changed} woke=${last.woke} delivered=${last.delivered}`);
   }
 
-  /**
-   * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
-   * could not, and this waits.
-   */
-  async function wake(thread: string, trigger: string, about: string, title: string, asked?: boolean, watched?: boolean): Promise<boolean> {
-    const sarvam = deps.sarvam();
-    const me = bot();
-    if (!sarvam || stopped() || problems(me).length) return false;
-    const left = desk.limits((ledger, day) => ledger.reserve(day, Math.min(me.daily_steps + (asked ? ASKED_STEPS : 0), ledger.used(day) + RUN_STEPS)));
-    if (!left) return false;
-    // Spent until given back, so a run that dies over and over still comes to an end.
-    await desk.save();
-    const run = policy(me, left, stopped);
+  /** The model and its reading tools, until it has answered or the run is halted. `why`: what a suggested call came with. */
+  const loop: Run = async (thread, trigger, about, run) => {
     let text = '';
     let done = true;
     // The reason each suggested call came with, for its card.
     const whys = new Map<Json, string>();
     try {
+      const sarvam = deps.sarvam();
+      if (!sarvam) return { text: '', done: false };
+      const me = bot();
       const beside = await deps.memory()?.beside({ request: about, history: '', thread, begins: true });
       const talk: Line[] = [
         { role: 'system', content: [system(me), VERDICT, today(deps.now()), keeping(desk), reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
@@ -185,13 +178,32 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     } catch {
       done = false;
     }
+    const halted = run.halted();
+    return { text, done, why: halted ? whys.get(halted.args) : undefined };
+  };
+  const nights = ahead(desk, bot, stopped, loop);
+
+  /**
+   * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
+   * could not, and this waits.
+   */
+  async function wake(thread: string, trigger: string, about: string, title: string, asked?: boolean, watched?: boolean): Promise<boolean> {
+    const sarvam = deps.sarvam();
+    const me = bot();
+    if (!sarvam || stopped() || problems(me).length) return false;
+    const left = desk.limits((ledger, day) => ledger.reserve(day, Math.min(me.daily_steps + (asked ? ASKED_STEPS : 0), ledger.used(day) + RUN_STEPS)));
+    if (!left) return false;
+    // Spent until given back, so a run that dies over and over still comes to an end.
+    await desk.save();
+    const run = policy(me, left, stopped);
+    const { text, done, why } = await loop(thread, trigger, about, run);
     desk.limits((ledger) => ledger.refund(run.stepsLeft));
     if (desk.closed()) return false;
     if (!done) return false;
     const halt = run.halted();
     const verdict = verdictOf(text);
     if (halt?.verdict === 'NeedsYou') {
-      desk.needs(halt.tool, halt.args, thread, whys.get(halt.args) ?? (verdict.say || 'It thinks this is the next step.'));
+      desk.needs(halt.tool, halt.args, thread, why ?? (verdict.say || 'It thinks this is the next step.'));
       desk.log('Wants to do something', verdict.say || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
       // What they chose for this holds: the model only judges whether there is anything to say.
@@ -330,7 +342,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     if (minute < QUIET_TO || world.morning >= now || stopped() || !deps.sarvam()) return;
     if (!deps.memory() && !world.watches.length && !world.reminders.length) return;
     desk.set({ morning: now });
-    tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())), about: AHEAD, title: 'Looked at the day ahead' });
+    tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + nights.told(now), about: AHEAD, title: 'Looked at the day ahead' });
   }
 
   function curious() {
@@ -359,6 +371,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       await checks();
       day();
       await think();
+      const sarvam = deps.sarvam();
+      if (sarvam) await nights.night(sarvam).catch(() => {});
       curious();
     },
     /** Work ended: is there something they should do about it? */

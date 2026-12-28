@@ -91,6 +91,8 @@ export type Watch = Check & {
   /** How the last look went, with nothing of what was in it. */
   last?: { at: number; ok: boolean; changed: boolean; woke: boolean; delivered: boolean };
 };
+/** What it got ready the night before `day`: its guesses and what it found, in the model's and the apps' words. */
+export type Prepared = { day: number; answers: { ask: string; text: string }[]; cards: number };
 export type Seen = { ids: string[]; hash: string; text: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
@@ -133,6 +135,8 @@ export type World = {
   views: Record<string, Mapping>;
   /** As `Ledger.save` wrote it. What cannot be read stops everything unasked until the person starts it over. */
   ledger: string | null;
+  /** What it got ready overnight, for the latest morning. */
+  ahead?: Prepared;
   /** The day of the last morning look. */
   morning: number;
   /** When this phone first saw the account: what ended before is not news. */
@@ -201,6 +205,11 @@ export async function load(disk: Disk): Promise<World> {
   const rang = fields(saved.rang);
   if (rang) world.rang = { day: Number(rang.day) || 0, times: Number(rang.times) || 0, asked: Number(rang.asked) || 0 };
   world.morning = Number(saved.morning) || 0;
+  const made = fields(saved.ahead);
+  if (made && typeof made.day === 'number' && Array.isArray(made.answers)) {
+    const answers = made.answers.filter((a) => typeof fields(a)?.ask === 'string' && typeof fields(a)?.text === 'string') as Prepared['answers'];
+    world.ahead = { day: made.day, answers, cards: Number(made.cards) || 0 };
+  }
   world.since = Number(saved.since) || 0;
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);

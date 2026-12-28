@@ -334,6 +334,11 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         case 'use_app':
           if (!isSlug(args.tool)) return { text: 'Error: that is not a tool find_app_tools gave.', step: 'An app', failed: true };
           return await runApp(turn, args.tool, fields(args.args));
+        case 'what_was_prepared': {
+          const kept = desk.world().ahead?.answers ?? [];
+          turn.outside = 2;
+          return { text: kept.length ? outside('what you prepared', kept.map((a) => `${a.ask}\n${a.text}`).join('\n\n')) : 'Nothing was got ready.', step: 'Looked at what was prepared' };
+        }
         case 'propose':
           return propose(turn, args);
         case 'connect_app':

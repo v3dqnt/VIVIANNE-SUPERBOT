@@ -79,6 +79,8 @@ export const APPS: Tool[] = [
   }, ['tool', 'title']),
 ];
 
+export const PREPARED = tool('what_was_prepared', 'Read the answers you got ready overnight. Look here when they ask something you listed as ready.', {});
+
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {
   query: text('What to look for, with the place and day it is about: weather in Nagpur today.'),
   news: { type: 'boolean', description: 'true for what happened lately, from the press.' },

@@ -46,6 +46,10 @@ export const due = (what: string, call: boolean) =>
 export const morning = (day: string) =>
   `A new day starts for them. ${day} From what you know and keep below, tell them what matters today and in the next days: birthdays, events, deadlines, promises, work that waits. Look in their apps if that helps. Connect things they may not have seen belong together. At most four short lines.`;
 
+export const GUESS = 'From what one person asked you lately, guess what they are most likely to ask tomorrow that could be looked up now. Answer with only a JSON array of at most three short questions, [] when there is nothing to go on.';
+export const prepare = (ask: string) =>
+  `It is night and they are asleep. They may ask tomorrow: ${ask}\nFind the answer now with your reading tools and write it short. Reply NOTHING if there is nothing worth keeping.`;
+
 /** What bears on a morning, asked of memory. */
 export const AHEAD = 'What is coming up today and this week: birthdays, anniversaries, events, trips, deadlines, goals and routines?';
 

@@ -23,4 +23,4 @@ export function proposal(met: World['tools'], input: Record<string, unknown> | n
 export const NOT_A_PROPOSAL = 'Error: it needs a tool that changes something, as find_app_tools gave it, all of its inputs, and why.';
 
 /** What may run in a turn that only puts things forward: it looks, and whatever acts becomes a card. */
-export const CARDS_ONLY = ['recall', 'find_app_tools', 'use_app', 'propose', 'start_work', 'find_work', 'work_status', 'web_search', 'what_watches_found', 'translate', 'find_places', 'directions'];
+export const CARDS_ONLY = ['recall', 'find_app_tools', 'use_app', 'propose', 'start_work', 'find_work', 'work_status', 'web_search', 'what_watches_found', 'what_was_prepared', 'translate', 'find_places', 'directions'];
