@@ -26,8 +26,9 @@ const AIR = 56;
  */
 function Presence({ empty }: { empty: boolean }) {
   const palette = usePalette();
-  const { chat, bot } = useApp();
+  const { chat } = useApp();
   const { here, elsewhere } = useAsks();
+  const specialist = useWorld((w) => w.keptBots.find((b) => b.thread && b.thread === w.current)?.name ?? w.wearing?.name);
   const works = useWorld((w) => w.works);
   const paused = useWorld((w) => w.paused);
   const title = useWorld((w) => w.threads.find((t) => t.id === w.current)?.title);
@@ -74,15 +75,15 @@ function Presence({ empty }: { empty: boolean }) {
       <View style={{ height: HEADER, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 12 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Superbot${under ? `. ${under}` : ''}`}
-          accessibilityHint="Shows your conversations"
+          accessibilityLabel={`${specialist ?? 'Superbot'}${under ? `. ${under}` : ''}`}
+          accessibilityHint="Opens Inbox"
           onPress={() => router.push('/conversations')}
           style={({ pressed }) => ({ flex: 1, minHeight: 52, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
         >
           <Animated.View style={[{ paddingRight: tucked ? SMALL + 12 : 0 }, words]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <T type="minor" numberOfLines={1} style={{ flexShrink: 1 }}>
-                Superbot
+              <T type="minor" numberOfLines={1} style={{ flexShrink: 1, fontFamily: specialist ? 'GeneralSans-Regular' : 'GeneralSans-Italic' }}>
+                {specialist ?? 'SUPERBOT'}
               </T>
               <Icon name="down" size={16} color={palette.subtle} />
             </View>
@@ -94,7 +95,7 @@ function Presence({ empty }: { empty: boolean }) {
           </Animated.View>
         </Pressable>
         <View style={{ flexDirection: 'row', borderRadius: 24, backgroundColor: palette.surface1 }}>
-          <Round label="New conversation" icon="compose" fill="transparent" onPress={bot.newChat} />
+          <Round label="Edit bot DNA" icon="settings" fill="transparent" onPress={() => router.push('/bot-dna')} />
           <Round label="Call your bot" icon="phone" fill="transparent" onPress={() => router.push('/call')} />
         </View>
       </View>

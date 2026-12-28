@@ -8,7 +8,7 @@ export function Pin({ n, on }: { n: number; on?: boolean }) {
   const size = on ? 34 : 26;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.ink, borderWidth: 2, borderColor: palette.canvas }}>
-      <T type="label" allowFontScaling={false} style={{ color: palette.canvas, fontFamily: 'GeneralSans-Bold' }}>
+      <T type="label" allowFontScaling={false} style={{ color: palette.canvas, fontFamily: 'GeneralSans-Regular' }}>
         {n}
       </T>
     </View>

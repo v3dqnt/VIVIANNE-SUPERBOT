@@ -20,6 +20,25 @@ export type Worn = { ok: true; name: string; model: string | null; language: str
 /** Sharing the bot as a file, taking one in, and speaking as one that was kept. Nothing here runs before the person asked for it. */
 export function bots(desk: Desk, me: () => Bot) {
   const { deps } = desk;
+  // The root is implicit. Parent ids are local and never imported from DNA.
+  if (desk.world().keptBots.some((b) => !b.id)) {
+    desk.set({ keptBots: desk.world().keptBots.map((b) => b.id ? b : { ...b, id: deps.uuid() }) });
+  }
+  const actor = () => desk.world().keptBots.find((b) => b.thread && b.thread === desk.world().current);
+  function mayForget(name: string) {
+    const target = desk.world().keptBots.find((b) => b.name === name);
+    const parent = actor();
+    return !!target && (!parent || (!!parent.id && target.mother === parent.id));
+  }
+  function chat(name: string) {
+    const target = desk.world().keptBots.find((b) => b.name === name);
+    if (!target || !kept(name)) throw new Error('This bot is unavailable.');
+    if (target.thread && (desk.thread(target.thread) || desk.world().listed.some((l) => l.id === target.thread))) return target.thread;
+    const thread = deps.uuid();
+    desk.put({ id: thread, title: name, at: deps.now(), rev: 0, messages: [] });
+    desk.set({ keptBots: desk.world().keptBots.map((b) => b === target ? { ...b, thread } : b) });
+    return thread;
+  }
 
   /** A kept bot, read again: it was outside text when it came, and is held to the same rules each time. */
   function kept(name: string): Dna | null {
@@ -32,7 +51,7 @@ export function bots(desk: Desk, me: () => Bot) {
   function mine(): Dna {
     const { wearing, watches } = desk.world();
     const theirs = wearing ? kept(wearing.name) : null;
-    return { ...toDna(me(), watches), name: theirs?.name ?? 'Superbot', persona: theirs?.persona ?? PERSONA, language: nameOf(deps.language()) };
+    return { ...toDna(me(), watches), name: theirs?.name ?? 'Superbot', persona: theirs?.persona ?? (desk.world().primeInstructions || PERSONA), language: nameOf(deps.language()) };
   }
 
   /** Create a local persona using the current model and reply language. Permissions and watches stay with the account. */
@@ -41,14 +60,14 @@ export function bots(desk: Desk, me: () => Bot) {
     const persona = instructions.trim();
     if (!persona) return { ok: false, why: 'Describe what this bot should do.' };
     const keptBots = desk.world().keptBots;
-    if (title.toLowerCase() === 'superbot' || keptBots.some((bot) => bot.name.toLowerCase() === title.toLowerCase())) {
+    if (/^(superbot|prime)$/i.test(title) || keptBots.some((bot) => bot.name.toLowerCase() === title.toLowerCase())) {
       return { ok: false, why: 'Choose a name you do not already use.' };
     }
     if (keptBots.length >= MOST_KEPT) return { ok: false, why: 'You can keep up to 20 bots. Remove one before adding another.' };
     const candidate = toDna({ ...DEFAULT, name: title, persona, model: deps.brain() || BRAIN, language: nameOf(deps.language()) });
     const read = parseDna(dnaText(candidate));
     if (!read.ok) return { ok: false, why: read.why.join('. ') };
-    desk.set({ keptBots: [...keptBots, { name: title, at: deps.now(), dna: dnaText(read.dna) }] });
+    desk.set({ keptBots: [...keptBots, { id: deps.uuid(), mother: actor()?.id, name: title, at: deps.now(), dna: dnaText(read.dna) }] });
     desk.log(`Created ${title}`, 'Saved to Kept bots.');
     return { ok: true, name: title };
   }
@@ -61,7 +80,14 @@ export function bots(desk: Desk, me: () => Bot) {
     const copy = fork(dna, name);
     const left: string[] = [];
     let watching = 0;
-    if (keep) desk.set({ keptBots: [...desk.world().keptBots.filter((b) => b.name !== copy.name), { name: copy.name, at: deps.now(), dna: dnaText(copy) }].slice(-MOST_KEPT) });
+    if (keep) {
+      const bots = desk.world().keptBots;
+      const prior = bots.find((b) => b.name.toLowerCase() === copy.name.toLowerCase());
+      if (prior && prior.dna !== dnaText(copy)) throw new Error('Choose a different name. That bot already exists.');
+      if (/^(superbot|prime)$/i.test(copy.name)) throw new Error('Choose a name other than Prime or Superbot.');
+      if (!prior && bots.length >= MOST_KEPT) throw new Error('Your bot list is full. Remove a bot first.');
+      if (!prior) desk.set({ keptBots: [...bots, { id: deps.uuid(), mother: actor()?.id, name: copy.name, at: deps.now(), dna: dnaText(copy) }] });
+    }
     if (watch) {
       for (const c of copy.checks) {
         const { watches, tools } = desk.world();
@@ -93,7 +119,7 @@ export function bots(desk: Desk, me: () => Bot) {
     const found = desk.world().keptBots.find((b) => b.name.toLowerCase() === name.trim().toLowerCase());
     if (!found) {
       const names = desk.world().keptBots.map((b) => b.name);
-      return { ok: false, why: names.length ? `No kept bot is called ${name}. Kept: ${names.join(', ')}.` : 'No bots are kept. One is kept from Settings, Bots.' };
+      return { ok: false, why: names.length ? `No kept bot is called ${name}. Kept: ${names.join(', ')}.` : 'No bots are kept. Open Inbox and tap + to create or import one.' };
     }
     const dna = kept(found.name);
     if (!dna) return { ok: false, why: `${found.name} could not be read again, so it was not used. Forget it and import it again.` };
@@ -137,7 +163,7 @@ export function bots(desk: Desk, me: () => Bot) {
     const found = kept(name);
     if (!found) return false;
     const renamed = fork(found, to);
-    if (!to.trim() || renamed.name !== to.trim() || desk.world().keptBots.some((b) => b.name === renamed.name && b.name !== name)) return false;
+    if (/^(prime|superbot)$/i.test(to.trim()) || !to.trim() || renamed.name !== to.trim() || desk.world().keptBots.some((b) => b.name.toLowerCase() === renamed.name.toLowerCase() && b.name !== name)) return false;
     desk.set({ keptBots: desk.world().keptBots.map((b) => (b.name === name ? { ...b, name: renamed.name, dna: dnaText(renamed) } : b)) });
     const { wearing } = desk.world();
     if (wearing?.name === name) desk.set({ wearing: { ...wearing, name: renamed.name } });
@@ -146,10 +172,30 @@ export function bots(desk: Desk, me: () => Bot) {
 
   /** Forgets a kept bot. If it speaks as that one, it goes back to itself first. */
   function forget(name: string) {
+    if (!mayForget(name)) return false;
     if (desk.world().wearing?.name === name) unwear();
     desk.set({ keptBots: desk.world().keptBots.filter((b) => b.name !== name) });
+    return true;
   }
 
-  return { mine, create, take, kept, wear, unwear, rename, forget };
+  function update(id: string, instructions: string) {
+    const persona = instructions.trim();
+    if (persona.length > 2000) return false;
+    if (id === 'prime') {
+      desk.set({ primeInstructions: persona });
+      return true;
+    }
+    const target = desk.world().keptBots.find((b) => b.id === id);
+    const dna = target && kept(target.name);
+    if (!target || !dna || !persona) return false;
+    const next = dnaText({ ...dna, persona });
+    if (!parseDna(next).ok) return false;
+    desk.set({ keptBots: desk.world().keptBots.map((b) => b.id === id ? { ...b, dna: next } : b) });
+    const wearing = desk.world().wearing;
+    if (wearing?.name === target.name) desk.set({ wearing: { ...wearing, persona } });
+    return true;
+  }
+
+  return { update, chat, mayForget, mine, create, take, kept, wear, unwear, rename, forget };
 }
 export type Bots = ReturnType<typeof bots>;

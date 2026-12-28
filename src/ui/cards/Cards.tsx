@@ -51,7 +51,7 @@ function One({ card, reply, message, at }: { card: Card; reply: string; message:
         ) : (
           <AppMark slug={card.app} name={appName(card.app)} />
         )}
-        <T type="small" style={{ fontFamily: 'GeneralSans-Bold' }}>
+        <T type="small" style={{ fontFamily: 'GeneralSans-Regular' }}>
           {appName(card.app)}
         </T>
         {!card.rows && (

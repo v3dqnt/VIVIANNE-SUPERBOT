@@ -55,7 +55,6 @@ export default function SettingsScreen() {
   useWhileOpen(useCallback(async () => setSpent(bot.used()), [bot]));
   const whatIfs = useWorld((w) => w.whatIfs.length);
   const bots = useWorld((w) => w.bots.length);
-  const wearing = useWorld((w) => w.wearing);
   const on = machines.data?.filter((m) => m.live).map((m) => m.name).join(', ');
   // Not said before the first look is back.
   const off = machines.data?.length && (!machines.old || machines.failed) ? machines.data.map((m) => m.name).join(', ') : '';
@@ -74,7 +73,6 @@ export default function SettingsScreen() {
           <Section title="Superbot">
             {(sarvam || service) && <Row icon="chat" hue="work" title="Model" value={models.brain === BRAIN ? 'Sarvam 105B' : models.brain} onPress={() => router.push('/model')} />}
             <Row icon="place" hue="work" title="Places" detail="Save locations and manage arrival reminders." onPress={() => router.push('/places')} />
-            <Row icon="user" hue="work" title="Bots" detail="Create, switch, share or import a bot." value={wearing?.name ?? 'Superbot'} onPress={() => router.push('/share-bot')} />
             <Row icon="globe" title="Reply language" detail="When it writes and speaks." value={nameOf(settings.language) || 'Automatic'} onPress={() => router.push('/language')} />
             <KeyBox name="Sarvam key" saved={shared ? 'Saved for all your devices' : undefined} where={`From dashboard.sarvam.ai.${person ? ' Kept encrypted in your account.' : ''}`} removal={person ? 'This removes it from all your devices. Superbot cannot think or speak without one.' : 'Superbot cannot think or speak without a key.'} has={!!sarvam} save={engine.useSarvam} forget={engine.forgetSarvam} />
           </Section>

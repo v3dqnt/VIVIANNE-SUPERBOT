@@ -1,16 +1,17 @@
+import { File } from 'expo-file-system';
+import { router, useLocalSearchParams } from 'expo-router';
+import { saveFile } from '../ui/files';
 import { useMemo, useState } from 'react';
 import { ScrollView, Share, View } from 'react-native';
 
 import { BRAIN } from '../core/sarvam';
 import type { KeptBot } from '../core/world';
-import { codeOf, nameOf } from '../logic/language';
 import { diffDna, dnaText, parseDna } from '../logic/dna';
 import { feel } from '../ui/feel';
 import { ago, Back, Button, Field, Round, Row, Screen, Section, T, usePalette } from '../ui/kit';
 import { useApp, useWorld } from '../ui/state';
 
 const modelName = (model: string) => (!model || model === BRAIN ? 'Sarvam 105B' : model);
-const languageName = (code: string) => nameOf(code) || 'Automatic';
 const send = (name: string, dna: string) => void Share.share({ message: dna, title: `${name} bot` }).catch(() => {});
 
 /** The words a bot describes itself with, shown whole: they go beside every turn while it is used. */
@@ -27,13 +28,14 @@ function Words({ children }: { children: string }) {
 
 /** One kept bot: closed, its name and what it is; open, its words whole and what can be done with it. */
 function Kept({ kept, open, onOpen, onDone }: { kept: KeptBot; open: boolean; onOpen: () => void; onDone: (said: string) => void }) {
-  const { bot, models, settings } = useApp();
+  const { bot } = useApp();
   const wearing = useWorld((w) => w.wearing);
+  const mother = useWorld((w) => w.keptBots.find((b) => b.id && b.id === kept.mother)?.name);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [sure, setSure] = useState(false);
   const dna = useMemo(() => bot.keptBot(kept.name), [bot, kept]);
   const used = wearing?.name === kept.name ? wearing : null;
-  const language = dna?.language ? codeOf(dna.language) : '';
+
   const detail = !dna ? 'It could not be read again. Forget it, and import it again.' : used ? 'In use now' : `${modelName(dna.model)} · ${dna.language || 'Automatic'} · kept ${ago(kept.at)}`;
 
   function rename() {
@@ -56,24 +58,10 @@ function Kept({ kept, open, onOpen, onDone }: { kept: KeptBot; open: boolean; on
                 How it describes itself
               </T>
               <Words>{dna.persona}</Words>
-              <T type="small" tone="muted">
-                {used
-                  ? `In use since ${ago(used.at)}. Back to Superbot brings back ${modelName(used.before.model)} and ${languageName(used.before.language)}.`
-                  : `Using it brings its name and these words, ${modelName(dna.model)}${dna.model === models.brain ? ' (as now)' : ''} and ${language ? languageName(language) : 'your language'}${language && language === settings.language ? ' (as now)' : ''}. Your apps, tools, limits and watches stay yours.`}
-              </T>
-              {used ? (
-                <Button label="Back to Superbot" icon="back" kind="primary" onPress={() => {
-                  feel('tap');
-                  bot.unwearBot();
-                  onDone('Back to Superbot, with the model and language from before.');
-                }} />
-              ) : (
-                <Button label={`Use ${kept.name}`} icon="check" kind="primary" onPress={() => {
-                  feel('tap');
-                  const worn = bot.wearBot(kept.name);
-                  onDone(worn.ok ? `Now speaking as ${worn.name}.${worn.kept.length ? ` Kept yours, since ${worn.kept.join(', and ')}.` : ''}` : worn.why);
-                }} />
-              )}
+              <T type="small">Father · Prime{kept.mother ? '   Mother · ' + (mother ?? 'Retired') : ''}</T>
+              <Button label={'Chat with ' + kept.name} onPress={() => void bot.chatBot(kept.name).then(() => router.dismissTo('/'), () => onDone('Could not open this chat.'))} />
+              <Button label="Save DNA file" onPress={() => void saveFile(kept.name + '.bot.json', new TextEncoder().encode(kept.dna)).then((ok) => ok && onDone('Saved DNA file.'), () => onDone('Could not save this file.'))} />
+              <T type="small" tone="muted">Open this chat and tap the gear to edit its instructions.</T>
             </>
           )}
           {renaming !== null ? (
@@ -92,7 +80,7 @@ function Kept({ kept, open, onOpen, onDone }: { kept: KeptBot; open: boolean; on
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Button label="Keep it" style={{ flex: 1 }} onPress={() => setSure(false)} />
                 <Button label="Forget" kind="danger" style={{ flex: 1 }} onPress={() => {
-                  bot.forgetKept(kept.name);
+                  if (!bot.forgetKept(kept.name)) return onDone('Only Prime or the creator can delete this bot.');
                   onDone(`Forgot ${kept.name}.`);
                 }} />
               </View>
@@ -101,7 +89,7 @@ function Kept({ kept, open, onOpen, onDone }: { kept: KeptBot; open: boolean; on
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
               <Button label="Share" icon="send" style={{ flex: 1 }} disabled={!dna} onPress={() => send(kept.name, kept.dna)} />
               <Button label="Rename" icon="compose" style={{ flex: 1 }} disabled={!dna} onPress={() => setRenaming(kept.name)} />
-              <Round label={`Forget ${kept.name}`} icon="close" size={52} onPress={() => setSure(true)} />
+              {bot.mayForget(kept.name) && <Round label={`Forget ${kept.name}`} icon="close" size={52} onPress={() => setSure(true)} />}
             </View>
           )}
         </View>
@@ -123,7 +111,23 @@ export default function ShareBot() {
   const text = useMemo(() => dnaText(mine), [mine]);
   const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState('');
-  const [creating, setCreating] = useState(false);
+  const { create: start } = useLocalSearchParams<{ create?: string }>();
+  const source = useWorld((w) => w.current);
+  const parent = kept.find((b) => b.thread && b.thread === source);
+  const count = useWorld((w) => w.threads.find((t) => t.id === w.current)?.messages.length ?? 0);
+  const [creating, setCreating] = useState(start === 'yes');
+  const [drafting, setDrafting] = useState(false);
+  async function draft(job: string) {
+    setDrafting(true);
+    setCreateProblem('');
+    try {
+      setInstructions(await bot.draftBot(source ?? '', job));
+    } catch (error) {
+      setCreateProblem(error instanceof Error ? error.message : 'Could not draft this bot.');
+    } finally {
+      setDrafting(false);
+    }
+  }
   const [botName, setBotName] = useState('');
   const [instructions, setInstructions] = useState('');
   const [createProblem, setCreateProblem] = useState('');
@@ -150,8 +154,7 @@ export default function ShareBot() {
     setOpen(saved.name);
     closeCreate();
     if (useNow) {
-      const used = bot.wearBot(saved.name);
-      setSaid(used.ok ? `Now speaking as ${used.name}.` : `Saved ${saved.name}. ${used.why}`);
+      void bot.chatBot(saved.name).then(() => router.dismissTo('/'), () => setSaid('Saved. Open it from Conversations.'));
     } else {
       setSaid(`Saved ${saved.name} under Kept bots.`);
     }
@@ -160,7 +163,13 @@ export default function ShareBot() {
   function take(watch: boolean) {
     if (!read?.ok) return;
     feel('tap');
-    const got = bot.takeDna(read.dna, name, { keep: true, watch });
+    let got;
+    try {
+      got = bot.takeDna(read.dna, name, { keep: true, watch });
+    } catch (error) {
+      setDone(error instanceof Error ? error.message : 'Could not import that bot.');
+      return;
+    }
     setDone(`Kept as ${got.name}. It is open under Kept bots, to use.${watch ? ` ${got.watching} ${got.watching === 1 ? 'watch' : 'watches'} added.` : ''}${got.left.length ? ` Left out, since they could change things or reach the web: ${got.left.join('; ')}.` : ''}`);
     setOpen(got.name);
     setPasted('');
@@ -171,33 +180,57 @@ export default function ShareBot() {
     <Screen>
       <Back title="Bots" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
-        <Section title="Speaking as">
-          <Row
-            icon={wearing ? 'user' : 'check'}
-            title={wearing ? wearing.name : 'Superbot'}
-            detail={`${modelName(models.brain)} · ${languageName(settings.language)}${wearing ? ` · since ${ago(wearing.at)}` : ''}`}
-            tone={wearing ? 'success' : 'muted'}
-          />
-          {wearing && (
-            <View style={{ paddingHorizontal: 20, paddingBottom: 20 }}>
-              <Button label="Back to Superbot" icon="back" kind="primary" onPress={() => {
-                feel('tap');
-                bot.unwearBot();
-                setSaid('Back to Superbot, with the model and language from before.');
-              }} />
-            </View>
-          )}
-          {!!said && (
-            <T type="small" tone="success" accessibilityLiveRegion="polite" style={{ paddingHorizontal: 20, paddingBottom: 16 }}>
-              {said}
-            </T>
-          )}
-        </Section>
-
+        {start === 'import' ? (<Section title="Import a bot">
+          <View style={{ padding: 20, gap: 12 }}>
+            <Button label="Choose a DNA file" onPress={async () => {
+              try {
+                const pick = await File.pickFileAsync({ multipleFiles: true });
+                if (pick.canceled) return;
+                const file = pick.result[0];
+                if (!file || pick.result.length !== 1 || file.size > 256000) return setDone('Choose one DNA file under 256 KB.');
+                setPasted(await file.text());
+                setDone('');
+              } catch { setDone('Could not open this file. Paste its text below.'); }
+            }} />
+            <Field accessibilityLabel="Bot file"  placeholder="Paste a bot file here" value={pasted} onChangeText={(t) => {
+              setPasted(t);
+              setDone('');
+            }} multiline autoCorrect={false} autoCapitalize="none" style={{ minHeight: 96, textAlignVertical: 'top' }} />
+            {read && !read.ok && (
+              <T type="small" tone="danger" accessibilityLiveRegion="polite">
+                Not taken in: {read.why.join('; ')}. Ask for the file again, copied whole.
+              </T>
+            )}
+            {read?.ok && (
+              <>
+                <T type="strong">{read.dna.name}, against this bot</T>
+                {changes.length ? changes.map((c) => <T key={c} type="small">{`· ${c}`}</T>) : <T type="small" tone="muted">The same as this bot.</T>}
+                <T type="label" tone="subtle">
+                  How it describes itself
+                </T>
+                <Words>{read.dna.persona}</Words>
+                <Field accessibilityLabel="Name for the copy" placeholder={`${read.dna.name} (copy)`} value={name} onChangeText={setName} autoCorrect={false} />
+                <Button label="Keep a copy" icon="save" onPress={() => take(false)} />
+                {!!read.dna.checks.length && <Button label="Keep it, and add its watches" icon="eye" kind="primary" onPress={() => take(true)} />}
+              </>
+            )}
+            {!!done && (
+              <T type="small" tone="success" accessibilityLiveRegion="polite">
+                {done}
+              </T>
+            )}
+          </View>
+        </Section>) : <Button label="Import a bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'import' } })} />}
+        {!!said && <T type="small" accessibilityLiveRegion="polite">{said}</T>}
         <Section title="Create a bot">
           <View style={{ padding: 20, gap: 12 }}>
             {creating ? (
               <>
+                <T type="small">Father · Prime{parent ? '   Mother · ' + parent.name : ''}</T>
+                {!!count && <>
+                  <T type="small" tone="muted">Send text from all {count} loaded messages to your model for an editable draft. Check for private details before saving or sharing.</T>
+                  <Button label={drafting ? 'Drafting…' : 'Turn this chat into a bot'} disabled={drafting} onPress={() => void draft('')} />
+                </>}
                 <T type="label">Name</T>
                 <Field accessibilityLabel="Bot name" placeholder="e.g. Study coach" value={botName} maxLength={64} onChangeText={(value) => {
                   setBotName(value);
@@ -212,8 +245,9 @@ export default function ShareBot() {
                   Starts with your current model and reply language. Your apps, permissions and watches stay the same.
                 </T>
                 {!!createProblem && <T type="small" tone="danger" accessibilityLiveRegion="polite">{createProblem}</T>}
-                <Button label="Create and use" kind="primary" disabled={!botName.trim() || !instructions.trim()} onPress={() => create(true)} />
-                <Button label="Save for later" disabled={!botName.trim() || !instructions.trim()} onPress={() => create(false)} />
+                <Button label={parent ? 'Ask ' + parent.name + ' to design this bot' : 'Draft from job description'} disabled={drafting || !instructions.trim()} onPress={() => void draft(instructions)} />
+                <Button label="Create and use"  kind="primary" disabled={drafting || !botName.trim() || !instructions.trim()} onPress={() => create(true)} />
+                <Button label="Save for later" disabled={drafting || !botName.trim() || !instructions.trim()} onPress={() => create(false)} />
                 <Button label="Cancel" onPress={closeCreate} />
               </>
             ) : (
@@ -248,37 +282,7 @@ export default function ShareBot() {
           </View>
         </Section>
 
-        <Section title="Import a bot">
-          <View style={{ padding: 20, gap: 12 }}>
-            <Field accessibilityLabel="Bot file" placeholder="Paste a bot file here" value={pasted} onChangeText={(t) => {
-              setPasted(t);
-              setDone('');
-            }} multiline autoCorrect={false} autoCapitalize="none" style={{ minHeight: 96, textAlignVertical: 'top' }} />
-            {read && !read.ok && (
-              <T type="small" tone="danger" accessibilityLiveRegion="polite">
-                Not taken in: {read.why.join('; ')}. Ask for the file again, copied whole.
-              </T>
-            )}
-            {read?.ok && (
-              <>
-                <T type="strong">{read.dna.name}, against this bot</T>
-                {changes.length ? changes.map((c) => <T key={c} type="small">{`· ${c}`}</T>) : <T type="small" tone="muted">The same as this bot.</T>}
-                <T type="label" tone="subtle">
-                  How it describes itself
-                </T>
-                <Words>{read.dna.persona}</Words>
-                <Field accessibilityLabel="Name for the copy" placeholder={`${read.dna.name} (copy)`} value={name} onChangeText={setName} autoCorrect={false} />
-                <Button label="Keep a copy" icon="save" onPress={() => take(false)} />
-                {!!read.dna.checks.length && <Button label="Keep it, and add its watches" icon="eye" kind="primary" onPress={() => take(true)} />}
-              </>
-            )}
-            {!!done && (
-              <T type="small" tone="success" accessibilityLiveRegion="polite">
-                {done}
-              </T>
-            )}
-          </View>
-        </Section>
+
       </ScrollView>
     </Screen>
   );
