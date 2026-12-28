@@ -15,10 +15,13 @@ export function week({ threads, log }: Pick<World, 'threads' | 'log'>, now: numb
     return { start: date.getTime(), did: [] };
   });
   const of = new Map(days.map((d) => [d.start, d]));
+  const first = days[0]!.start;
+  const end = new Date(days[days.length - 1]!.start).setHours(24, 0, 0, 0);
   for (const e of log) of.get(startOf(e.at))?.did.push({ id: e.id, at: e.at, title: e.title, detail: e.detail, failed: e.state === 'failed', thread: e.thread });
   for (const t of threads) {
     const talks = new Map<number, { said: number; at: number; steps: string[] }>();
     for (const m of t.messages) {
+      if (m.at < first || m.at >= end) continue;
       const start = startOf(m.at);
       const talk = talks.get(start) ?? { said: 0, at: 0, steps: [] };
       talks.set(start, talk);

@@ -6,7 +6,7 @@ import { strFromU8 } from 'fflate';
 import { markdown } from '../markdown';
 import { type Archive, archive, resolve } from './archive';
 import { page } from './page';
-import { letters, separated, sheets, trimmed } from './sheets';
+import { letters, separatedSheet, sheets, trimmed } from './sheets';
 import { type Deck, slides } from './slides';
 import { asText, gathered, joined, type Listed, pipes, word } from './word';
 import { all, child, children, nodes, read, within } from './xml';
@@ -87,7 +87,7 @@ export function openDocument(name: string, bytes: Uint8Array): Doc | null {
   switch (end) {
     case 'csv':
     case 'tsv':
-      return { kind: 'sheets', sheets: [{ name: '', rows: separated(text, end === 'tsv') }] };
+      return { kind: 'sheets', sheets: [separatedSheet(text, end === 'tsv')] };
     case 'md':
     case 'markdown':
       return { kind: 'blocks', blocks: markdown(text) };

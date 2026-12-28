@@ -86,8 +86,11 @@ export async function memoryClient({ owner, call, disk, uuid, now = Date.now }: 
     /** Kept on the phone first, then sent. `null`: it is waiting for a connection. */
     async write(part: Part, deeds: Deed[], /** When it was said, if not now. */ at?: number): Promise<(Reply | null)[] | null> {
       if (closed) return null;
+      if (queue.length >= MOST) {
+        return deeds.map(() => ({ failed: true, text: 'The phone’s memory queue is full. Connect to sync it before adding more.' }));
+      }
       const made = list(part, deeds, at);
-      queue = [...queue, made].slice(-MOST);
+      queue = [...queue, made];
       await save();
       const answer = new Promise<(Reply | null)[] | null>((done) => told.set(made.id, done));
       let timer: ReturnType<typeof setTimeout> | undefined;
