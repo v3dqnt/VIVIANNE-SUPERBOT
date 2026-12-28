@@ -206,7 +206,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
         let text = thought.text || 'I have nothing to add.';
         // Too heavy for the phone: what is left can go to a bigger machine, once they say yes.
         const why = handing ?? (left === 0 ? heavy(stats) : null);
-        if (why && deps.computers()) {
+        if (why && deps.computers() && !hidden?.cardsOnly) {
           const { title, task } = handoffTask(said, request, found);
           desk.needs(GIVE, { kind: 'superbot', title, task, place: 'cloud', because: why }, id, `Too much for the phone, since ${why}. Hand it on to finish: ${title}`, files);
           desk.log('Offered to hand on', `${title}: ${why}.`, 'done', id);
@@ -237,7 +237,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       }
       // Code to run, too much read, or a step too slow: it stops here rather than go on to its last step.
       const why = heavy(stats);
-      if (why && left > 1 && deps.computers()) {
+      if (why && left > 1 && deps.computers() && !hidden?.cardsOnly) {
         handing = why;
         talk.push({ role: 'user', content: STOPS_HERE(why) });
       }

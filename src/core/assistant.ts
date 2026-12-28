@@ -235,7 +235,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       let found: Awaited<ReturnType<typeof works.section>> | undefined;
       if (asked?.tool === WORK && !coding) {
         const a = (asked.args ?? {}) as Record<string, string | undefined>;
-        found = await works.section({ model: a.model, thinking: a.thinking, place: a.place, title: a.title });
+        // The phone's own hand-off is offered to either; only a place they asked for is kept to.
+        found = await works.section({ model: a.model, thinking: a.thinking, place: a.because ? undefined : a.place, title: a.title });
       }
       const item = desk.approved(id);
       if (!item) throw new Error('That question is no longer open.');
@@ -251,7 +252,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
         const earlier = item.earlier === undefined ? {} : { earlier: item.earlier };
         const work = works.launch(thread, String(args.title), task, (item.files ?? []).map(deps.file), { ...(ready ?? found!), ...earlier, call: args.call === true });
         alone.answered(id, item, { work });
-        if (args.place === 'cloud') handedOn(work, typeof args.because === 'string' && args.because ? args.because : 'it was too much for the phone');
+        if (typeof args.because === 'string' && args.because) handedOn(work, args.because);
         return;
       }
       const apps = deps.apps();
