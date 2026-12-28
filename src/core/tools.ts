@@ -92,6 +92,10 @@ export const PLANS: Tool[] = [
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
     every: { type: 'string', enum: ['day', 'weekday'], description: 'Only when they want it again at the same time each day, or each day from Monday to Friday. A morning or evening call with their day is call, find_out and every together.' },
   }, ['text']),
+  tool('learn_words', 'Keep names and words of theirs that hearing may get wrong: people, places, projects, slang. Keep one when they spell it for you, or correct how you heard it. They are kept with what you keep for them, so you read what they say with them in mind.', {
+    words: { type: 'array', items: { type: 'string' }, description: 'Each as they write it: Priya, Ninesi, VIVIANNE.' },
+    forget: { type: 'boolean', description: 'true to take these out again.' },
+  }, ['words']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];

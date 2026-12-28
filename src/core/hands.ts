@@ -38,6 +38,11 @@ export const FORGOT = 'Forgot something';
 /** Goes with what is also shown, so that it is not said twice. */
 const SEEN = '\n(They see this as a card under your reply. Say what matters in a line or two, by name, and do not list it again.)';
 const MOST_WATCHES = 20;
+/** How many of their own words are kept, and how long one may be. */
+const MOST_WORDS = 100;
+const MOST_WORD_LENGTH = 40;
+/** Letters, digits, and the marks inside a name: nothing that could read as an instruction of its own. */
+const WORD = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .'’-]*$/u;
 const NO_APPS = 'No apps are connected: the person has to sign in under Settings first.';
 const NO_WEB = 'Searching the web goes through the account, and nobody is signed in. They can sign in under Settings.';
 const NO_MEMORY = 'Memory is in the account, and nobody is signed in. They can sign in under Settings.';
@@ -144,6 +149,21 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: `Watching (id ${id}), every ${check.every_minutes} minutes while the app is open, and about every 15 to 30 when it is closed.`, step };
   }
 
+  /** Their dictionary: kept as written, once each whatever the case, newest last. */
+  function learn(args: Record<string, unknown>): Done {
+    const given = (Array.isArray(args.words) ? args.words : [args.words]).map(text).filter((w) => w.length <= MOST_WORD_LENGTH && WORD.test(w));
+    if (!given.length) return { text: 'Error: it needs the words.', step: 'Words', failed: true };
+    const same = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
+    const kept = desk.world().words.filter((w) => !given.some(same(w)));
+    if (args.forget === true) {
+      desk.set({ words: kept });
+      return { text: 'Taken out.', step: `Forgot the words: ${given.join(', ')}` };
+    }
+    const words = [...kept, ...given.filter((w, i) => given.findIndex(same(w)) === i)].slice(-MOST_WORDS);
+    desk.set({ words });
+    return { text: 'Kept. You read what they say with these in mind from now on.', step: `Learned: ${given.join(', ')}` };
+  }
+
   function stop(id: string): Done {
     const { reminders, watches } = desk.world();
     const found = [...reminders.map((r) => ({ id: r.id, what: r.text })), ...watches.map((w) => ({ id: w.id, what: w.why }))].find((x) => x.id === id);
@@ -236,6 +256,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return await watch(turn, args);
         case 'remind':
           return remind(turn, args);
+        case 'learn_words':
+          // They go beside every turn, so only the person's own words may add to them, never an app's or a page's.
+          if (turn.outside === 2 && args.forget !== true) return { text: 'Error: not after reading an app or the web. Ask them to say the words themselves.', step: 'Words', failed: true };
+          return learn(args);
         case 'stop_keeping':
           return stop(text(args.id));
         case 'ask_person': {
