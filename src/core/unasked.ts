@@ -23,7 +23,7 @@ import { proposal } from './proposals';
 import { FIND_APPS, MEMORY, PLANS, PROPOSE, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
 import { type How, VERDICT, verdictOf } from './verdict';
-import { AHEAD, answerOf, chained, changed, due, finished, isNothing, LOOKING_BACK, morning, PERSONA, remindedThen, review, stepBefore, stamp, SUBJECTS, today, UNREACHED } from './words';
+import { AHEAD, answerOf, chained, changed, due, finished, isNothing, LOOKING_BACK, morning, remindedThen, review, self, stepBefore, stamp, SUBJECTS, today, UNREACHED } from './words';
 
 const ID = 'superbot';
 const MORNING = 'Looked at the day ahead';
@@ -67,9 +67,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   /** `chain`: a run for what they asked to come next, which may also set them a reminder. */
   function bot(chain = false): Bot {
-    const { tools, watches, revoked } = desk.world();
+    const { tools, watches, revoked, wearing } = desk.world();
     return {
-      ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
+      ...DEFAULT, id: ID, ...self(wearing), model: deps.brain(), daily_steps: deps.steps(),
       read_tools: [...OWN_READS, ...(chain ? [own('remind')] : []), ...tools.read.filter((t) => !off(revoked, t))], act_tools: [WORK, ...tools.act.filter((t) => !off(revoked, t))],
       checks: watches.filter((w) => tools.read.includes(w.tool)).map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
@@ -567,6 +567,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   return {
     arrive,
     crossed,
+    /** The bot as it is now, with the person's tools and watches. */
+    me: bot,
     async tick() {
       await places();
       reminders();

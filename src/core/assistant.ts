@@ -7,6 +7,7 @@ import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
 import { stopping } from '../logic/chains';
 import { onCard, relinked, settled } from '../logic/asks';
+import { bots as makeBots } from './bots';
 import { hands as makeHands, type Naming } from './hands';
 import { permissions, revoked, TAKEN } from './permissions';
 import { nudge } from '../logic/owes';
@@ -45,9 +46,10 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   const maps = makeMaps(desk);
   const cardActs = acts(desk, maps);
   const allowed = permissions(desk);
-  const hands = makeHands(desk, works, maps);
+  const hands = makeHands(desk, works, maps, () => shared);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
   alone = unasked(desk, hands, turns);
+  const shared = makeBots(desk, () => alone.me());
   let ticking: Promise<void> | null = null;
   let syncing: Promise<boolean> | null = null;
   let pushing: Promise<unknown> = Promise.resolve();
@@ -381,6 +383,16 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     offered: allowed.offered,
     watchAgain: allowed.watchAgain,
     letGo: allowed.letGo,
+    /** This bot as a file to share, and what the person chose of one shared with them. */
+    dna: shared.mine,
+    takeDna: shared.take,
+    forgetKept: shared.forget,
+    renameBot: shared.rename,
+    /** A kept bot, read again, to show whole before it is used. */
+    keptBot: shared.kept,
+    /** Speak as a kept bot, with its model and language, and go back to itself. Only the person does these. */
+    wearBot: shared.wear,
+    unwearBot: shared.unwear,
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
 

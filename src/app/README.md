@@ -20,4 +20,5 @@
 - `places.tsx`: reminders that wait for a place, the places they named (home, work), and letting the phone tell arrivals while closed. `pick-place.tsx`: naming a place by pressing on a map.
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.
 - `conversations.tsx`: every conversation of the account. One opens in the chat.
+- `share-bot.tsx`: Bots. Which bot it speaks as, with Back to Superbot; the kept bots, to use, share, rename or forget; the bot as a file, through the share sheet; and a pasted one compared with it before it is kept.
 - `sign-in.tsx`: the Vivianne account form (`ui/AccountForm`), and `callback.tsx` for a build without Clerk's key, which signs in through the browser.

@@ -143,6 +143,10 @@ export type Outgoing = {
   /** They are on a call, or sent their voice. */ spoken?: boolean; /** The language it answers aloud in, once known. */ aloud?: string;
   hidden?: { text: string; outside: 0 | Outside; cards?: Card[] };
 };
+/** A shared bot the person took in, as its file, under the name they gave it. */
+export type KeptBot = { name: string; at: number; dna: string };
+/** A kept bot it speaks as now: its name and persona, and the model and language it had before, to go back to. */
+export type Wearing = { name: string; persona: string; at: number; before: { model: string; language: string } };
 
 export type World = {
   /** Whose this is. `null` while nobody has signed in. */
@@ -208,6 +212,10 @@ export type World = {
   review: number;
   /** When this phone first saw the account: what ended before is not news. */
   since: number;
+  /** Copies of bots shared with them. They do not run; what the person chose of one runs as this bot. */
+  keptBots: KeptBot[];
+  /** The kept bot it speaks as, chosen by the person. `null`: itself. */
+  wearing: Wearing | null;
 };
 
 /** What is kept once `id` is stopped: a reminder, a watch, or something asked for them with the watch for its answer. */
@@ -219,7 +227,7 @@ export function stopped(world: World, id: string): Pick<World, 'reminders' | 'wa
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, bots: [], owes: [], history: [], whatIfs: [], revoked: [], parked: [], paused: false, ledger: null, morning: 0, review: 0, since: 0,
+  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, bots: [], keptBots: [], wearing: null, owes: [], history: [], whatIfs: [], revoked: [], parked: [], paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -258,7 +266,7 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'asks', 'log', 'held', 'news', 'parked'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'asks', 'log', 'held', 'news', 'parked', 'keptBots'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   if (Array.isArray(saved.chains)) world.chains = (saved.chains as unknown[]).filter((c): c is Chain => !!fields(c) && typeof (c as Chain).id === 'string' && Array.isArray((c as Chain).steps)).map((c) => ({ ...c, steps: texts(c.steps), next: Number(c.next) || 0, run: Number(c.run) || 0 }));
@@ -295,6 +303,12 @@ export async function load(disk: Disk): Promise<World> {
   }
   world.review = Number(saved.review) || 0;
   world.since = Number(saved.since) || 0;
+  const wearing = fields(saved.wearing);
+  const before = fields(wearing?.before);
+  const line = (value: unknown) => (typeof value === 'string' ? value : '');
+  if (wearing && before && line(wearing.name)) {
+    world.wearing = { name: line(wearing.name), persona: line(wearing.persona), at: Number(wearing.at) || 0, before: { model: line(before.model), language: line(before.language) } };
+  }
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);
   const all = await Promise.all(texts(saved.threads).map(async (id) => thread(await disk.read(fileOf(id)).catch(() => null))));

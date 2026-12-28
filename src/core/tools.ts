@@ -134,6 +134,10 @@ export const TRANSLATE = tool('translate', "Put a text into another language wit
   from: text('The language it is in, only if they said. Leave it out and it is found.'),
 }, ['text', 'to']);
 
+export const USE_BOT = tool('use_bot', 'Speak as one of the bots they kept, by its name, or go back to being Superbot. Only when they ask for it in their own words, such as "be my Chef bot", "switch to Asha" or "back to normal". From your next message on, your name, how you describe yourself, your model and the language you reply in are that bot\'s. Their apps, tools, limits and watches stay the same. They can go back in Settings, Bots.', {
+  name: text('The kept bot, by the name they said. Empty to go back to being Superbot.'),
+}, []);
+
 export const PLACES: Tool[] = [
   tool('find_places', 'Find places on the map: a kind of place near somewhere (cafe, pharmacy, ATM), or one by its name. They see a map with them.', {
     what: text('The kind of place, or its name.'),

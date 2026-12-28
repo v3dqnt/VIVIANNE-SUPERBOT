@@ -13,9 +13,9 @@ import { ready } from './ahead';
 import { spokenSteps, waitsFor } from '../logic/chains';
 import { isOpen } from '../logic/asks';
 import { spokenEvery } from '../logic/repeat';
-import { APPS, MEMORY, OWES, PLACES, PLANS, PREPARED, REMIND_OWED, SEARCH, TRANSLATE, WORK } from './tools';
+import { APPS, MEMORY, OWES, PLACES, PLANS, PREPARED, REMIND_OWED, SEARCH, TRANSLATE, USE_BOT, WORK } from './tools';
 import type { Outgoing, Watch } from './world';
-import { array, asked, EXTRACT, reads, tongue, stamp, UNREACHED } from './words';
+import { array, asked, EXTRACT, reads, self, tongue, stamp, UNREACHED } from './words';
 import { takenAway } from './permissions';
 import { told, whatIfOf } from '../logic/history';
 import { line } from '../logic/owes';
@@ -122,11 +122,12 @@ export function keeping(desk: Desk): string {
   // Their wording is the model's, from what may have been read: only how many there are is said here.
   const prepared = ready(desk.world(), desk.deps.now()).length;
   if (prepared) all.push(`- ${prepared} answers got ready overnight: what_was_prepared reads them`);
-  const { words } = desk.world();
+  const { words, keptBots, wearing } = desk.world();
   const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
   // Spoken words reach you as text, and a name hearing has not met comes out spelt some other way.
   const dictionary = words.length ? `Their own names and words. What they say aloud may reach you spelt otherwise: read it as these, and write these: ${words.join(', ')}` : '';
-  return [kept, dictionary].filter(Boolean).join('\n\n');
+  const others = keptBots.length ? `Bots they kept, which you speak as with use_bot when they ask: ${keptBots.map((b) => b.name).join(', ')}.${wearing ? ` You speak as ${wearing.name} now.` : ''}` : '';
+  return [kept, dictionary, others].filter(Boolean).join('\n\n');
 }
 
 /** Turns the person starts. They run one after another. */
@@ -136,7 +137,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(ready(desk.world(), deps.now()).length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS, ...OWES, ...(deps.apps() ? [REMIND_OWED] : [])];
+    return [...(ready(desk.world(), deps.now()).length ? [PREPARED] : []), ...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS, ...OWES, ...(deps.apps() ? [REMIND_OWED] : []), ...(desk.world().keptBots.length || desk.world().wearing ? [USE_BOT] : [])];
   }
 
   /**
@@ -171,7 +172,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     // Times in what waited were meant from when it was said, not from now.
     const waited = late && at >= 0 && deps.now() - thread.messages[at]!.at > LATE_MS ? `What you answer now was said at ${stamp(thread.messages[at]!.at)}, while the phone had no connection, and reaches you only now. Where a time in it counts from then, say so and count from then.` : '';
     const whatIf = whatIfOf(desk.world().whatIfs, id);
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), waited, whatIf ? told(whatIf) : '', beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
+    const system = asked(self(desk.world().wearing), deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), waited, whatIf ? told(whatIf) : '', beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     // It goes on in the language of the lines before unless it is told beside the request.
     const last = talk.at(-1);

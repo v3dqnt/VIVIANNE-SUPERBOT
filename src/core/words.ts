@@ -29,8 +29,15 @@ export function reads(spoken: boolean, language = '', translated = false): strin
   return [spoken && 'They are talking to you and will hear your reply: at most three short sentences, nothing that cannot be said aloud.', tongue(language, translated)].filter(Boolean).join(' ');
 }
 
-export function asked(name: string, at: number, parts: string[]): string {
-  return [`You are ${name}. ${PERSONA}`, HOW, today(at), ...parts].filter(Boolean).join('\n\n');
+/** Who it is: itself, or a kept bot the person chose to have it be. That bot's own words come after its own, never instead. */
+export function self(wearing: { name: string; persona: string } | null): { name: string; persona: string } {
+  if (!wearing) return { name: 'Superbot', persona: PERSONA };
+  const own = wearing.persona.trim();
+  return { name: wearing.name, persona: own && own !== PERSONA ? `${PERSONA}\nThey chose to have you be ${wearing.name}, which describes itself so: ${own}` : PERSONA };
+}
+
+export function asked(who: { name: string; persona: string }, at: number, parts: string[]): string {
+  return [`You are ${who.name}. ${who.persona}`, HOW, today(at), ...parts].filter(Boolean).join('\n\n');
 }
 
 /** The one reply that means there is nothing to tell. */

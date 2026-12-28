@@ -24,6 +24,7 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
   `adts.ts` cuts long recordings into pieces Saaras takes.
 - `accountKey.ts`: the Sarvam key, the same on every device of one person.
 - `web.ts`: searching the web.
+- `bots.ts`: sharing the bot as a file, and taking one in: a copy, and those of its watches that only read. A kept bot can be used, from Bots or with `use_bot` in a chat: its name and words go beside its own, its model and language are chosen, and going back brings the ones from before.
 - `places.ts`: places and ways from OpenStreetMap's data. `maps.ts`: the same for a turn and for a button. `acts.ts`: what the person does on a card.
 - `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes. The `ask_for_me` tool asks someone for
   them: the message waits on a card for their Send, then a watch looks for the answer and stops once it is told, or after a
