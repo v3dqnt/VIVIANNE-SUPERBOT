@@ -7,7 +7,8 @@ import type { Desk } from './desk';
 import { MOST_WATCHES } from './hands';
 import { revoked } from './permissions';
 import { PERSONA } from './words';
-import type { Bot } from '../bot/bot';
+import { DEFAULT, type Bot } from '../bot/bot';
+import { BRAIN } from './sarvam';
 
 const MOST_KEPT = 20;
 /** Sarvam's own chat models, the only ones it thinks with. */
@@ -32,6 +33,24 @@ export function bots(desk: Desk, me: () => Bot) {
     const { wearing, watches } = desk.world();
     const theirs = wearing ? kept(wearing.name) : null;
     return { ...toDna(me(), watches), name: theirs?.name ?? 'Superbot', persona: theirs?.persona ?? PERSONA, language: nameOf(deps.language()) };
+  }
+
+  /** Create a local persona using the current model and reply language. Permissions and watches stay with the account. */
+  function create(name: string, instructions: string): { ok: true; name: string } | { ok: false; why: string } {
+    const title = name.trim();
+    const persona = instructions.trim();
+    if (!persona) return { ok: false, why: 'Describe what this bot should do.' };
+    const keptBots = desk.world().keptBots;
+    if (title.toLowerCase() === 'superbot' || keptBots.some((bot) => bot.name.toLowerCase() === title.toLowerCase())) {
+      return { ok: false, why: 'Choose a name you do not already use.' };
+    }
+    if (keptBots.length >= MOST_KEPT) return { ok: false, why: 'You can keep up to 20 bots. Remove one before adding another.' };
+    const candidate = toDna({ ...DEFAULT, name: title, persona, model: deps.brain() || BRAIN, language: nameOf(deps.language()) });
+    const read = parseDna(dnaText(candidate));
+    if (!read.ok) return { ok: false, why: read.why.join('. ') };
+    desk.set({ keptBots: [...keptBots, { name: title, at: deps.now(), dna: dnaText(read.dna) }] });
+    desk.log(`Created ${title}`, 'Saved to Kept bots.');
+    return { ok: true, name: title };
   }
 
   /**
@@ -131,6 +150,6 @@ export function bots(desk: Desk, me: () => Bot) {
     desk.set({ keptBots: desk.world().keptBots.filter((b) => b.name !== name) });
   }
 
-  return { mine, take, kept, wear, unwear, rename, forget };
+  return { mine, create, take, kept, wear, unwear, rename, forget };
 }
 export type Bots = ReturnType<typeof bots>;

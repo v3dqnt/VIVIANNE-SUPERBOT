@@ -400,6 +400,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** This bot as a file to share, and what the person chose of one shared with them. */
     dna: shared.mine,
     takeDna: shared.take,
+    createBot: shared.create,
     forgetKept: shared.forget,
     renameBot: shared.rename,
     /** A kept bot, read again, to show whole before it is used. */
