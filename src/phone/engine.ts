@@ -133,6 +133,11 @@ async function start() {
     memory: () => now.service?.memory ?? null,
     account: () => now.service?.threads ?? null,
     language: () => now.settings.language,
+    // A kept bot the person chose brings its model and language, as if picked in Settings.
+    choose: ({ brain, language }) => {
+      if (brain) choose({ brain });
+      if (language !== undefined) speakIn(language);
+    },
     auto: () => now.settings.auto,
     steps: () => STEPS,
     sound: recorded,
@@ -240,6 +245,11 @@ async function start() {
     await Promise.all([forgetNotes(), service?.hub.signOut(), clerkSignOut()].map((p) => Promise.resolve(p).catch(() => {})));
   }
 
+  function speakIn(language: string) {
+    set({ settings: { ...now.settings, language } });
+    void store.settings.save(JSON.stringify(now.settings)).catch(() => {});
+  }
+
   function choose(part: Partial<Models>) {
     set({ models: { ...now.models, ...part } });
     void store.models.save(JSON.stringify(now.models)).catch(() => {});
@@ -286,10 +296,7 @@ async function start() {
       await keep({ key: null, note: { ...keyNote, todo: who ? 'remove' : '' } });
       void shareKey().catch(() => {});
     },
-    speakIn(language: string) {
-      set({ settings: { ...now.settings, language } });
-      void store.settings.save(JSON.stringify(now.settings)).catch(() => {});
-    },
+    speakIn,
     setSetting(key: Switch, on: boolean) {
       set({ settings: { ...now.settings, [key]: on } });
       void store.settings.save(JSON.stringify(now.settings)).catch(() => {});

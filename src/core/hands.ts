@@ -11,6 +11,7 @@ import { codeOf, nameOf } from '../logic/language';
 import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
+import type { Bots } from './bots';
 import type { Desk } from './desk';
 import { findWork, workThread } from './finds';
 import type { Heard } from './memory';
@@ -50,7 +51,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 const fields = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 /** What the tools do in a turn the person started. */
-export function hands(desk: Desk, works: Works, maps: Maps) {
+export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, once they are there. */ kept?: () => Bots) {
   const { deps } = desk;
 
   /** Kept sorted, so that a check may use it and a run unasked knows which only read. */
@@ -262,6 +263,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           return learn(args);
         case 'stop_keeping':
           return stop(text(args.id));
+        case 'use_bot':
+          // A kept bot's words go beside every turn, so only the person's own words choose one.
+          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say which bot themselves.', step: 'Bots', failed: true };
+          return speakAs(text(args.name));
         case 'ask_person': {
           const question = text(args.question);
           if (!question) return { text: 'Error: it needs a question.', step: 'A question', failed: true };
@@ -275,6 +280,24 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     } catch (error) {
       return { text: `Error: ${error instanceof Error ? error.message : 'it did not work'}`, step: name.replaceAll('_', ' '), failed: true };
     }
+  }
+
+  /** Speaks as a kept bot, or as itself again. */
+  function speakAs(name: string): Done {
+    const bots = kept?.();
+    if (!bots) return { text: 'Error: kept bots cannot be used here.', step: 'Bots', failed: true };
+    if (!name) {
+      const was = desk.world().wearing?.name;
+      if (!bots.unwear()) return { text: 'You are Superbot already.', step: 'Already Superbot' };
+      return { text: `From your next message on you are Superbot again, with the model and language from before ${was}.`, step: 'Back to Superbot' };
+    }
+    const worn = bots.wear(name);
+    if (!worn.ok) return { text: `Error: ${worn.why}`, step: 'Bots', failed: true };
+    const changed = [worn.model && `model ${worn.model}`, worn.language !== null && `language ${nameOf(worn.language)}`].filter(Boolean).join(' and ');
+    return {
+      text: `From your next message on you are ${worn.name}.${changed ? ` Now on ${changed}.` : ''}${worn.kept.length ? ` Kept theirs, since ${worn.kept.join(', and ')}.` : ''} Tell them in a line, and that "back to Superbot" undoes it.`,
+      step: `Now speaking as ${worn.name}`,
+    };
   }
 
   return { use, runApp, met };

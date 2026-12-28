@@ -14,7 +14,7 @@ import type { News } from './world';
 import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
-import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
+import { AHEAD, callsFor, changed, due, finished, isNothing, morning, self, SUBJECTS, today, withoutCall } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
@@ -36,9 +36,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   const stopped = () => paused(mark, ID);
 
   function bot(): Bot {
-    const { tools, watches } = desk.world();
+    const { tools, watches, wearing } = desk.world();
     return {
-      ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
+      ...DEFAULT, id: ID, ...self(wearing), model: deps.brain(), daily_steps: deps.steps(),
       read_tools: [...OWN_READS, ...tools.read], act_tools: [WORK, ...tools.act],
       checks: watches.map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),

@@ -65,6 +65,8 @@ export type News = { key: string; at: number; thread: string; about: string; tit
 export type Held = { thread: string; text: string };
 /** A shared bot the person took in, as its file, under the name they gave it. */
 export type KeptBot = { name: string; at: number; dna: string };
+/** A kept bot it speaks as now: its name and persona, and the model and language it had before, to go back to. */
+export type Wearing = { name: string; persona: string; at: number; before: { model: string; language: string } };
 /** How often it has called them on a day without being asked to. */
 export type Rang = { day: number; times: number };
 
@@ -100,11 +102,13 @@ export type World = {
   since: number;
   /** Copies of bots shared with them. They do not run; what the person chose of one runs as this bot. */
   bots: KeptBot[];
+  /** The kept bot it speaks as, chosen by the person. `null`: itself. */
+  wearing: Wearing | null;
 };
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0, bots: [],
+  reminders: [], watches: [], log: [], held: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0, bots: [], wearing: null,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -160,6 +164,12 @@ export async function load(disk: Disk): Promise<World> {
   if (rang) world.rang = { day: Number(rang.day) || 0, times: Number(rang.times) || 0 };
   world.morning = Number(saved.morning) || 0;
   world.since = Number(saved.since) || 0;
+  const wearing = fields(saved.wearing);
+  const before = fields(wearing?.before);
+  const line = (value: unknown) => (typeof value === 'string' ? value : '');
+  if (wearing && before && line(wearing.name)) {
+    world.wearing = { name: line(wearing.name), persona: line(wearing.persona), at: Number(wearing.at) || 0, before: { model: line(before.model), language: line(before.language) } };
+  }
   // Kept even when it is not text, so that it is found unreadable and not taken for a first day.
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);
   const all = await Promise.all(texts(saved.threads).map(async (id) => thread(await disk.read(fileOf(id)).catch(() => null))));

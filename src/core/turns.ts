@@ -9,8 +9,8 @@ import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
 import { spokenEvery } from '../logic/repeat';
-import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
-import { array, asked, EXTRACT, reads, stamp } from './words';
+import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, USE_BOT, WORK } from './tools';
+import { array, asked, EXTRACT, reads, self, stamp } from './words';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -93,11 +93,12 @@ export function keeping(desk: Desk): string {
     ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
   ];
-  const { words } = desk.world();
+  const { words, bots, wearing } = desk.world();
   const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
   // Spoken words reach you as text, and a name hearing has not met comes out spelt some other way.
   const dictionary = words.length ? `Their own names and words. What they say aloud may reach you spelt otherwise: read it as these, and write these: ${words.join(', ')}` : '';
-  return [kept, dictionary].filter(Boolean).join('\n\n');
+  const others = bots.length ? `Bots they kept, which you speak as with use_bot when they ask: ${bots.map((b) => b.name).join(', ')}.${wearing ? ` You speak as ${wearing.name} now.` : ''}` : '';
+  return [kept, dictionary, others].filter(Boolean).join('\n\n');
 }
 
 /** Turns the person starts. They run one after another. */
@@ -107,7 +108,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS];
+    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS, ...(desk.world().bots.length || desk.world().wearing ? [USE_BOT] : [])];
   }
 
   /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */
@@ -134,7 +135,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
       aloud: !!aloud,
     };
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    const system = asked(self(desk.world().wearing), deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];

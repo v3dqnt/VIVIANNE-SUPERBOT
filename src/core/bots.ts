@@ -1,19 +1,37 @@
 import type { Json } from '../bot/rust';
 import { checkKey } from '../bot/watch';
-import { type Dna, dnaText, fork, toDna } from '../logic/dna';
+import { type Dna, dnaText, fork, parseDna, toDna } from '../logic/dna';
+import { codeOf, nameOf } from '../logic/language';
 import { isSlug, leads, reads, ruled, slugOf } from './apps';
 import type { Desk } from './desk';
 import { MOST_WATCHES } from './hands';
+import { PERSONA } from './words';
 import type { Bot } from '../bot/bot';
 
 const MOST_KEPT = 20;
+/** Sarvam's own chat models, the only ones it thinks with. */
+const SARVAM_MODEL = /^sarvam-[a-z0-9.-]{1,40}$/i;
 
-/** Sharing the bot as a file, and taking one in. Nothing here runs before the person pressed a button for it. */
+/** What came of choosing a kept bot. `model` and `language` are what changed; `kept` says what stayed theirs, and why. */
+export type Worn = { ok: true; name: string; model: string | null; language: string | null; kept: string[] } | { ok: false; why: string };
+
+/** Sharing the bot as a file, taking one in, and speaking as one that was kept. Nothing here runs before the person asked for it. */
 export function bots(desk: Desk, me: () => Bot) {
   const { deps } = desk;
 
-  /** This bot, as a file to pass on. */
-  const mine = (): Dna => toDna(me(), desk.world().watches);
+  /** A kept bot, read again: it was outside text when it came, and is held to the same rules each time. */
+  function kept(name: string): Dna | null {
+    const found = desk.world().bots.find((b) => b.name === name);
+    const read = found ? parseDna(found.dna) : null;
+    return read?.ok ? read.dna : null;
+  }
+
+  /** This bot, as a file to pass on: under the name and words of the kept bot it speaks as, never with the words added for it. */
+  function mine(): Dna {
+    const { wearing, watches } = desk.world();
+    const theirs = wearing ? kept(wearing.name) : null;
+    return { ...toDna(me(), watches), name: theirs?.name ?? 'Superbot', persona: theirs?.persona ?? PERSONA, language: nameOf(deps.language()) };
+  }
 
   /**
    * What the person chose of a shared bot. `keep`: a copy under `name`. `watch`: its checks run here too, but only those
@@ -47,9 +65,71 @@ export function bots(desk: Desk, me: () => Bot) {
     return { name: copy.name, watching, left };
   }
 
+  /**
+   * Speak as a kept bot: its name and words go beside its own, and its model and language become the ones it uses. What
+   * it had before is kept, to go back to. Its tools, limits and watches are not taken: those stay what the person gave.
+   */
+  function wear(name: string): Worn {
+    const found = desk.world().bots.find((b) => b.name.toLowerCase() === name.trim().toLowerCase());
+    if (!found) {
+      const names = desk.world().bots.map((b) => b.name);
+      return { ok: false, why: names.length ? `No kept bot is called ${name}. Kept: ${names.join(', ')}.` : 'No bots are kept. One is kept from Settings, Bots.' };
+    }
+    const dna = kept(found.name);
+    if (!dna) return { ok: false, why: `${found.name} could not be read again, so it was not used. Forget it and import it again.` };
+    const before = desk.world().wearing?.before ?? { model: deps.brain(), language: deps.language() };
+    const stayed: string[] = [];
+    let model: string | null = null;
+    let language: string | null = null;
+    if (dna.model && dna.model !== deps.brain()) {
+      if (!SARVAM_MODEL.test(dna.model)) stayed.push(`its model, ${dna.model}, is not one of Sarvam's`);
+      else if (!deps.choose) stayed.push('the model cannot be changed here');
+      else model = dna.model;
+    }
+    const code = dna.language ? codeOf(dna.language) : '';
+    if (dna.language && !code) stayed.push(`its language, ${dna.language}, is not one it speaks`);
+    else if (code && code !== deps.language()) {
+      if (!deps.choose) stayed.push('the language cannot be changed here');
+      else language = code;
+    }
+    if (model || language !== null) deps.choose?.({ ...(model ? { brain: model } : {}), ...(language !== null ? { language } : {}) });
+    desk.set({ wearing: { name: found.name, persona: dna.persona, at: deps.now(), before } });
+    const changed = [model && `Model: ${model}.`, language !== null && `Language: ${nameOf(language)}.`, stayed.length && `Kept yours, since ${stayed.join(', and ')}.`];
+    desk.log(`Speaks as ${found.name}`, changed.filter(Boolean).join(' ') || 'The same model and language as before.');
+    return { ok: true, name: found.name, model, language, kept: stayed };
+  }
+
+  /** Back to itself, with the model and language it had before it spoke as a kept bot. */
+  function unwear(): boolean {
+    const { wearing } = desk.world();
+    if (!wearing) return false;
+    const { model, language } = wearing.before;
+    const brain = model && model !== deps.brain() ? model : null;
+    const tongue = language !== deps.language() ? language : null;
+    if (brain || tongue !== null) deps.choose?.({ ...(brain ? { brain } : {}), ...(tongue !== null ? { language: tongue } : {}) });
+    desk.set({ wearing: null });
+    desk.log(`Back to Superbot from ${wearing.name}`, `Model: ${model || deps.brain()}. Language: ${nameOf(language) || 'Automatic'}.`);
+    return true;
+  }
+
+  /** A kept bot under another name. `false`: no such bot, or the name is taken or cannot be a name. */
+  function rename(name: string, to: string): boolean {
+    const found = kept(name);
+    if (!found) return false;
+    const renamed = fork(found, to);
+    if (!to.trim() || renamed.name !== to.trim() || desk.world().bots.some((b) => b.name === renamed.name && b.name !== name)) return false;
+    desk.set({ bots: desk.world().bots.map((b) => (b.name === name ? { ...b, name: renamed.name, dna: dnaText(renamed) } : b)) });
+    const { wearing } = desk.world();
+    if (wearing?.name === name) desk.set({ wearing: { ...wearing, name: renamed.name } });
+    return true;
+  }
+
+  /** Forgets a kept bot. If it speaks as that one, it goes back to itself first. */
   function forget(name: string) {
+    if (desk.world().wearing?.name === name) unwear();
     desk.set({ bots: desk.world().bots.filter((b) => b.name !== name) });
   }
 
-  return { mine, take, forget };
+  return { mine, take, kept, wear, unwear, rename, forget };
 }
+export type Bots = ReturnType<typeof bots>;

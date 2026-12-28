@@ -52,6 +52,8 @@ export type Deps = {
   schedule(reminders: Reminder[]): void;
   /** The thread the person is looking at right now. */
   looking(): string | null;
+  /** Changes the model it thinks with or the language it speaks, as the person does in Settings. Missing: neither changes here. */
+  choose?(part: { brain?: string; language?: string }): void;
 };
 
 /** Enough for the week Activity shows. */

@@ -38,7 +38,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   });
   const maps = makeMaps(desk);
   const cardActs = acts(desk, maps);
-  const hands = makeHands(desk, works, maps);
+  const hands = makeHands(desk, works, maps, () => shared);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
   alone = unasked(desk, hands, turns);
   const shared = makeBots(desk, () => alone.me());
@@ -246,6 +246,12 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     dna: shared.mine,
     takeDna: shared.take,
     forgetBot: shared.forget,
+    renameBot: shared.rename,
+    /** A kept bot, read again, to show whole before it is used. */
+    keptBot: shared.kept,
+    /** Speak as a kept bot, with its model and language, and go back to itself. Only the person does these. */
+    wearBot: shared.wear,
+    unwearBot: shared.unwear,
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
 
