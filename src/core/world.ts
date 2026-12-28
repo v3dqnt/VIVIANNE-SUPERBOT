@@ -44,6 +44,8 @@ export type Work = {
   on?: string;
   /** They asked to be called when it is done. */
   call?: boolean;
+  /** Begun on the phone, which handed the rest on: why it could not finish it there. */
+  handed?: string;
   /** Whether the person has looked at how it ended. */
   seen: boolean;
   /** They answered, or said it needs nothing more. */

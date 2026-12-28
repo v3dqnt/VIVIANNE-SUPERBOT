@@ -15,8 +15,12 @@ import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
 
 const MOST_THINKING = LIMITS.rounds;
-/** Said when a turn ran out of steps and is offered to a bigger machine. */
-export const HANDED = 'This got too long to finish on the phone. I can hand it on to your computer or a cloud machine to finish: say yes on the card here.';
+/** Said when a turn is too heavy for the phone and the rest is offered to a bigger machine. */
+export const handed = (why: string) =>
+  `This is more than the phone can finish in one go: ${why}. I can hand the rest to your computer or a cloud machine. Say yes on the card here, and its result comes back in this conversation.`;
+/** What the model is told when the phone stops a turn early, so that its last words say how far it got. */
+const STOPS_HERE = (why: string) =>
+  `(The phone stops this turn here: ${why}. In two or three lines, say what you found so far and what is left. Do not say it is done. The rest is offered to their computer or a cloud machine on a card, and its result comes back here.)`;
 const HISTORY = 30;
 const LONGEST = 8000;
 const MOST_UNREAD = 40;
@@ -144,17 +148,22 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const cards: Card[] = [...(hidden?.cards ?? [])];
     const stats = nothingYet();
     const found: { step: string; text: string }[] = [];
+    /** Why the phone stopped this turn before its last step, to hand the rest on. */
+    let handing: string | null = null;
     for (let left = MOST_THINKING; ; left--) {
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
-      const thought = await sarvam.think(deps.brain(), talk, left > 0 ? tools() : [], !!aloud);
+      const last = left === 0 || !!handing;
+      const thought = await sarvam.think(deps.brain(), talk, last ? [] : tools(), !!aloud);
       if (stopped.has(reply)) return { text: 'Stopped.', outside: turn.outside };
-      if (!thought.calls.length || left === 0) {
+      if (!thought.calls.length || last) {
         let text = thought.text || 'I have nothing to add.';
-        // Out of steps: what is left can go to a bigger machine, once they say yes.
-        if (left === 0 && deps.computers() && heavy(stats)) {
+        // Too heavy for the phone: what is left can go to a bigger machine, once they say yes.
+        const why = handing ?? (left === 0 ? heavy(stats) : null);
+        if (why && deps.computers()) {
           const { title, task } = handoffTask(said, request, found);
-          desk.needs(GIVE, { title, task, place: 'cloud' }, id, `It got too long for the phone. Hand it on to finish: ${title}`, files);
-          text = `${text}\n\n${HANDED}`;
+          desk.needs(GIVE, { title, task, place: 'cloud', because: why }, id, `Too much for the phone, since ${why}. Hand it on to finish: ${title}`, files);
+          desk.log('Offered to hand on', `${title}: ${why}.`, 'done', id);
+          text = `${text}\n\n${handed(why)}`;
         }
         const chosen = deps.language();
         const put = await written(sarvam, text, chosen);
@@ -178,6 +187,12 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
         if (done.card) cards.push(done.card);
         desk.patch(id, reply, { steps: [...steps] });
         talk.push({ role: 'tool', tool_call_id: call.id, content: done.text });
+      }
+      // Code to run, too much read, or a step too slow: it stops here rather than go on to its last step.
+      const why = heavy(stats);
+      if (why && left > 1 && deps.computers()) {
+        handing = why;
+        talk.push({ role: 'user', content: STOPS_HERE(why) });
       }
     }
   }
