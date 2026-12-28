@@ -189,13 +189,8 @@ export default function Activity() {
   const outbox = useWorld((w) => w.outbox);
   const log = useWorld((w) => w.log);
   const threads = useWorld((w) => w.threads);
-  const owes = useWorld((w) => w.owes);
   const [now, setNow] = useState(Date.now);
   useWhileOpen(useCallback(async () => setNow(Date.now()), []));
-  const owing = useMemo(() => {
-    const [open, checks] = [owes.filter((o) => !o.settled && !o.check).length, owes.filter((o) => !o.settled && o.check).length];
-    return [open && `${open} open`, checks && `${checks} to check`].filter(Boolean).join(', ') || 'Nothing owed';
-  }, [owes]);
   const today = dayOf(now);
   const days = useMemo(() => week({ threads, log }, today), [threads, log, today]);
   /** `null` is today, also when that becomes another day. */
@@ -283,8 +278,12 @@ export default function Activity() {
             ))}
           </Section>
         )}
-        {!!looking.length && (
+        {(!!looking.length || !!asks.length) && (
           <Section title="Watching">
+            {asking.map((a) => (
+              <Row key={a.id} icon={a.sent ? 'clock' : 'send'} title={`${a.who}: ${a.question}`} detail={spokenAsk(a)} tone={a.sent ? 'muted' : 'warning'} action={<Round label={`Stop waiting for ${a.who}`} icon="close" onPress={() => bot.stopKeeping(a.id)} />} />
+            ))}
+            {!!asks.length && <Row icon="inbox" title="Questions and replies" onPress={() => router.push('/asked')} />}
             {looking.map((w) => (
               <Row
                 key={w.id}
@@ -299,11 +298,6 @@ export default function Activity() {
           </Section>
         )}
         {isToday && (
-          <Section title="Kept for you">
-            <Row icon="table" title="Who owes what" detail={owing} onPress={() => router.push('/owes')} />
-          </Section>
-        )}
-        {isToday && (
           <Section title="Chains">
             <Row
               icon="commit"
@@ -312,14 +306,6 @@ export default function Activity() {
               tone={chains.some((c) => c.waits?.kind === 'yes') ? 'warning' : 'muted'}
               onPress={() => router.push('/chains')}
             />
-          </Section>
-        )}
-        {isToday && (
-          <Section title="Asked for you">
-            {asking.map((a) => (
-              <Row key={a.id} icon={a.sent ? 'clock' : 'send'} title={`${a.who}: ${a.question}`} detail={spokenAsk(a)} tone={a.sent ? 'muted' : 'warning'} action={<Round label={`Stop waiting for ${a.who}`} icon="close" onPress={() => bot.stopKeeping(a.id)} />} />
-            ))}
-            <Row icon="inbox" title={asking.length ? 'Everything asked for you' : asks.length ? 'What came back' : 'Nothing asked yet'} detail={asks.length ? undefined : 'Say: ask Priya when the lease starts'} onPress={() => router.push('/asked')} />
           </Section>
         )}
         {isToday && <LookBack now={now} />}

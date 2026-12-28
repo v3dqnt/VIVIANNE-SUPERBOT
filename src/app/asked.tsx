@@ -23,7 +23,7 @@ export default function Asked() {
   };
   return (
     <Screen>
-      <Back title="Asked for you" />
+      <Back title="Questions and replies" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
         {!!problem && (
           <T tone="warning" style={{ paddingHorizontal: 8 }} accessibilityLiveRegion="polite">

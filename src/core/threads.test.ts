@@ -12,7 +12,7 @@ test('what went to a computer’s conversation is not also sent to the account f
 });
 
 test('the same words are counted, with the names of files after them, and not the ones on their way', () => {
-  expect(timesSaid([said('yes'), said('yes\n\nAttached: a.txt'), said('yes', { from: 'bot' }), said('yes', { there: 1 }), said('no')], 'yes ')).toBe(2);
+  expect(timesSaid([said('yes'), said('yes\n\nAttached: a.txt'), said('yes', { from: 'bot' }), said('yes', { there: 1 }), said('no'), said('yes please')], 'yes ')).toBe(2);
 });
 
 test('cards stay on the phone: none of one goes to the account, and they are still here after reading back', async () => {

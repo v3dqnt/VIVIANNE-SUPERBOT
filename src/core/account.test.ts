@@ -4,9 +4,11 @@ import { HubError } from '../client/hub';
 import type { Message } from '../client/types';
 import { unpack } from '../logic/conversation';
 import { assistant } from './assistant';
+import { openDesk } from './desk';
 import { fakeDeps, fakeDisk } from './fakes';
 import { memoryClient } from './memory';
-import { accountThreads, type Call } from './threads';
+import { accountThreads, type Call, unsent } from './threads';
+import { MOST_MESSAGES } from './world';
 
 /** The service's rules for conversations and memory, as far as a phone meets them. */
 function service() {
@@ -42,6 +44,38 @@ function service() {
 }
 
 const texts = (messages: Message[]) => messages.map((m) => m.text);
+
+test('over a page of offline messages survives restart and reaches the account', async () => {
+  const hub = service();
+  const disk = fakeDisk();
+  const { deps } = fakeDeps([], { disk });
+  const offline = await openDesk(deps);
+  const id = offline.here();
+  for (let i = 0; i <= MOST_MESSAGES; i++) offline.say(id, `offline ${i}`, { from: 'you' });
+  await offline.close();
+
+  const bot = await assistant({ ...deps, account: () => accountThreads(hub.call) });
+  expect(unsent(bot.world().threads.find((t) => t.id === id)!)).toHaveLength(MOST_MESSAGES + 1);
+  await bot.sync();
+  expect(hub.doc(id).history).toHaveLength(MOST_MESSAGES + 1);
+  expect(hub.doc(id).history[0]?.text).toBe('offline 0');
+  expect(bot.world().threads.find((t) => t.id === id)?.messages).toHaveLength(MOST_MESSAGES);
+});
+
+test('a full offline memory queue rejects new work and preserves its oldest item', async () => {
+  const files = new Map<string, string>();
+  const lists = Array.from({ length: 1000 }, (_, i) => ({ id: `pending-${i}`, part: 'life', deeds: [] }));
+  files.set('memory-queue.json', JSON.stringify({ owner: 'u1', lists }));
+  const memory = await memoryClient({
+    owner: 'u1',
+    disk: fakeDisk(files),
+    uuid: () => 'next-item',
+    call: async () => { throw new HubError('offline', 0); },
+  });
+  const result = await memory.write('life', [{ do: 'note', thread: 't', asked: 'a', result: 'b' }]);
+  expect(result).toEqual([{ failed: true, text: expect.stringContaining('queue is full') }]);
+  expect(JSON.parse(files.get('memory-queue.json')!).lists).toEqual(lists);
+});
 
 async function phone(hub: ReturnType<typeof service>, script: string[]) {
   const account = accountThreads(hub.call);

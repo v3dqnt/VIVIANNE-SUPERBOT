@@ -30,6 +30,51 @@ test('the shared file holds the bot and nothing of the person', async () => {
   for (const secret of ['u1', 't-private', 'w-1', 'r-1', 'Rahul', 'Priya', 'priya@', '4321', 'Ninesi', 'Pune', '"id"', 'thread', 'owner']) expect(text).not.toContain(secret);
 });
 
+test('a bot can be created, saved, used after restart and shared without an import', async () => {
+  const { deps, asked } = fakeDeps(['A review checklist.'], {
+    disk: lived(),
+    brain: () => 'sarvam-105b',
+    language: () => 'en-IN',
+  });
+  const first = await assistant(deps);
+  const before = first.world().watches;
+  expect(first.createBot('  Review coach  ', '  Ask for evidence before accepting a claim.  ')).toEqual({ ok: true, name: 'Review coach' });
+  expect(first.world().wearing).toBeNull();
+  expect(first.world().watches).toEqual(before);
+  await first.close();
+
+  const reopened = await assistant(deps);
+  const saved = reopened.keptBot('Review coach');
+  expect(saved).toMatchObject({
+    persona: 'Ask for evidence before accepting a claim.',
+    model: 'sarvam-105b',
+    language: 'English',
+    read_tools: [],
+    act_tools: [],
+    checks: [],
+  });
+  expect(parseDna(dnaText(saved!)).ok).toBe(true);
+  expect(reopened.wearBot('Review coach').ok).toBe(true);
+  await reopened.send({ text: 'Help me review my plan.' });
+  expect(String(asked[0]!.talk[0]!.content)).toContain('Ask for evidence before accepting a claim.');
+  expect(reopened.unwearBot()).toBe(true);
+  expect(reopened.world().wearing).toBeNull();
+  await reopened.close();
+});
+
+test('creating a bot validates both fields and does not replace a bot by name', async () => {
+  const { deps } = fakeDeps([]);
+  const bot = await assistant(deps);
+  expect(bot.createBot('Coach', 'First instructions').ok).toBe(true);
+  for (const [name, instructions] of [
+    ['coach', 'Replacement'], ['Superbot', 'Replacement'], ['Line\nbreak', 'Instructions'],
+    ['Other', '  '], ['Other', 'a'.repeat(2001)], ['', 'Instructions'],
+  ] as const) expect(bot.createBot(name, instructions).ok).toBe(false);
+  expect(bot.world().keptBots.map((b) => b.name)).toEqual(['Coach']);
+  expect(bot.keptBot('Coach')?.persona).toBe('First instructions');
+  await bot.close();
+});
+
 test('a shared bot is kept as a copy, and only its watches that read and lead nowhere are added', async () => {
   const { deps } = fakeDeps([], { disk: lived() });
   const bot = await assistant(deps);

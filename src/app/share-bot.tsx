@@ -123,11 +123,39 @@ export default function ShareBot() {
   const text = useMemo(() => dnaText(mine), [mine]);
   const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [botName, setBotName] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [createProblem, setCreateProblem] = useState('');
   const [pasted, setPasted] = useState('');
   const [name, setName] = useState('');
   const [done, setDone] = useState('');
   const read = useMemo(() => (pasted.trim() ? parseDna(pasted.trim()) : null), [pasted]);
   const changes = read?.ok ? diffDna(mine, read.dna) : [];
+
+  function closeCreate() {
+    setCreating(false);
+    setBotName('');
+    setInstructions('');
+    setCreateProblem('');
+  }
+
+  function create(useNow: boolean) {
+    const saved = bot.createBot(botName, instructions);
+    if (!saved.ok) {
+      setCreateProblem(saved.why);
+      return;
+    }
+    feel('tap');
+    setOpen(saved.name);
+    closeCreate();
+    if (useNow) {
+      const used = bot.wearBot(saved.name);
+      setSaid(used.ok ? `Now speaking as ${used.name}.` : `Saved ${saved.name}. ${used.why}`);
+    } else {
+      setSaid(`Saved ${saved.name} under Kept bots.`);
+    }
+  }
 
   function take(watch: boolean) {
     if (!read?.ok) return;
@@ -166,12 +194,40 @@ export default function ShareBot() {
           )}
         </Section>
 
+        <Section title="Create a bot">
+          <View style={{ padding: 20, gap: 12 }}>
+            {creating ? (
+              <>
+                <T type="label">Name</T>
+                <Field accessibilityLabel="Bot name" placeholder="e.g. Study coach" value={botName} maxLength={64} onChangeText={(value) => {
+                  setBotName(value);
+                  setCreateProblem('');
+                }} />
+                <T type="label">Instructions</T>
+                <Field accessibilityLabel="Bot instructions" placeholder="What should it help with? How should it respond?" value={instructions} maxLength={2000} onChangeText={(value) => {
+                  setInstructions(value);
+                  setCreateProblem('');
+                }} multiline style={{ minHeight: 100, textAlignVertical: 'top' }} />
+                <T type="small" tone="muted">
+                  Starts with your current model and reply language. Your apps, permissions and watches stay the same.
+                </T>
+                {!!createProblem && <T type="small" tone="danger" accessibilityLiveRegion="polite">{createProblem}</T>}
+                <Button label="Create and use" kind="primary" disabled={!botName.trim() || !instructions.trim()} onPress={() => create(true)} />
+                <Button label="Save for later" disabled={!botName.trim() || !instructions.trim()} onPress={() => create(false)} />
+                <Button label="Cancel" onPress={closeCreate} />
+              </>
+            ) : (
+              <Button label="Create bot" icon="compose" kind="primary" onPress={() => setCreating(true)} />
+            )}
+          </View>
+        </Section>
+
         <Section title="Kept bots">
           {kept.length ? (
             kept.map((b) => <Kept key={b.name} kept={b} open={open === b.name} onOpen={() => setOpen(open === b.name ? null : b.name)} onDone={setSaid} />)
           ) : (
             <T type="small" tone="muted" style={{ padding: 20 }}>
-              Nothing kept yet. Paste a bot file a friend shared under Import a bot. Once kept, use it here, or say “be my Chef bot” in a chat.
+              Nothing kept yet. Create your own bot above, or keep a copy of one someone shared under Import a bot.
             </T>
           )}
         </Section>

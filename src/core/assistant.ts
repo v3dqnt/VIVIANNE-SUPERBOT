@@ -17,7 +17,7 @@ import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
 import { outside } from '../bot/prompt';
 import { works as makeWorks } from './works';
-import { timesSaid, unsent } from './threads';
+import { timesSaid, trimHistory, unsent } from './threads';
 import type { Message } from '../client/types';
 import type { Spot } from '../logic/jobs';
 import { isCode, movedTo, type Picks, spotOn } from '../logic/start';
@@ -74,7 +74,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (!account || !thread || !unsent(thread).length) return;
       const went = await account.push(thread);
       desk.change(id, (t) =>
-        typeof went === 'string' ? { ...t, apart: went } : { ...t, rev: went.rev, messages: t.messages.map((m) => (went.sent.has(m.id) ? { ...m, kept: true } : m)) },
+        typeof went === 'string' ? { ...t, apart: went } : { ...t, rev: went.rev, messages: trimHistory(t.messages.map((m) => (went.sent.has(m.id) ? { ...m, kept: true } : m))) },
       );
     });
     return pushing.catch(() => {});
@@ -400,6 +400,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** This bot as a file to share, and what the person chose of one shared with them. */
     dna: shared.mine,
     takeDna: shared.take,
+    createBot: shared.create,
     forgetKept: shared.forget,
     renameBot: shared.rename,
     /** A kept bot, read again, to show whole before it is used. */

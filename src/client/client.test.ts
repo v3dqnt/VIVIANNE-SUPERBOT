@@ -28,7 +28,17 @@ test('the account comes from the service', async () => {
     user: 'u1', name: 'Tester', bio: 'Hi', requests: 5, banner: null,
     picture: 'https://qlanrjfdgqeqxnznebnq.supabase.co/storage/v1/object/public/profiles/u1/avatar-12.png',
   });
-  expect(get.mock.calls[0]?.[1]).toMatchObject({ headers: { Authorization: 'Bearer test-token' } });
+  expect(get.mock.calls[0]?.[1]).toMatchObject({ cache: 'no-store', redirect: 'error', headers: { Authorization: 'Bearer test-token' } });
+});
+
+test('a redirected sign-in response is rejected', async () => {
+  const get = jest.fn(async (_url: string | URL | Request, _init?: RequestInit) => ({
+    ...reply(200, { token: 'unexpected' }),
+    redirected: true,
+  } as Response));
+  const body = { code: 'c', code_verifier: 'v', redirect_uri: 'vivianne://callback' };
+  await expect(hubSignIn('https://hub.test', get).exchange(body)).rejects.toThrow('redirected');
+  expect(get.mock.calls[0]?.[1]).toMatchObject({ cache: 'no-store', redirect: 'error' });
 });
 
 test('a picture is only ever the own one, in the public folder', () => {

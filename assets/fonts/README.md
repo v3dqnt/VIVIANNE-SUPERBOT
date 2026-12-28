@@ -1,3 +1,5 @@
+For release builds place licensed GeneralSans-Medium.otf, GeneralSans-Semibold.otf and GeneralSans-Bold.otf in this directory before starting Metro. Without all three, development builds use the bundled Quicksand fallback.
+
 # assets/fonts
 
 Quicksand in three weights (SIL Open Font License 1.1, `OFL.txt`), copied from the desktop app, which ships it because

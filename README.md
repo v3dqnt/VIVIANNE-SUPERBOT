@@ -11,8 +11,10 @@
 
 <p align="center">
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="#watch-superbot"><b>Watch</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
   <a href="#how-it-fits-together"><b>How it works</b></a> &nbsp;·&nbsp;
   <a href="#good-to-know"><b>Limits</b></a>
@@ -21,146 +23,115 @@
 It works on its own, and it works with [Vivianne](https://github.com/v3dqnt/Vivianne-Rust), our desktop coding agent:
 signed in to the same account, the two share conversations and memory, and the assistant can hand work to your computer.
 
+## Sarvam Year-End Hackathon
+
+**Suggested track for this entry — Stop Procrastinating.** Everyday tasks start with a message, a document, or a calendar event. It is easy to read it and forget to follow through. Superbot lets you ask in your own language, keep the task in view with a reminder or watch, and review what the assistant proposes to do next.
+
+This repository is the public submission code for the phone app. The [hackathon page](https://www.sarvam.ai/year-end-hackathon) describes the tracks and judging criteria.
+
+## Watch Superbot
+
+[![Superbot launch trailer poster](https://www.ninesi.xyz/superbot/demos/trailer.jpg)](https://www.ninesi.xyz/superbot/demos/trailer.mp4)
+
+[Watch the trailer](https://www.ninesi.xyz/superbot/demos/trailer.mp4) or open the [product site](https://www.ninesi.xyz/superbot). The trailer uses staged examples to illustrate the workflows. Follow the steps below to try them in the app.
+
 ## When this was built
 
-Made for the Sarvam Year-End Hackathon (25 to 30 December 2026). The first commit is the phone app as it stood after a
-prototype built on 24 December, the evening before it opened. Everything in the commits after that was built during the
-hackathon, except where a commit says it was ported: the rules for acting by itself (`src/bot`) come from Vivianne.
-Vivianne and its service are older and are not part of this entry.
+The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) records the 24 December prototype. The hackathon entry is the phone app. The desktop agent, hosted service and rules ported into [`src/bot`](src/bot) predate the entry. The chapters below identify the changes built on top of that starting point.
 
 ## Install
 
-The test build is for Android phones with a 64-bit ARM processor. It is an earlier build: some of what is described below
-is only in the source for now ([run it from source](#run-it-from-source)).
+The test APK is for Android phones with a 64-bit ARM processor. It comes from the [26 December checkpoint](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.0-checkpoint.1). Use the [source build](#run-it-from-source) for features added after that checkpoint.
 
 1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.0-checkpoint.1/vivianne-superbot-1.0.0.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
 
+## Try it
+
+1. **Ask in your language.** Open Chat. Choose Marathi as the reply language, then send a text or voice note asking for a short checklist for tomorrow. With a voice note, Saaras transcribes your request. Sarvam 105B produces the answer, with translation or spoken output where needed.
+2. **Read a document.** Attach a photo of a sample agenda and ask for its action items. Sarvam Document AI reads the page so Superbot can answer from it. Try this from source if the checkpoint APK does not offer the same attachment flow.
+3. **Follow through.** Ask for a reminder five minutes from now. Allow Android notifications and check Activity for the scheduled item. To try a watch, connect an app in <kbd>Settings</kbd> → <kbd>Apps</kbd> first.
+4. **Optional desktop handoff.** Run Vivianne on your computer under the same account. Ask for a coding task, select the computer and confirm the job before it starts. Check <kbd>Needs you</kbd> when it finishes.
+
 ## What it does
 
-Open a heading to read more.
+These chapters describe the source build. The downloadable checkpoint predates the later chapters. Each chapter links to the change that introduced the feature.
 
-<details>
-<summary><b>Talks</b>: text, voice notes and calls, in Indian languages</summary>
+### 1. Talk in your language and read a document
 
-- Type, hold to record a voice note, or call it. A call takes turns: it listens until you stop, then answers. Tap to interrupt, or mute.
-- It answers in the language you use, or writes in the one you choose: English or any of the 22 scheduled languages of India.
-- Eleven of them have a voice. For the others it speaks English, and Hindi for Urdu, and says so where you choose.
-- Ask it to translate any text into English or one of the 22 languages.
-- It keeps your own names and words, so one it heard misspelt is still read right.
-- Attach photos and documents and ask about them.
+Type, record a voice note or start a turn-by-turn call. Saaras transcribes voice input. Superbot can write in English or any of the 22 scheduled Indian languages. Bulbul speaks English and ten Indian languages. For Urdu it uses a Hindi voice, and for the remaining languages it uses English. A personal dictionary keeps names and familiar words in context. Attach a photographed page for Document AI, or open supported Office files and PDFs in the phone's local viewers.
 
-Try: <kbd>Reply in Marathi from now on</kbd>
-</details>
+[Calls #8](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/8) · [Files and language #10](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/10) · [22 languages #15](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/15) · [Personal dictionary](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/45f0f91)
 
-<details>
-<summary><b>Remembers</b>: people, plans, tastes, and how they belong together</summary>
+### 2. Remember context and keep going offline
 
-- It follows relations, such as your sister's husband's birthday, and can answer as things stood on an earlier date.
-- The memory is in your account, not only on the phone, so your other devices share it.
-- You can read it under <kbd>Settings</kbd> → <kbd>Memory</kbd> and take anything back. A forgotten fact does not return unless you say it again.
+Cloud memory follows the account across devices. Memory History shows why a fact was kept and links back to the conversation. A what-if keeps trial facts inside that conversation until you choose to keep or discard them. The offline outbox queues text, voice notes and files when a turn could not start. Activity shows what is waiting, and the pending reply offers Try now and Don't send.
 
-Try: <kbd>My sister Priya moved to Pune in March</kbd>
-</details>
+[Account sync #3](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/3) · [Offline queue #38](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/38) · [Memory history #40](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/40)
 
-<details>
-<summary><b>Acts by itself</b>: watches, reminders and calls</summary>
+### 3. Follow through with reminders, watches and chains
 
-- Ask it to keep an eye on something in an app. It looks again and again and tells you about new items.
-- Each find rings, pings or stays quiet. Ask to be called about something and it rings you about it at any hour.
-  Say what should or should not ring you and it keeps your rule.
-- Reminders ring on time even when the app is closed, once, every day or every weekday. Ask to be called and it calls
-  you then, and says it.
-- Unasked, it rings only for what cannot wait, never between 22:00 and 08:00, and it has a daily limit of steps.
-- <kbd>Activity</kbd> shows what it did and how the last 7 days went, and a button there pauses all of it.
+Set a one-time, daily or weekday reminder, or ask to be reminded when you arrive at a saved place. Arrival reminders need location permission. A watch checks a connected app for changes and can send a notification or call when appropriate. Activity shows the schedule, recent checks and outcomes. A chain can run up to five steps after a watch, reminder or finished job. When a step requires approval, the chain waits. A refusal or failed action stops the remaining steps.
 
-Try: <kbd>Call me if a mail from my landlord arrives</kbd>
+[Recurring reminders](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/42a207a) · [Watches and Activity #33](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/33) · [Event chains #34](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/34) · [Place reminders #37](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/37)
 
-While the app is closed, Android decides when it may look, at most every 15 minutes.
-</details>
+### 4. Work across apps and review actions
 
-<details>
-<summary><b>Suggests changes and gets ahead</b></summary>
+Connect apps through Composio in Settings. Mail, calendar events, Slack messages and GitHub pull requests appear as cards. Outgoing messages are drafts until you send them. Superbot can draft a question for someone, watch for the answer after you send it and surface that answer in Activity. App permissions let you revoke an individual tool or disconnect Superbot's access to an entire app. Calendar suggestions and evening reviews propose changes for you to review. The shared expense ledger lets you confirm entries found in group chats and draft reminders without sending them automatically.
 
-- It can suggest a change in your apps, such as moving an event, with its reason, on a card. Nothing runs before your yes.
-- <kbd>Comment</kbd> on a card (<kbd>Revise</kbd> on a draft) and it comes back changed, on a new card. The old one can
-  no longer be approved.
-- At night it guesses up to three things you may ask tomorrow and looks them up, reading only. What would change
-  something waits as a card. Nothing rings; the morning's note says what is ready.
-- This happens only if the phone lets the app run between 22:00 and 08:00, and it takes at most 10 of the day's steps.
+[Connected apps #5](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/5) · [Cards and drafts #12](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/12) · [Asked for you #35](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/35) · [Evening review #36](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/36) · [Permissions #39](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/39) · [Expense ledger #41](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/41)
 
-Try: <kbd>Look at my week and suggest what to move</kbd>
-</details>
+### 5. Hand longer work to a computer
 
-<details>
-<summary><b>Uses your apps</b>: mail, calendar, Slack, GitHub and many more</summary>
+Pick the model and mode on the work card, then confirm the job. The Work view follows its progress, and Needs you shows finished work that is ready for you. A phone turn that reaches its limits can offer to hand off the rest and bring the result back into the same conversation. Desktop work needs a running Vivianne desktop app signed in to the same account. Cloud execution needs a Hub configured for it.
 
-- Connected through [Composio](https://composio.dev) under <kbd>Settings</kbd> → <kbd>Apps</kbd>.
-- Mails, events, pull requests, tasks and files come back as cards you can answer, archive, approve or merge from.
-- What it writes to somebody is shown first, with <kbd>Send</kbd>, <kbd>Revise</kbd> and <kbd>Cancel</kbd>.
+[Start work card](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/54b612f) · [Live work #44](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/44) · [Cloud handoff #45](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/45) · [Desktop or cloud choice](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/adbd4bd)
 
-Try: <kbd>What did I miss in my mail today?</kbd>
-</details>
+### 6. Create, switch and share bots
 
-<details>
-<summary><b>Works on your computer</b>: hands coding and longer tasks to Vivianne</summary>
+Open **Settings → Bots → Create bot**, give it a name and describe what it should do. Choose **Create and use** to switch immediately or **Save for later** to keep it in the list. Each new bot starts with your current model and reply language. Your app permissions and watches stay in place. Choose **Back to Superbot** to restore the previous model and language.
 
-- Coding work waits on a card where you pick the model, the mode and how hard to think. Nothing starts until you confirm.
-- It finds the project and the conversation it belongs to, and asks when it is not sure.
-- Longer tasks, such as documents or research, run in the computer's Superbot section and the files come back to the chat.
-- <kbd>Needs you</kbd> lists the conversations that finished their turn and wait for you.
-- If the computer a conversation lived on is gone, you can start it anew on one that is on.
-- This needs the Vivianne desktop app, signed in to the same account and running. It is not part of this download.
+You can still share a bot's settings and import someone else's with a comparison before saving. Bot-to-bot messages use a separate flow and still wait for you to press Send.
 
-Try: <kbd>Fix the failing test in my website project</kbd>
-</details>
+[Direct creation in this PR #49](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) · [Share and import #43](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/43) · [Bot-to-bot messages #42](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/42)
 
-<details>
-<summary><b>Finds places and the way there</b>, and searches the web</summary>
-
-- Places and directions on a map from OpenStreetMap's data, to walk, cycle or drive. Not buses or trains.
-- Web search for weather, news, prices and whatever else changes, through [Tavily](https://tavily.com).
-- Your location is asked for only when you want something near you. What you look for goes to the map's servers
-  (Photon and FOSSGIS), and for "near me" where you are, to about 100 metres. A way from where you are needs the exact start.
-
-Try: <kbd>Pharmacy near me</kbd>
-</details>
-
-<details>
-<summary><b>Asks before it matters</b></summary>
-
-- A question is a message, and you answer it like one.
-- It wants a yes before something is deleted, paid for, said to somebody in your name, or done on the word of
-  somebody else's text, such as an email.
-- Allowing something risky is held, not tapped.
-- Under <kbd>Settings</kbd> you can turn off acting by itself, notifications, calls, the microphone, or approving from this phone.
-</details>
 
 ## Sarvam products used
 
-| Product | For |
+| Product | Where it runs in Superbot |
 | --- | --- |
-| Sarvam 105B | thinking and using tools |
-| Token Factory models | the other models in the picker |
-| Saaras v4 | voice notes and calls, in all 22 languages |
-| Mayura and Sarvam-Translate | replies in the chosen language |
-| Bulbul v4 flash and v3 | speaking, in eleven of them |
-| Document AI (Vision) | reading photos and documents |
+| Sarvam 105B | The default chat model. Interprets requests, chooses tools and answers from their results. |
+| Token Factory | Alternative models in the picker use the same chat integration. |
+| Saaras v4 | Turns voice notes and call input into text. |
+| Mayura and Sarvam Translate | Translate replies into the selected language. The app chooses a model based on the source and target. |
+| Bulbul v4 Flash and v3 | Read replies aloud and speak during calls. |
+| Document AI (Vision) | Extracts text from a document or photo for the assistant to read. |
+
+See the [Sarvam API client](src/core/sarvam.ts) and the [language and voice mapping](src/logic/language.ts). The input and written reply paths cover English and all 22 scheduled languages of India. Speech output is available in English and ten Indian languages. For the others, Superbot uses Hindi for Urdu and English for the remaining languages.
 
 ## Run it from source
 
+Install Node.js and npm, JDK 17, and Android Studio with Android SDK Platform 37 and platform-tools. Start an Android emulator or connect an Android phone with USB debugging enabled. Check that `adb devices` lists it. See the [Expo Android setup guide](https://docs.expo.dev/get-started/set-up-your-environment/?buildEnv=local&device=simulated&mode=development-build&platform=android).
+
 ```sh
-npm install
-npm test
-npm run typecheck && npm run lint
-npx expo run:android     # needs the Android SDK and a JDK
+git clone https://github.com/v3dqnt/VIVIANNE-SUPERBOT.git
+cd VIVIANNE-SUPERBOT
+npm ci
+npm run android
 ```
 
-`.env.example` lists the two settings, and the app runs without either. The Sarvam key is typed into the app, under
-Settings. Signed in, it is also kept, encrypted, in your account for your other devices. Other apps go through your
-account, so there is no key to type for them.
+Open the installed app and add your Sarvam key under <kbd>Settings</kbd> → <kbd>Sarvam key</kbd>. Sign in for cloud memory, connected apps, conversation sync and desktop handoff.
+
+The bundled configuration uses the hosted Vivianne service and browser sign-in. For a custom service or native Clerk sign-in, copy [`.env.example`](.env.example) to `.env.local` and set `EXPO_PUBLIC_HUB_URL` or `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`. These values are public build settings. Enter the Sarvam key inside the app.
+
+To check the source without an Android device or service credentials, run the test suite with the live integration suites excluded.
+
+```sh
+npm run typecheck
+npm test -- --runInBand --testPathIgnorePatterns '/node_modules/|/live[_.]'
+```
 
 ## How it fits together
 
@@ -195,5 +166,5 @@ folder and the model the conversation already has.
   Your computer still asks before it changes anything or runs a command.
 - Your Sarvam key is kept in your account too, encrypted, so you type it once. Whoever runs the service could read it.
 - The service can read what is synced through it: conversations and memory are not end-to-end encrypted.
-- Android decides when a closed app may look around, at most every 15 minutes. Reminders do not depend on that.
+- Android schedules background watches opportunistically. A watch interval is a request to the OS, so checks may happen later. Timed reminders use scheduled notifications.
 - The download is a test build signed with a test key. A later build may need this one uninstalled first.

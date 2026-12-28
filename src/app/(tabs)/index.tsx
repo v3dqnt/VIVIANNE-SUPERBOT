@@ -31,6 +31,7 @@ function Presence({ empty }: { empty: boolean }) {
   const works = useWorld((w) => w.works);
   const paused = useWorld((w) => w.paused);
   const title = useWorld((w) => w.threads.find((t) => t.id === w.current)?.title);
+  const activity = useSyncExternalStore(chat.subscribeMood, chat.activity, chat.activity);
   const mood = useSyncExternalStore(chat.subscribeMood, chat.mood, chat.mood);
   const { width, height } = useWindowDimensions();
   const keyboard = useKeyboardOpen();
@@ -44,6 +45,7 @@ function Presence({ empty }: { empty: boolean }) {
   const state: ShardState = held ? 'waiting' : mood !== 'resting' ? mood : working ? 'running' : asks ? 'waiting' : 'resting';
   const doing =
     held ? 'Waiting for your answer'
+    : activity ? activity
     : mood === 'thinking' ? 'Thinking…'
     : mood === 'writing' ? 'Writing…'
     : working ? `Working: ${working.title}`

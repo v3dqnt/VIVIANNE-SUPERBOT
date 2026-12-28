@@ -44,3 +44,16 @@ test('the mood follows the reply: thinking, writing, resting', () => {
   store.finish('b');
   expect(moods).toEqual(['thinking', 'writing', 'resting']);
 });
+
+test('activity changes within one mood and clears on finish', () => {
+  const store = chatStore([], (run) => run());
+  store.add({ id: 'b', from: 'bot', text: '', at: 0, streaming: true });
+  const update = jest.fn();
+  store.subscribeMood(update);
+  store.patch('b', { doing: 'Reading files' });
+  expect(store.activity()).toBe('Reading files');
+  store.patch('b', { doing: 'Searching' });
+  expect(update).toHaveBeenCalledTimes(2);
+  store.finish('b');
+  expect(store.activity()).toBe('');
+});

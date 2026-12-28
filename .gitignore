@@ -46,3 +46,5 @@ yarn-error.*
 
 # What Gradle makes of the app's own modules
 /modules/*/android/build/
+
+/assets/fonts/GeneralSans-*.otf

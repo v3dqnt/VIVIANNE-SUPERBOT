@@ -24,25 +24,25 @@ export const usePalette = (): Palette => (useColorScheme() === 'light' ? light :
 
 /** Each weight is its own family: Android does not pick a weight out of a custom one. */
 export const FONTS = {
-  'Quicksand-Medium': require('../../assets/fonts/Quicksand-Medium.otf'),
-  'Quicksand-SemiBold': require('../../assets/fonts/Quicksand-SemiBold.otf'),
-  'Quicksand-Bold': require('../../assets/fonts/Quicksand-Bold.otf'),
+  'GeneralSans-Medium': require('../../assets/fonts/GeneralSans-Medium.otf'),
+  'GeneralSans-Semibold': require('../../assets/fonts/GeneralSans-Semibold.otf'),
+  'GeneralSans-Bold': require('../../assets/fonts/GeneralSans-Bold.otf'),
   'JetBrainsMono-Regular': require('../../assets/fonts/JetBrainsMono-Regular.ttf'),
   'JetBrainsMono-Bold': require('../../assets/fonts/JetBrainsMono-Bold.ttf'),
 };
 
 /** The type scale. Nothing else sets a size. */
 export const TYPE = {
-  title: { fontFamily: 'Quicksand-Bold', fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
-  large: { fontFamily: 'Quicksand-Bold', fontSize: 23, lineHeight: 30, letterSpacing: -0.2 },
-  heading: { fontFamily: 'Quicksand-Bold', fontSize: 20, lineHeight: 26 },
-  minor: { fontFamily: 'Quicksand-Bold', fontSize: 17, lineHeight: 24 },
+  title: { fontFamily: 'GeneralSans-Bold', fontSize: 28, lineHeight: 34, letterSpacing: -0.4 },
+  large: { fontFamily: 'GeneralSans-Bold', fontSize: 23, lineHeight: 30, letterSpacing: -0.2 },
+  heading: { fontFamily: 'GeneralSans-Bold', fontSize: 20, lineHeight: 26 },
+  minor: { fontFamily: 'GeneralSans-Bold', fontSize: 17, lineHeight: 24 },
   /** The name of a row: read easily, and quieter than a heading. */
-  row: { fontFamily: 'Quicksand-SemiBold', fontSize: 16, lineHeight: 22 },
-  body: { fontFamily: 'Quicksand-Medium', fontSize: 16, lineHeight: 24 },
-  strong: { fontFamily: 'Quicksand-Bold', fontSize: 16, lineHeight: 24 },
-  small: { fontFamily: 'Quicksand-Medium', fontSize: 14, lineHeight: 20 },
-  label: { fontFamily: 'Quicksand-SemiBold', fontSize: 12, lineHeight: 16 },
+  row: { fontFamily: 'GeneralSans-Semibold', fontSize: 16, lineHeight: 22 },
+  body: { fontFamily: 'GeneralSans-Medium', fontSize: 16, lineHeight: 24 },
+  strong: { fontFamily: 'GeneralSans-Bold', fontSize: 16, lineHeight: 24 },
+  small: { fontFamily: 'GeneralSans-Medium', fontSize: 14, lineHeight: 20 },
+  label: { fontFamily: 'GeneralSans-Semibold', fontSize: 12, lineHeight: 16 },
   /** Its own file: a phone whose letters were changed has no `monospace`. */
   code: { fontFamily: 'JetBrainsMono-Regular', fontSize: 13, lineHeight: 20 },
 } as const;

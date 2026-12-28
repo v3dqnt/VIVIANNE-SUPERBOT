@@ -700,7 +700,7 @@ export function hands(desk: Desk, works: Works, maps: Maps, /** The kept bots, o
         case 'find_work': {
           const found = await findWork(desk, text(args.words));
           if (turn.outside === 0) turn.outside = 1;
-          return { text: found ? outside('their computers', found) : 'None. Only conversations a computer has sent to the account are found.', step: 'Looked through your projects' };
+          return { text: found ? outside('work memory', found) : 'No matching jobs or conversations.', step: 'Searched work memory' };
         }
         case 'work_status':
           return { text: await works.status(), step: 'Looked at the work' };

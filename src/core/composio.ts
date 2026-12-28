@@ -42,6 +42,7 @@ export const COMMON: [slug: string, name: string][] = [
   ['gmail', 'Gmail'], ['googlecalendar', 'Google Calendar'], ['googledrive', 'Google Drive'], ['googledocs', 'Google Docs'],
   ['googlesheets', 'Google Sheets'], ['outlook', 'Outlook'], ['slack', 'Slack'], ['whatsapp', 'WhatsApp Business'], ['discord', 'Discord'],
   ['notion', 'Notion'], ['github', 'GitHub'], ['linear', 'Linear'], ['jira', 'Jira'], ['todoist', 'Todoist'], ['trello', 'Trello'],
+  ['clickup', 'ClickUp'], ['bitbucket', 'Bitbucket'], ['gitlab', 'GitLab'], ['one_drive', 'OneDrive'],
   ['asana', 'Asana'], ['calendly', 'Calendly'], ['figma', 'Figma'], ['dropbox', 'Dropbox'], ['airtable', 'Airtable'],
   ['hubspot', 'HubSpot'], ['youtube', 'YouTube'], ['reddit', 'Reddit'],
 ];

@@ -1,6 +1,8 @@
+import { HistoryList } from '../ui/HistoryList';
 import { FlashList } from '@shopify/flash-list';
 import { Redirect, router } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { workHistory } from '../core/finds';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import type { Fact, Known, Part } from '../core/memory';
@@ -11,7 +13,7 @@ import { useApp, useWorld } from '../ui/state';
 
 const PARTS: { part: Part; label: string; none: string }[] = [
   { part: 'life', label: 'You', none: 'Nothing yet. Tell it something about you in the chat, like “My sister Priya lives in Pune”.' },
-  { part: 'code', label: 'Projects', none: 'Nothing yet. What your coding agents learn shows here.' },
+  { part: 'code', label: 'Work memory', none: 'No saved work facts yet.' },
 ];
 const FROM: Record<string, string> = { seen: 'From your apps', learned: 'Worked out' };
 
@@ -55,7 +57,11 @@ export default function Memory() {
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState('');
   const [sure, setSure] = useState(false);
-  const history = useWorld((w) => w.history);
+  const works = useWorld((w) => w.works);
+  const threads = useWorld((w) => w.threads);
+  const jobs = useMemo(() => part === 'code' ? workHistory({ works, threads }).filter((j) =>
+    query.toLowerCase().trim().split(/\s+/).every((word) => j.search.includes(word))) : [], [works, threads, part, query]);
+  const [history, showHistory] = useState(false);
   const whatIfs = useWorld((w) => w.whatIfs);
 
   const load = useCallback(async () => {
@@ -83,26 +89,26 @@ export default function Memory() {
   const { none } = PARTS.find((p) => p.part === part)!;
   return (
     <Screen>
-      <Back title="Memory">
-        <Round label="History: what changed and why" icon="clock" onPress={() => router.push('/history')} />
-      </Back>
+      <Back title="Memory" />
       <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 12 }}>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8 }}>
           {PARTS.map((p) => (
-            <Button key={p.part} label={p.label} kind={p.part === part ? 'primary' : 'secondary'} style={{ flex: 1 }} onPress={() => setPart(p.part)} />
+            <Button key={p.part} label={p.label} kind={!history && p.part === part ? 'primary' : 'secondary'} style={{ flex: 1 }} onPress={() => { showHistory(false); setSure(false); setPart(p.part); }} />
           ))}
+          <Button label="History" kind={history ? 'primary' : 'secondary'} onPress={() => { setSure(false); showHistory(true); }} />
         </View>
-        <Field accessibilityLabel="Search memory" placeholder="Search" value={query} onChangeText={setQuery} autoCorrect={false} />
+        {!history && <Field accessibilityLabel="Search memory" placeholder="Search" value={query} onChangeText={setQuery} autoCorrect={false} />}
       </View>
+      {history ? <HistoryList /> : <>
       {!!problem && <Problem what={problem} onRetry={() => void load()} />}
       {!here && !problem && (
         <T tone="muted" style={{ paddingHorizontal: 20 }}>
           Loading…
         </T>
       )}
-      {facts && (
+      {(facts || jobs.length > 0) && (
         <FlashList
-          data={facts}
+          data={facts ?? []}
           extraData={whatIfs}
           keyExtractor={(f) => f.id}
           keyboardShouldPersistTaps="handled"
@@ -117,13 +123,19 @@ export default function Memory() {
                     ))}
                   </Section>
                 )}
-                <Section title="Why it knows">
-                  <Row icon="clock" title="History" detail={history.length ? `${history.length} changes, each with what you said` : 'Every change, with what you said'} onPress={() => router.push('/history')} />
+              </View>
+            ) : jobs.length ? (
+              <View style={{ paddingHorizontal: 12, paddingBottom: 16 }}>
+                <Section title="Delegated jobs">
+                  {jobs.map(({ work, detail }) => (
+                    <Row key={work.id} icon="devices" title={work.title} detail={detail.slice(0, 140)} value={ago(work.at)}
+                      onPress={() => router.push({ pathname: '/live', params: { id: work.id } })} />
+                  ))}
                 </Section>
               </View>
             ) : null
           }
-          ListEmptyComponent={
+          ListEmptyComponent={jobs.length || !facts ? null :
             <T tone="muted" style={{ paddingHorizontal: 20 }}>
               {query.trim() ? 'No match' : none}
             </T>
@@ -147,7 +159,7 @@ export default function Memory() {
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <Button label="Keep it" style={{ flex: 1 }} onPress={() => setSure(false)} />
                     <Button
-                      label="Forget it all"
+                      label="Forget facts"
                       kind="danger"
                       style={{ flex: 1 }}
                       onPress={() => {
@@ -157,13 +169,14 @@ export default function Memory() {
                     />
                   </View>
                 ) : (
-                  <Button label="Forget everything…" onPress={() => setSure(true)} />
+                  <Button label="Forget saved facts…" onPress={() => setSure(true)} />
                 )}
               </View>
             ) : null
           }
         />
       )}
+      </>}
     </Screen>
   );
 }

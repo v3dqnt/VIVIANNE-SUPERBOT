@@ -16,13 +16,16 @@ export function chatStore(initial: Message[], nextFrame: (run: () => void) => vo
   const onOne = new Map<string, Set<Listener>>();
   const onMood = new Set<Listener>();
   let mood: Mood = 'resting';
+  let activity = '';
   const pending = new Map<string, Partial<Message>>();
   let waiting = false;
 
   function feel() {
     const open = ids.map((id) => byId.get(id)).filter((m) => m?.streaming);
     const now: Mood = open.length === 0 ? 'resting' : open.some((m) => m?.text) ? 'writing' : 'thinking';
-    if (now === mood) return;
+    const next = open.at(-1)?.doing ?? '';
+    if (now === mood && next === activity) return;
+    activity = next;
     mood = now;
     onMood.forEach((run) => run());
   }
@@ -45,6 +48,7 @@ export function chatStore(initial: Message[], nextFrame: (run: () => void) => vo
     ids: () => ids,
     get: (id: string) => byId.get(id),
     before: (id: string) => byId.get(ids[ids.indexOf(id) - 1] ?? ''),
+    activity: () => activity,
     mood: () => mood,
     subscribeMood(run: Listener) {
       onMood.add(run);

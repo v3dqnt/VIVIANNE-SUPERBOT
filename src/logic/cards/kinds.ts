@@ -4,7 +4,7 @@ import { at, first, parse, say, when, wordsOf } from './read';
 type Fields = Record<string, unknown>;
 type Make = (row: Fields, args: Fields, app: string) => Item | null;
 
-const TWO = ['GOOGLE_MAPS', 'MICROSOFT_TEAMS'];
+const TWO = ['ONE_DRIVE', 'GOOGLE_MAPS', 'MICROSOFT_TEAMS', 'MICROSOFT_TODO'];
 /** `GMAIL_SEND_EMAIL` belongs to `gmail`. */
 export const appOf = (slug: string) => (TWO.find((t) => slug.startsWith(`${t}_`)) ?? slug.split('_')[0]!).toLowerCase();
 
@@ -13,10 +13,11 @@ const LOOKS: [RegExp, Kind][] = [
   [/_(LABELS?|CHANNELS?|USERS?|STATES?|TEAMS?|PROJECTS?|PERMISSIONS?|SETTINGS|FILTERS|REACTIONS?|MEMBERS?|COUNT|COUNTS|CALENDARS|TASKLISTS|TASK_LISTS|ATTACHMENTS?|WATCHES|SCOPES)$/, 'record'],
   [/^GMAIL_.*(EMAILS?|MESSAGE|MESSAGES|THREAD|THREADS|DRAFTS?|MESSAGE_ID|THREAD_ID)$|^OUTLOOK_.*(EMAILS?|MESSAGES?|DRAFTS?)$/, 'mail'],
   [/^GOOGLECALENDAR_.*(EVENTS?|EVENTS_LIST.*|QUICK_ADD|INSTANCES)$|^OUTLOOK_.*(EVENTS?|CALENDAR_VIEW)$|^CALENDLY_.*EVENTS?$|^ZOOM_.*MEETINGS?$|^GOOGLEMEET_\w+_MEET$/, 'event'],
+  [/^BITBUCKET_(GET_PULL_REQUEST|LIST_PULL_REQUESTS(_FOR_COMMIT)?)$/, 'pull'],
   [/^GITHUB_(?!SEARCH_ISSUES).*(PULL_REQUESTS?|PULL_REQUESTS_ASSOCIATED\w*)$|^GITLAB_.*MERGE_REQUESTS?$/, 'pull'],
   [/^GITHUB_(LIST_COMMITS\w*|GET_A_COMMIT|SEARCH_COMMITS)$|^GITLAB_.*COMMITS?$/, 'commit'],
   [/^(GITHUB|GITLAB|LINEAR|JIRA)_.*ISSUES?(_\w+)?$/, 'issue'],
-  [/^(GOOGLETASKS|TODOIST|ASANA|CLICKUP)_.*TASKS?(_\w+)?$|^TRELLO_.*CARDS?(_BY\w+)?$|^MONDAY_.*ITEMS?(_\w+)?$/, 'task'],
+  [/^(GOOGLETASKS|TODOIST|ASANA|CLICKUP|MICROSOFT_TODO)_.*TASKS?(_\w+)?$|^TRELLO_.*CARDS?(_BY\w+)?$|^MONDAY_.*ITEMS?(_\w+)?$/, 'task'],
   [/^(SLACK|DISCORD|DISCORDBOT|MICROSOFT_TEAMS|TELEGRAM|WHATSAPP|INSTAGRAM)_.*(MESSAGES?|HISTORY|REPLIES|THREAD|CONVERSATION)(_\w+)?$/, 'chat'],
   [/^GOOGLESHEETS_(BATCH_GET|VALUES_GET|GET_SPREADSHEET_VALUES|LOOKUP\w+)$|^GOOGLEDOCS_GET_DOCS_SPREADSHEET_VALUES$|^AIRTABLE_.*RECORDS?$/, 'table'],
   [/^(GOOGLEDRIVE|GOOGLEDOCS|GOOGLESHEETS|GOOGLESLIDES|GOOGLEFORMS|DROPBOX|FIGMA|ONE_DRIVE|BOX)_/, 'file'],
@@ -106,14 +107,14 @@ const event: Make = (row, args, app) => {
 };
 
 const pull: Make = (row, args, app) => {
-  const number = text(row, app === 'gitlab' ? 'iid' : 'number');
+  const number = text(row, app === 'bitbucket' ? 'id' : app === 'gitlab' ? 'iid' : 'number');
   const name = text(row, 'title');
   if (!number || !name) return null;
-  const merged = row.merged === true || !!row.merged_at || !!at(row, 'pull_request.merged_at') || row.state === 'merged';
+  const merged = row.merged === true || !!row.merged_at || !!at(row, 'pull_request.merged_at') || row.state === 'merged' || row.state === 'MERGED';
   const lines = typeof row.additions === 'number' ? `+${row.additions} −${Number(row.deletions) || 0}` : undefined;
-  const [into, of] = [text(row, 'base.ref', 'target_branch'), text(row, 'head.ref', 'source_branch')];
+  const [into, of] = [text(row, 'base.ref', 'destination.branch.name', 'target_branch'), text(row, 'head.ref', 'source.branch.name', 'source_branch')];
   return {
-    title: name, from: text(row, 'user.login', 'author.username', 'author.login', 'user', 'author'), text: wordsOf(text(row, 'body', 'description')), ...moment(row, 'updated_at', 'created_at'), url: text(row, 'html_url', 'web_url', 'url'),
+    title: name, from: text(row, 'user.login', 'author.display_name', 'author.username', 'author.login', 'user', 'author'), text: wordsOf(text(row, 'body', 'description')), ...moment(row, 'updated_at', 'created_at'), url: text(row, 'html_url', 'web_url', 'links.html.href', 'url'),
     state: merged ? 'Merged' : row.draft === true ? 'Draft' : title(text(row, 'state').replace('opened', 'open')), done: merged || row.state === 'closed',
     facts: short([lines, count(row.changed_files, 'file'), count(row.commits, 'commit'), row.mergeable_state === 'dirty' && 'Has conflicts', !!into && !!of && `${of} → ${into}`]),
     ids: ids({ number, sha: text(row, 'head.sha', 'head_sha', 'sha'), project: text(row, 'project_id') || (app === 'gitlab' ? say(args.id) : ''), ...(app === 'github' ? repo(row, args) : {}) }),
@@ -139,7 +140,7 @@ const issue: Make = (row, args, app) => {
   const state = text(row, 'state', 'fields.status', 'status');
   const due = when(text(row, 'dueDate', 'fields.duedate', 'due_date'));
   return {
-    title: name, from: text(row, 'assignee', 'fields.assignee', 'user.login', 'author'), text: wordsOf(text(row, 'description', 'body', 'fields.description')), ...moment(row, 'updatedAt', 'updated_at', 'fields.updated', 'createdAt', 'created_at'), url: text(row, 'html_url', 'web_url', 'url').replace(/^https:\/\/api\..*/, '') ,
+    title: name, from: text(row, 'assignee', 'fields.assignee', 'user.login', 'author'), text: wordsOf(text(row, 'description', 'body', 'fields.description')), ...moment(row, 'updatedAt', 'updated_at', 'fields.updated', 'createdAt', 'created_at'), url: text(row, 'html_url', 'web_url', 'links.html.href', 'url').replace(/^https:\/\/api\..*/, '') ,
     state: title(state.replace('opened', 'open')), done: /^(closed|done|completed|canceled|cancelled)$/i.test(state),
     facts: short([text(row, 'priorityLabel', 'fields.priority'), due ? `Due ${new Date(due.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '', typeof row.comments === 'number' && count(row.comments, 'comment')]),
     ids: ids({ number, issue: text(row, 'id'), ...(app === 'github' ? repo(row, args) : {}) }),
@@ -148,13 +149,13 @@ const issue: Make = (row, args, app) => {
 
 const task: Make = (row, args) => {
   const name = text(row, 'title', 'content', 'name');
-  const id = text(row, 'gid', 'id', 'task_id');
+  const id = text(row, 'gid', 'id', 'task_id', 'taskId');
   if (!name || !id) return null;
-  const status = text(row, 'status');
+  const status = text(row, 'status.status', 'status');
   const list = /\/lists\/([^/]+)\/tasks/.exec(text(row, 'selfLink'))?.[1] ?? (text(row, 'tasklist_id', 'tasklistId') || say(args.tasklist_id));
   return {
-    title: name, text: wordsOf(text(row, 'notes', 'description', 'desc')), ...moment(row, 'due.datetime', 'due.date', 'due_on', 'due_at', 'due_date', 'due'), url: text(row, 'url', 'permalink_url', 'shortUrl', 'webViewLink'),
-    from: text(row, 'assignee', 'project.name', 'tasklist_title'), state: /^(needsAction|completed)$/.test(status) ? '' : title(status), done: status === 'completed' || row.completed === true || row.checked === true || row.is_completed === true || row.closed === true || row.dueComplete === true, ids: ids({ task: id, list }),
+    title: name, text: wordsOf(text(row, 'notes', 'description', 'desc', 'body.content')), ...moment(row, 'due.datetime', 'due.date', 'due_on', 'due_at', 'due_date', 'dueDateTime.dateTime', 'due'), url: text(row, 'url', 'permalink_url', 'shortUrl', 'webViewLink'),
+    from: text(row, 'assignees.0.username', 'assignee', 'project.name', 'tasklist_title'), state: /^(needsAction|completed)$/.test(status) ? '' : title(status), done: at(row, 'status.type') === 'closed' || status === 'completed' || row.completed === true || row.checked === true || row.is_completed === true || row.closed === true || row.dueComplete === true, ids: ids({ task: id, list }),
   };
 };
 
@@ -167,7 +168,7 @@ const file: Make = (row, args, app) => {
   const kind = /google-apps\.(\w+)/.exec(text(row, 'mimeType'))?.[1] ?? '';
   const made = HOME[app] ? `https://docs.google.com/${HOME[app]}/d/${id}/edit` : app === 'figma' ? `https://www.figma.com/design/${id}` : app === 'googledrive' ? `https://drive.google.com/open?id=${id}` : '';
   return {
-    title: name, from: text(row, 'owners.0', 'lastModifyingUser', 'owner'), ...moment(row, 'modifiedTime', 'modified_time', 'last_modified', 'server_modified', 'createdTime'), url: text(row, 'webViewLink', 'documentUri', 'spreadsheetUrl', 'display_url', 'url', 'responderUri') || made,
+    title: name, from: text(row, 'owners.0', 'lastModifyingUser', 'owner'), ...moment(row, 'modifiedTime', 'modified_time', 'last_modified', 'server_modified', 'createdTime'), url: text(row, 'webViewLink', 'webUrl', 'documentUri', 'spreadsheetUrl', 'display_url', 'url', 'responderUri') || made,
     facts: short([DRIVE[kind] ?? /\.(\w{2,5})$/.exec(name)?.[1]?.toUpperCase(), row.starred === true && 'Starred']), text: app === 'googledocs' ? wordsOf(text(row, 'plain_text', 'text', 'content')) : '', ids: ids({ file: id }),
   };
 };
