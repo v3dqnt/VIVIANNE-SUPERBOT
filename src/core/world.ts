@@ -180,6 +180,10 @@ export type World = {
   words: string[];
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
+  /** App tools the person took away, as the bot's rules name them. Nothing runs or watches them until they allow it again. */
+  revoked: string[];
+  /** Watches stopped when their tool was taken away, offered back once it is allowed. */
+  parked: Watch[];
   paused: boolean;
   /** How to show what a tool gives, where its shape did not say: paths into its result, by tool. */
   views: Record<string, Mapping>;
@@ -204,7 +208,7 @@ export function stopped(world: World, id: string): Pick<World, 'reminders' | 'wa
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, review: 0, since: 0,
+  reminders: [], placed: [], named: [], watches: [], chains: [], asks: [], reach: [], log: [], held: [], outbox: [], news: [], unread: [], words: [], tools: { read: [], act: [] }, views: {}, revoked: [], parked: [], paused: false, ledger: null, morning: 0, review: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -243,7 +247,7 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'asks', 'log', 'held', 'news'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'asks', 'log', 'held', 'news', 'parked'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   if (Array.isArray(saved.chains)) world.chains = (saved.chains as unknown[]).filter((c): c is Chain => !!fields(c) && typeof (c as Chain).id === 'string' && Array.isArray((c as Chain).steps)).map((c) => ({ ...c, steps: texts(c.steps), next: Number(c.next) || 0, run: Number(c.run) || 0 }));
@@ -257,6 +261,7 @@ export async function load(disk: Disk): Promise<World> {
   world.words = texts(saved.words);
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
+  world.revoked = texts(saved.revoked);
   const waiting = fields(saved.waiting);
   if (waiting && typeof waiting.next === 'number' && Array.isArray(waiting.items)) world.waiting = waiting as World['waiting'];
   const curious = fields(saved.curious);

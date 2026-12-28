@@ -74,6 +74,7 @@ export default function SettingsScreen() {
           </Section>
 
           <Section title="Permissions">
+            <Row icon="key" title="App permissions" detail="What it may do in each app, and taking it away." onPress={() => router.push('/permissions')} />
             {MAY.map(({ key, ...row }) => (
               <Toggle key={key} {...row} value={settings[key]} onChange={(to) => engine.setSetting(key, to)} />
             ))}

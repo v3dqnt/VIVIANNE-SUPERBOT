@@ -28,6 +28,7 @@ The assistant itself. No React and no Expo here (a lint rule holds that), so ano
   week (`behalf.test.ts`).
 - `places.ts`: places and ways from OpenStreetMap's data. `maps.ts`: the same for a turn and for a button. The `remind_at_place` tool finds a place once, then only where the phone is is looked at, on the phone, and the phone itself says when they arrive (`reached`). `save_place` gives a place a name of theirs, such as home (`placed.test.ts`). `acts.ts`: what the person does on a card.
 - `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes.
+- `composio.ts`, `apps.ts`: other apps, and which of their actions need a yes. `permissions.ts`: an app tool, or all of an app, that the person took away (on the screen, or by asking: the `take_away` tool) is not run, watched or met again until they allow it; it stays sorted as it was, and what watched with it is offered back.
 - `live.test.ts` runs against a real service when `HUB_URL` and `HUB_TOKEN` are set, and is skipped otherwise.
   `live_work.test.ts` also needs a `viv work` running, and `DESK_THREAD`, a conversation it has synced.
 - `live_sort.test.ts` sorts thirty requests with the real chat model, when `SORT_SARVAM_KEY` is set.

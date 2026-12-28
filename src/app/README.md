@@ -10,6 +10,7 @@
 - `memory.tsx`: what is known, and taking it back.
 - `chains.tsx`: steps that run one after another, from Activity: what each waits for, and stopping one.
 - `asked.tsx`: what it asked others for you, from Activity: what waits for your Send or the answer, and what came back.
+- `permissions.tsx`: each app tool it has met, by app: runs by itself or asks first, taken away and allowed again with one tap, a switch for all of an app, and watches stopped by it offered back.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
 - `places.tsx`: reminders that wait for a place, the places they named (home, work), and letting the phone tell arrivals while closed. `pick-place.tsx`: naming a place by pressing on a map.

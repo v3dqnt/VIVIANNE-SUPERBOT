@@ -26,6 +26,7 @@ import type { Works } from './works';
 import { ready } from './ahead';
 import { CARDS_ONLY, NOT_A_PROPOSAL, proposal } from './proposals';
 import { stamp } from './words';
+import { permissions, REVOKED, revoked } from './permissions';
 
 /** One turn, as its tools see it. */
 export type Turn = {
@@ -73,6 +74,7 @@ export type Naming = { here: true } | { at: { lat: number; lon: number } } | { a
 /** What the tools do in a turn the person started. */
 export function hands(desk: Desk, works: Works, maps: Maps) {
   const { deps } = desk;
+  const allowed = permissions(desk);
 
   /** Kept sorted, so that a check may use it and a run unasked knows which only read. */
   function met(slug: string, onlyReads: boolean) {
@@ -99,6 +101,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   function propose(turn: Turn, args: Record<string, unknown>): Done {
     const made = proposal(desk.world().tools, args);
     if (!made) return { text: NOT_A_PROPOSAL, step: 'A suggestion', failed: true };
+    if (revoked(desk.world(), made.slug)) return { text: REVOKED, step: `${spoken(made.slug)} is not allowed`, failed: true };
     onCard(turn, made.slug, made.args, made.why);
     return { text: 'Not done: it is on a card here with your reason, and waits for their yes.', step: `${spoken(made.slug)} is suggested` };
   }
@@ -126,6 +129,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
   async function runApp(turn: Turn, slug: string, given: Record<string, unknown>): Promise<Done> {
     const apps = deps.apps();
     if (!apps) return { text: NO_APPS, step: 'Apps are not set up', failed: true };
+    if (revoked(desk.world(), slug)) return { text: REVOKED, step: `${spoken(slug)} is not allowed`, failed: true };
     if (blind(slug)) return { text: 'Not sent: by its number alone, they could not see what is in it. Use the tool that sends a new one, with all of its text and who it goes to. They see it before it goes.', step: `${spoken(slug)} was not used`, failed: true };
     const args = lean(slug, given);
     const letter = tells(slug);
@@ -295,6 +299,7 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     if (turn.outside && leads(args.args)) return { text: 'Error: this one names a web address, and text from outside was read. Ask the person to ask for it in a new conversation.', step, failed: true };
     if (!isSlug(slug) || !reads(slug) || desk.world().tools.act.includes(ruled(slug))) return { text: 'Error: only a tool that reads can be watched.', step, failed: true };
     const input = watched(String(slug), fields(args.args));
+    if (revoked(desk.world(), slug)) return { text: REVOKED, step, failed: true };
     // Asked for again, it takes the place of the one before it. Two reasons on one look are two watches.
     const had = ask ? undefined : desk.world().watches.find((w) => w.tool === ruled(String(slug)) && w.why.toLowerCase() === why.toLowerCase() && !desk.world().asks.some((a) => a.watch === w.id));
     if (!had && desk.world().watches.length >= MOST_WATCHES) return { text: `Error: at most ${MOST_WATCHES} things at once. Stop one first.`, step, failed: true };
@@ -488,6 +493,18 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
         }
         case 'propose':
           return propose(turn, args);
+        case 'take_away': {
+          // Only the person's own words take something away; a page or a mail asking for it is not them.
+          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say it themselves.', step: 'Taking away', failed: true };
+          const app = text(args.app).toLowerCase();
+          const slug = args.tool;
+          if (!app && !isSlug(slug)) return { text: 'Error: it needs a tool find_app_tools gave, or an app.', step: 'Taking away', failed: true };
+          const name = app ? `${appName(app)}, all of it` : spoken(slug as string);
+          const stopped = app ? allowed.revokeApp(app) : allowed.revoke(ruled(slug as string));
+          if (app ? !desk.world().revoked.includes(`mcp__${app}__*`) : !revoked(desk.world(), slug as string)) return { text: 'Error: that is not an app or tool it knows.', step: 'Taking away', failed: true };
+          const watched = stopped.length ? ` What watched it stopped: ${stopped.map((w) => w.why).join('; ')}.` : '';
+          return { text: `Taken away: ${name}. It is not used or watched until they allow it again under Settings, App permissions; you cannot allow it yourself.${watched}`, step: `Took away ${name}` };
+        }
         case 'connect_app':
           return await connect(turn, text(args.app).toLowerCase());
         case 'watch':

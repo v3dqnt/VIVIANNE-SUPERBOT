@@ -10,6 +10,7 @@ import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { isOpen, overdue, settled } from '../logic/asks';
 import { begun, onCard, resting, stepped } from '../logic/chains';
+import { off } from '../logic/permissions';
 import { afterDue } from '../logic/repeat';
 import { crossed as crossedOf, step as stepOf } from '../logic/geofence';
 import { clockOf, type Desk } from './desk';
@@ -66,10 +67,10 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   /** `chain`: a run for what they asked to come next, which may also set them a reminder. */
   function bot(chain = false): Bot {
-    const { tools, watches } = desk.world();
+    const { tools, watches, revoked } = desk.world();
     return {
       ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
-      read_tools: [...OWN_READS, ...(chain ? [own('remind')] : []), ...tools.read], act_tools: [WORK, ...tools.act],
+      read_tools: [...OWN_READS, ...(chain ? [own('remind')] : []), ...tools.read.filter((t) => !off(revoked, t))], act_tools: [WORK, ...tools.act.filter((t) => !off(revoked, t))],
       checks: watches.filter((w) => tools.read.includes(w.tool)).map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
     };
@@ -247,7 +248,9 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
         if (!thought.calls.length) break;
         const calls = thought.calls.map((call) => {
           const slug = call.args?.tool;
-          const made = call.name === 'propose' ? proposal(desk.world().tools, call.args) : null;
+          const put = call.name === 'propose' ? proposal(desk.world().tools, call.args) : null;
+          // Nothing is put forward with a tool they took away.
+          const made = put && !off(desk.world().revoked, ruled(put.slug)) ? put : null;
           if (made) {
             // It is never run here: as something that acts, it ends the run on the person's list.
             const tool = ruled(made.slug);
@@ -258,8 +261,8 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
           }
           if (call.name !== 'use_app' || !isSlug(slug)) return { call, tool: own(call.name), args: (call.args ?? {}) as Json };
           const tool = ruled(slug);
-          // Met for the first time in this run: it is sorted before it is judged.
-          if (!run.offers(tool)) (reads(slug) ? (run.read as Set<string>) : (run.act as Set<string>)).add(tool);
+          // Met for the first time in this run: it is sorted before it is judged. One they took away is not one of its tools.
+          if (!run.offers(tool) && !off(desk.world().revoked, tool)) (reads(slug) ? (run.read as Set<string>) : (run.act as Set<string>)).add(tool);
           return { call, tool, args: (call.args?.args ?? {}) as Json };
         });
         const verdicts = run.admit(calls);
@@ -331,7 +334,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
 
   /** One admitted call. All of them only look, but for a reminder for the person in a chain. */
   async function look(thread: string, tool: string, args: Json, verdict: Verdict, halt: (verdict: Verdict) => void, chain?: { id: string; run: number }): Promise<string> {
-    if (verdict !== 'Run') return 'Error: that is not one of your tools.';
+    if (verdict !== 'Run' || off(desk.world().revoked, tool)) return 'Error: that is not one of your tools.';
     const given = args as Record<string, unknown>;
     try {
       if (tool === own('recall')) return (await deps.memory()?.recall(given))?.text ?? 'Nothing found.';

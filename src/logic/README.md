@@ -17,6 +17,7 @@
 - `settings.ts`: the switches, all on at first, the evening look back among them. What needs a yes is decided elsewhere, not by a switch.
 - `geofence.ts`: reminders for a place: how near counts as there, that reaching it counts once until they have left, what the phone itself watches, and names such as home.
 - `settings.ts`: the switches, all on at first. What needs a yes is decided elsewhere, not by a switch.
+- `permissions.ts`: the app tools met so far, by app, as the Permissions screen shows them, and whether one is taken away by itself or with all of its app.
 - `chatStore.ts`: a changing reply redraws one row, at most once a frame.
 - `start.ts`: which computer can take coding work, and what can be picked for it.
 - `devices.ts`: the account's devices as last heard of, so that one that is off stays listed. A good answer replaces the list; it is one person's, and goes at sign-out.

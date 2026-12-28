@@ -8,6 +8,7 @@ import { acts } from './acts';
 import { stopping } from '../logic/chains';
 import { onCard, relinked, settled } from '../logic/asks';
 import { hands as makeHands, type Naming } from './hands';
+import { permissions, revoked, TAKEN } from './permissions';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
 import { unasked } from './unasked';
@@ -41,6 +42,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
   });
   const maps = makeMaps(desk);
   const cardActs = acts(desk, maps);
+  const allowed = permissions(desk);
   const hands = makeHands(desk, works, maps);
   const turns = makeTurns(desk, hands, (thread) => void push(thread));
   alone = unasked(desk, hands, turns);
@@ -190,8 +192,10 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** The person says yes to one stored call, once. It runs exactly as it was shown. */
     /** `instead`: the computer they picked to start it anew on, when the conversation's own is gone. */
     async approve(id: number, picks?: Picks, instead?: string) {
-      // Coding work is looked at again before the yes is used up, so that what cannot start keeps its card.
+      // It stays open, so it can be said yes to once the tool is allowed again.
       const asked = desk.world().waiting.items.find((n) => n.id === id);
+      if (asked && asked.tool !== WORK && revoked(desk.world(), slugOf(asked.tool))) throw new Error(TAKEN);
+      // Coding work is looked at again before the yes is used up, so that what cannot start keeps its card.
       const coding = asked?.tool === WORK && isCode((asked.args ?? {}) as Record<string, unknown>);
       let ready: Awaited<ReturnType<typeof works.code>> | undefined;
       // The project of a conversation started anew, for the computer to find.
@@ -324,6 +328,16 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     namePlace: (name: string, where: Naming) => hands.namePlace(name, where).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : 'It could not be saved.' })),
     forgetPlace: (name: string) => void hands.forgetPlace(name),
     pause: (paused: boolean) => desk.set({ paused }),
+    /** One app tool, taken away until it is allowed again, as on Settings, Permissions. */
+    revoke: allowed.revoke,
+    allow: allowed.allow,
+    /** All of one app, by its short name, `gmail`, also the tools it has not met yet. */
+    revokeApp: allowed.revokeApp,
+    allowApp: allowed.allowApp,
+    /** Watches stopped by taking something away, now that it is allowed again: started again, or let go. */
+    offered: allowed.offered,
+    watchAgain: allowed.watchAgain,
+    letGo: allowed.letGo,
     /** Only the person does this: its limits for today could not be read, and start over. */
     startDayOver: () => desk.set({ ledger: null }),
 

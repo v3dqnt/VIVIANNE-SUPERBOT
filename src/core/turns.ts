@@ -16,6 +16,7 @@ import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, PREPARED, SEARCH, TRANSLATE, WORK } from './tools';
 import type { Outgoing, Watch } from './world';
 import { array, asked, EXTRACT, reads, tongue, stamp, UNREACHED } from './words';
+import { takenAway } from './permissions';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
@@ -112,7 +113,8 @@ export function keeping(desk: Desk): string {
     ...chains.map((c) => `- chain ${c.id}, once ${c.when}: ${spokenSteps(c.steps)}. ${waitsFor(c, reminders, desk.deps.now())}`),
     ...asks.filter(isOpen).map((a) => `- asked for them ${a.id}, ${stamp(a.at)}: ${a.who}, ${a.question} (${a.sent ? 'sent, waits for the answer' : 'the message waits for their Send'})`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
-  ];
+    takenAway(desk.world()),
+  ].filter(Boolean);
   // Their wording is the model's, from what may have been read: only how many there are is said here.
   const prepared = ready(desk.world(), desk.deps.now()).length;
   if (prepared) all.push(`- ${prepared} answers got ready overnight: what_was_prepared reads them`);
