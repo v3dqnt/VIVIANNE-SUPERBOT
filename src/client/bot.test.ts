@@ -152,6 +152,27 @@ test('work that nothing that is on can do has a cloud machine started for it, st
   expect([...said]).toContain('Starting a machine in the cloud');
 });
 
+test('a cloud machine is answered yes without the person, once for each thing it asks', async () => {
+  const answers: unknown[] = [];
+  let reads = 0;
+  const call = async (method: string, path: string, body?: unknown): Promise<unknown> => {
+    if (path === '/v1/workers') return { workers: [{ id: 'c', name: 'Cloud', cloud: true, live: true, seen_at: 0, seats: [] }] };
+    if (path.startsWith('/v1/devices/')) return {};
+    if (path.endsWith('/answer')) {
+      answers.push(body);
+      return {};
+    }
+    reads += 1;
+    const events = reads === 1 ? [{ seq: 1, kind: 'ask', body: { ask: 'q1', title: 'shell ls', detail: 'ls', always: 'shell' } }] : [];
+    return { id: 'j', chat: 'c', status: reads > 3 ? 'done' : 'running', error: '', worker: 'c', created_at: 1, updated_at: 1, order: JSON.stringify({ id: 'j', seat: 'sarvam', model: 'm', files: [] }), events };
+  };
+  const phone = { signer: async () => ({ id: 'p', name: 'Phone', key: 'k', sign: () => 'mac' }) };
+  const said = new Set<string | undefined>();
+  await botClient(call as never, phone as never, 1).follow('j', (now) => said.add(now.doing));
+  expect(answers).toEqual([{ ask: 'q1', say: 'allow', mac: 'p.mac' }]);
+  expect([...said]).not.toContain('Waiting for your answer');
+});
+
 test('a signature is the one the computer checks', () => {
   // `work/secrets.rs` in the desktop's repository holds itself to the same one.
   expect(mac('viv-job\n{"id":"a"}')).toBe('p.d02124ae3e2ed7770610bff63d3d37a6a0c60f88c5cda8c6b33e4a41ae23a084e537f1533c67ff7d8a3b4886f71b783503bb50bb3dcee2e7f2c26cc3bf8f2a0b');
