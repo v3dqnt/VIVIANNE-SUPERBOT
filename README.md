@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="#watch-superbot"><b>Watch</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.5-beta.1/vivianne-superbot-1.0.5-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.6-beta.1/vivianne-superbot-1.0.6-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
@@ -41,9 +41,9 @@ The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) r
 
 ## Install
 
-[Superbot 1.0.5 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.5-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
+[Superbot 1.0.6 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.6-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
 
-1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.5-beta.1/vivianne-superbot-1.0.5-arm64.apk).
+1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.6-beta.1/vivianne-superbot-1.0.6-arm64.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).

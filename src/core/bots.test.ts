@@ -371,3 +371,34 @@ test('private work and personal facts stay with their bot, survive restart and n
   expect(asked[3]!.talk[0]!.content).toContain('Work: Release on Tuesday');
   expect(asked[3]!.talk[0]!.content).toContain('Personal: I like jasmine');
 });
+
+test.each([true, false])('inline hiring and deletion require separate decisions (accept %s)', async (accept) => {
+  const name = 'Scout';
+  const { deps } = fakeDeps([
+    { calls: [['manage_bot', { action: 'create', name, value: 'Research trips' }]] }, 'Review hire',
+    { calls: [['manage_bot', { action: 'retire', name, value: '' }]] }, 'Review deletion',
+  ]);
+  const bot = await assistant(deps);
+  await bot.send({ text: 'Create Scout' });
+  expect(bot.world().management).toMatchObject({ actor: 'prime', action: 'create', name, value: 'Research trips' });
+  expect(bot.world().keptBots).toHaveLength(0);
+  expect(bot.decideBotChange(accept)).toBe(true);
+  expect(bot.decideBotChange(true)).toBe(false);
+  expect(bot.world().keptBots).toHaveLength(accept ? 1 : 0);
+  if (!accept) bot.createBot(name, 'Research trips');
+  await bot.send({ text: 'Delete Scout' });
+  expect(bot.world().management).toMatchObject({ action: 'retire', target: bot.world().keptBots[0]!.id });
+  expect(bot.decideBotChange(accept)).toBe(true);
+  expect(bot.world().keptBots).toHaveLength(accept ? 0 : 1);
+  expect(bot.world().management).toBeUndefined();
+});
+
+test('restores a pending hire without executing it and ignores invalid saved reviews', async () => {
+  const management = { thread: 't-private', actor: 'prime', action: 'create', name: 'Scout', target: '', value: 'Plan trips' };
+  const { deps } = fakeDeps([], { disk: lived({ management }) });
+  const bot = await assistant(deps);
+  expect(bot.world().management).toEqual(management);
+  expect(bot.world().keptBots).toHaveLength(0);
+  const wrong = fakeDeps([], { disk: lived({ management: { ...management, action: 'unknown' } }) });
+  expect((await assistant(wrong.deps)).world().management).toBeUndefined();
+});

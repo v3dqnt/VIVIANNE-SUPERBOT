@@ -334,6 +334,20 @@ export async function load(disk: Disk): Promise<World> {
   world.ledger = saved.ledger === null || saved.ledger === undefined ? null : String(saved.ledger);
   const all = await Promise.all(texts(saved.threads).map(async (id) => thread(await disk.read(fileOf(id)).catch(() => null))));
   world.threads = all.filter((t) => t !== null);
+  const pending = fields(saved.management);
+  if (pending) {
+    const { actor, thread, target, action, name, value } = pending;
+    if (typeof thread === 'string' && world.threads.some((t) => t.id === thread) && !world.retiredThreads?.includes(thread) &&
+        typeof actor === 'string' && actor === (world.keptBots.find((b) => b.thread === thread)?.id ?? 'prime') &&
+        typeof target === 'string' && typeof name === 'string' && name.trim() && name.length <= 64 &&
+        typeof value === 'string' && value.length <= 2000 && typeof action === 'string' &&
+        (action === 'create' ? !target && value.trim() :
+          world.keptBots.some((b) => b.id === target && b.name === name) &&
+          (action === 'retire' || action === 'rename' ||
+            (actor === 'prime' && ['grant', 'revoke'].includes(action) && /^[a-z0-9_]+$/.test(value))))) {
+      world.management = { actor, thread, target, action, name, value };
+    }
+  }
   if (typeof saved.current === 'string' && world.threads.some((t) => t.id === saved.current)) world.current = saved.current;
   // Work that never got to a computer is not going on anywhere.
   world.works = world.works.map((w) => (w.state === 'running' && !w.job ? { ...w, state: 'failed' } : w));

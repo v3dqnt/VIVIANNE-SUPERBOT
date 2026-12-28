@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../ui/Icon';
 import { TYPE, usePalette } from '../../ui/kit';
 import { PillBar } from '../../ui/PillBar';
-import { useOver } from '../../ui/state';
+import { useNeeds } from '../../ui/state';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: 'index', title: 'Chat', icon: 'chat' },
@@ -18,7 +18,7 @@ export default function TabsLayout() {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const wide = useWindowDimensions().width >= 700;
-  const waiting = useOver().filter((o) => o.fresh).length;
+  const waiting = useNeeds().count;
   return (
     <Tabs
       tabBar={wide ? undefined : (props) => <PillBar {...props} />}
@@ -45,7 +45,7 @@ export default function TabsLayout() {
             tabBarIcon: ({ color }) => <Icon name={icon} size={22} color={color as string} />,
             ...(name === 'needs-you' && {
               tabBarBadge: waiting || undefined,
-              tabBarAccessibilityLabel: waiting ? `Needs you, ${waiting} just finished` : 'Needs you',
+              tabBarAccessibilityLabel: waiting ? `Needs you, ${waiting} items waiting` : 'Needs you',
             }),
           }}
         />

@@ -8,12 +8,13 @@ import { WORK } from '../core/apps';
 import type { Question } from '../core/world';
 import { plain, toolTitle } from '../logic/approvals';
 import { isCode } from '../logic/start';
+import { BotReview } from './BotReview';
 import { ApprovalCard } from './ApprovalCard';
 import { PlaceCard } from './cards/PlaceCard';
 import { WorkCard } from './cards/WorkCard';
 import { Icon } from './Icon';
 import { Button, Round, T, usePalette } from './kit';
-import { useApp, useAsks } from './state';
+import { useApp, useAsks, useWorld } from './state';
 
 function Connect({ question }: { question: Extract<Question, { kind: 'connect' }> }) {
   const palette = usePalette();
@@ -46,7 +47,8 @@ export function Asks() {
   const { bot } = useApp();
   const { here } = useAsks();
   const [said, setSaid] = useState('');
-  if (!here.length && !said) return null;
+  const request = useWorld((w) => w.management?.thread === w.current ? w.management : undefined);
+  if (!here.length && !said && !request) return null;
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 16, gap: 12 }}>
       {here.map((a) =>
@@ -57,7 +59,8 @@ export function Asks() {
         : a.kind === 'job' || a.kind === 'call' ? <ApprovalCard key={`${a.kind}-${a.id}`} approval={a} onAnswered={setSaid} />
         : null,
       )}
-      {!!said && !here.length && (
+      {request && <BotReview draft={request} onResult={setSaid} />}
+      {!!said && !request && !here.length && (
         <T type="small" tone="muted" accessibilityLiveRegion="polite" style={{ paddingHorizontal: 8 }}>
           {said}
         </T>

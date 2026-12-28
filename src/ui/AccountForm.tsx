@@ -1,3 +1,4 @@
+import Svg, { Path } from 'react-native-svg';
 import { makeRedirectUri } from 'expo-auth-session';
 import { useSSO, useClerk, useSignIn, useSignUp } from '@clerk/expo';
 import { type ReactNode, useRef, useState } from 'react';
@@ -90,6 +91,7 @@ function Code({ value, disabled, onChange }: { value: string; disabled: boolean;
 /** The Vivianne account, one step at a time: sign in, create an account, or choose a new password. */
 export function AccountForm({ onClose }: { onClose: () => void }) {
   const { engine } = useApp();
+  const palette = usePalette();
   const clerk = useClerk();
   const { startSSOFlow } = useSSO();
   const { signIn } = useSignIn();
@@ -162,14 +164,15 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
   const known = step.at === 'in' && clerk.session ? (clerk.user?.primaryEmailAddress?.emailAddress ?? 'your account') : null;
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 24, paddingBottom: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, marginLeft: -4, marginRight: -12 }}>
-        <Shards state={busy ? 'thinking' : 'resting'} size={52} />
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, width: '100%', maxWidth: 440, alignSelf: 'center', paddingHorizontal: 24, paddingBottom: 20 }}>
+      <View style={{ alignSelf: 'flex-end', marginRight: -12, paddingTop: 8 }}>
         <Round label="Close" icon="close" fill="transparent" onPress={onClose} />
       </View>
-      <View accessibilityLiveRegion="polite" style={{ paddingTop: 20, paddingBottom: 24, gap: 6 }}>
-        <T type="title">{title}</T>
-        {(lead || step.at === 'code') && <T tone="muted">{lead ?? `Enter the code we sent to\n${typed.email.trim()}`}</T>}
+      <View style={{ flexGrow: 1, justifyContent: 'center', paddingBottom: 24 }}>
+      <View accessibilityLiveRegion="polite" style={{ alignItems: 'center', paddingBottom: 28, gap: 10 }}>
+        <Shards state={busy ? 'thinking' : 'resting'} size={76} />
+        <T type="title" style={{ textAlign: 'center' }}>{title}</T>
+        {(lead || step.at === 'code') && <T tone="muted" style={{ textAlign: 'center' }}>{lead ?? `Enter the code we sent to\n${typed.email.trim()}`}</T>}
       </View>
 
       {known ? (
@@ -177,8 +180,16 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
       ) : (
         <View style={{ gap: 10 }}>
           {(step.at === 'in' || step.at === 'up') && <>
-            <Button label="Continue with GitHub" disabled={busy} onPress={() => void github()} />
-            <T type="small" tone="muted" style={{ textAlign: 'center', paddingVertical: 6 }}>or use email</T>
+            <Button label="Continue with GitHub" disabled={busy} onPress={() => void github()}>
+              <Svg width={22} height={22} viewBox="0 0 1024 1024" accessible={false}>
+                <Path fill={palette.ink} fillRule="evenodd" d="M512 0C229.12 0 0 229.12 0 512c0 226.56 146.56 417.92 350.08 485.76 25.6 4.48 35.2-10.88 35.2-24.32 0-12.16-.64-52.48-.64-95.36-128.64 23.68-161.92-31.36-172.16-60.16-5.76-14.72-30.72-60.16-52.48-72.32-17.92-9.6-43.52-33.28-.64-33.92 40.32-.64 69.12 37.12 78.72 52.48 46.08 77.44 119.68 55.68 149.12 42.24 4.48-33.28 17.92-55.68 32.64-68.48-113.92-12.8-232.96-56.96-232.96-252.8 0-55.68 19.84-101.76 52.48-137.6-5.12-12.8-23.04-65.28 5.12-135.68 0 0 42.88-13.44 140.8 52.48 40.96-11.52 84.48-17.28 128-17.28s87.04 5.76 128 17.28c97.92-66.56 140.8-52.48 140.8-52.48 28.16 70.4 10.24 122.88 5.12 135.68 32.64 35.84 52.48 81.28 52.48 137.6 0 196.48-119.68 240-233.6 252.8 18.56 16 34.56 46.72 34.56 94.72 0 68.48-.64 123.52-.64 140.8 0 13.44 9.6 29.44 35.2 24.32C877.44 929.92 1024 737.92 1024 512 1024 229.12 794.88 0 512 0" />
+              </Svg>
+            </Button>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }}>
+              <View style={{ flex: 1, height: 1, backgroundColor: palette.surface3 }} />
+              <T type="small" tone="muted">or use email</T>
+              <View style={{ flex: 1, height: 1, backgroundColor: palette.surface3 }} />
+            </View>
           </>}
           {(step.at === 'in' || step.at === 'up' || step.at === 'forgot') && (
             <Entry
@@ -236,7 +247,7 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
         <Button label={busy ? 'One moment…' : button} kind="primary" disabled={busy} onPress={() => void go()} />
       )}
 
-      <View style={{ flexGrow: 1, minHeight: 16 }} />
+      <View style={{ height: 16 }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 6 }}>
         {known ? (
           <Link label="Use another account" disabled={busy} onPress={() => void run(() => clerk.signOut())} />
@@ -266,6 +277,7 @@ export function AccountForm({ onClose }: { onClose: () => void }) {
           <Link quiet={step.at === 'code'} label={step.at === 'up' ? 'I have an account' : 'Back to sign in'} disabled={busy} onPress={() => turn('in')} />
         </View>
       )}
+      </View>
     </ScrollView>
   );
 }
