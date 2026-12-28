@@ -1,3 +1,4 @@
+import { permitted } from './permissions';
 import { dnaText, parseDna } from '../logic/dna';
 import { assistant } from './assistant';
 import type { Deps } from './desk';
@@ -275,4 +276,98 @@ test('drafts use both sides of a conversation and stay editable until saved', as
   expect(bot.editBot(id, 'Ask first')).toBe(true);
   expect(bot.keptBot('Meetings')!.persona).toBe('Ask first');
   expect(bot.keptBot('Meetings')).not.toHaveProperty('mother');
+});
+
+test('only Prime, the creator or the bot itself can change instructions', async () => {
+  const { deps, asked } = fakeDeps([{ calls: [['edit_prompt', { name: 'Child', instructions: 'Review every draft' }]] }, 'Please review']);
+  const bot = await assistant(deps);
+  bot.createBot('Editor', 'Edit');
+  bot.createBot('Peer', 'Observe');
+  await bot.chatBot('Editor');
+  bot.createBot('Child', 'Read');
+  const child = bot.world().keptBots.find((b) => b.name === 'Child')!.id!;
+  await bot.send({ text: 'Update Child to review every draft' });
+  expect(asked[0]!.tools).toContain('edit_prompt');
+  expect(bot.keptBot('Child')?.persona).toBe('Read');
+  const proposal = bot.world().promptDrafts![0]!;
+  expect(proposal.target).toBe(child);
+  expect(bot.editBot(child, proposal.instructions)).toBe(true);
+  bot.dismissDraft(proposal.thread);
+  await bot.chatBot('Peer');
+  expect(bot.editBot(child, 'Wrong')).toBe(false);
+  expect(bot.editBot('prime', 'Wrong')).toBe(false);
+  expect(bot.keptBot('Child')?.persona).toBe('Review every draft');
+  await bot.chatBot('Child');
+  expect(bot.editBot(child, 'Self edit')).toBe(true);
+  bot.newChat();
+  expect(bot.editBot(child, 'Prime edit')).toBe(true);
+  expect(bot.editBot('prime', 'Prime instructions')).toBe(true);
+  expect(bot.world().promptDrafts).toEqual([]);
+});
+
+test('Prime opens one fresh DM, keeps legacy history and resumes after restart', async () => {
+  const { deps } = fakeDeps(['Hello'], { disk: lived() });
+  const bot = await assistant(deps);
+  await bot.chatBot();
+  const prime = bot.world().current;
+  expect(prime).not.toBe('t-private');
+  await bot.send({ text: 'Hi' });
+  bot.createBot('Helper', 'Assist');
+  await bot.chatBot('Helper');
+  await bot.save();
+  const next = await assistant(deps);
+  await next.chatBot();
+  expect(next.world().current).toBe(prime);
+  expect(next.world().threads.find((t) => t.id === prime)?.messages.at(-1)?.text).toBe('Hello');
+  expect(next.world().threads.some((t) => t.id === 't-private')).toBe(true);
+});
+
+test('Prime grants connected tools after review, and specialist calls require explicit routing', async () => {
+  const { deps } = fakeDeps([{ calls: [['manage_bot', { action: 'grant', name: 'Scheduler', value: 'gmail' }]] }, 'Review']);
+  const bot = await assistant(deps);
+  bot.createBot('Scheduler', 'Schedule');
+  await bot.chatBot('Scheduler');
+  const thread = bot.world().current!;
+  const id = bot.world().keptBots[0]!.id!;
+  expect(bot.grantApp(id, 'gmail', true)).toBe(false);
+  expect(bot.saveLocal('prime', 'life', 'Wrong bot')).toBe(false);
+  expect(bot.saveLocal(id, 'code', 'Monday planning')).toBe(true);
+  await bot.openCall(thread, false);
+  expect(bot.world().current).toBe(bot.world().primeThread);
+  await bot.send({ text: 'Let Scheduler read Gmail' });
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(false);
+  expect(bot.decideBotChange(true)).toBe(true);
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(true);
+  expect(permitted(bot.world(), thread, 'SLACK_LIST_CHANNELS')).toBe(false);
+  await bot.openCall(thread, true);
+  expect(bot.world().current).toBe(thread);
+  await bot.openCall();
+  expect(bot.grantApp(id, 'gmail', false)).toBe(true);
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(false);
+  bot.forgetKept('Scheduler');
+  expect(bot.world().botFacts).toEqual([]);
+  expect(permitted(bot.world(), thread, 'GMAIL_FETCH_EMAILS')).toBe(false);
+});
+
+test('private work and personal facts stay with their bot, survive restart and never enter exported DNA', async () => {
+  const { deps, asked } = fakeDeps([{ calls: [
+    ['remember', { text: 'Release on Tuesday', about: 'Work', category: 'work' }],
+    ['remember', { text: 'I like jasmine', about: 'me', category: 'personal' }],
+  ] }, 'Saved', 'Other reply', 'Here']);
+  const bot = await assistant(deps);
+  bot.createBot('Alpha', 'Plan');
+  bot.createBot('Beta', 'Read');
+  await bot.chatBot('Alpha');
+  await bot.send({ text: 'Remember Release on Tuesday and I like jasmine' });
+  expect(bot.world().botFacts?.map((f) => f.part)).toEqual(['code', 'life']);
+  expect(JSON.stringify(bot.keptBot('Alpha'))).not.toContain('jasmine');
+  await bot.save();
+  const next = await assistant(deps);
+  await next.chatBot('Beta');
+  await next.send({ text: 'Hello' });
+  expect(JSON.stringify(asked[2])).not.toContain('jasmine');
+  await next.chatBot('Alpha');
+  await next.send({ text: 'What do you know?' });
+  expect(asked[3]!.talk[0]!.content).toContain('Work: Release on Tuesday');
+  expect(asked[3]!.talk[0]!.content).toContain('Personal: I like jasmine');
 });

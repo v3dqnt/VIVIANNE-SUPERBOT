@@ -89,7 +89,7 @@ export default function Memory() {
   const { none } = PARTS.find((p) => p.part === part)!;
   return (
     <Screen>
-      <Back title="Memory" />
+      <Back title="Shared memory" />
       <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 12 }}>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 8 }}>
           {PARTS.map((p) => (

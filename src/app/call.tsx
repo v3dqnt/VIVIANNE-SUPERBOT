@@ -27,7 +27,7 @@ const HELLO = 'Hi, I am here.';
 const MOMENT = 'Hi, one moment.';
 /** Longer than this nobody waits in silence after picking up. */
 const PATIENCE_MS = 700;
-type Opening = { thread: string; body: string; /** What to say, while it is being found out. */ words?: Promise<string | null> };
+type Opening = { requested?: boolean; thread: string; body: string; /** What to say, while it is being found out. */ words?: Promise<string | null> };
 
 /** A dark screen pauses the app, and with it the call. */
 function Awake() {
@@ -94,10 +94,8 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
     }
 
     async function run() {
-      if (opening?.thread) await on.open(opening.thread).catch(() => {});
-      const { threads, current } = on.world();
-      // A conversation of a computer's is answered there, in its own time. A call is with the phone.
-      if (threads.find((t) => t.id === current)?.desktop) on.newChat();
+      // Only an explicitly requested callback can enter a specialist DM.
+      await on.openCall(opening?.thread, opening?.requested === true);
       if (over) return;
       start();
       let words = opening?.body ?? HELLO;
@@ -231,7 +229,8 @@ export default function CallScreen() {
     };
   }, [engine, talking]);
   const free = call.at === 'idle' || call.at === 'ended';
-  const said = { idle: 'Superbot', incoming: 'Superbot is calling', connecting: 'Superbot', active: 'Superbot', ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
+  const caller = (opening?.requested && bot.world().keptBots.find((b) => b.thread === opening.thread)?.name) || 'Prime';
+  const said = { idle: 'Prime', incoming: caller + ' is calling', connecting: caller, active: caller, ended: call.at === 'ended' ? `Call ended: ${call.why}` : '' }[call.at];
   const size = Math.min(width * 0.82, height * 0.42, Math.max(96, height - 510), 420);
   return (
     <Screen>

@@ -1,3 +1,4 @@
+import { permitted } from './permissions';
 import { Curious } from '../bot/curious';
 import type { Json } from '../bot/rust';
 import { slugOf, spoken, WORK } from './apps';
@@ -9,7 +10,7 @@ import { stopping } from '../logic/chains';
 import { onCard, relinked, settled } from '../logic/asks';
 import { bots as makeBots } from './bots';
 import { hands as makeHands, type Naming } from './hands';
-import { permissions, revoked, TAKEN } from './permissions';
+import { permissions, TAKEN } from './permissions';
 import { nudge } from '../logic/owes';
 import { palName } from '../logic/pals';
 import { maps as makeMaps } from './maps';
@@ -143,6 +144,24 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     if (thread?.desktop) desk.change(id, (t) => ({ ...t, closed: t.rev }));
   }
 
+  async function chatBot(name?: string) {
+    let id = name ? shared.chat(name) : desk.world().primeThread;
+    if (!id || (!desk.thread(id) && !desk.world().listed.some((l) => l.id === id))) {
+      if (name) throw new Error('Could not start this chat.');
+      id = deps.uuid();
+      desk.put({ id, title: 'Prime', at: deps.now(), rev: 0, messages: [] });
+      desk.set({ primeThread: id });
+    }
+    shared.unwear();
+    if (!desk.thread(id)) {
+      const listed = desk.world().listed.find((l) => l.id === id);
+      if (listed) await pull(listed);
+    }
+    if (!desk.thread(id)) throw new Error('Connect to load this chat.');
+    desk.open(id);
+    seen(id);
+  }
+
   return {
     subscribe: desk.subscribe,
     world: desk.world,
@@ -156,7 +175,9 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
 
     /** Sends to the assistant, which answers from the phone and gives a computer only what needs one. A conversation of a computer's goes on there. */
     send(said: Said) {
+      const fresh = !desk.world().current;
       const id = desk.here();
+      if (fresh && !desk.world().primeThread && !desk.world().wearing) desk.set({ primeThread: id });
       settle(id, said.text);
       close(id);
       const home = desk.thread(id)?.desktop;
@@ -185,16 +206,10 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     /** What waits for a connection goes now, if there is one. */
     sendWaiting: () => turns.flush(),
     newChat: () => { shared.unwear(); desk.open(null); },
-    async chatBot(name: string) {
-      const id = shared.chat(name);
-      shared.unwear();
-      if (!desk.thread(id)) {
-        const listed = desk.world().listed.find((l) => l.id === id);
-        if (listed) await pull(listed);
-      }
-      if (!desk.thread(id)) throw new Error('Connect to load this chat.');
-      desk.open(id);
-      seen(id);
+    chatBot,
+    openCall(thread?: string, requested = false) {
+      const specialist = requested && thread ? desk.world().keptBots.find((b) => b.thread === thread) : undefined;
+      return chatBot(specialist?.name);
     },
     mayForget: shared.mayForget,
     async draftBot(source: string, job = '') {
@@ -232,6 +247,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     async remove(id: string) {
       if (desk.world().listed.some((l) => l.id === id)) await deps.account()?.remove(id);
       const { threads, listed, current } = desk.world();
+      shared.dismissDraft(id);
       desk.set({ keptBots: desk.world().keptBots.map((b) => b.thread === id ? { ...b, thread: undefined } : b), threads: threads.filter((t) => t.id !== id), listed: listed.filter((l) => l.id !== id) });
       if (current === id) desk.open(null);
     },
@@ -243,7 +259,7 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     async approve(id: number, picks?: Picks, instead?: string) {
       // It stays open, so it can be said yes to once the tool is allowed again.
       const asked = desk.world().waiting.items.find((n) => n.id === id);
-      if (asked && asked.tool !== WORK && revoked(desk.world(), slugOf(asked.tool))) throw new Error(TAKEN);
+      if (asked && asked.tool !== WORK && !permitted(desk.world(), asked.thread, slugOf(asked.tool))) throw new Error(TAKEN);
       // Coding work is looked at again before the yes is used up, so that what cannot start keeps its card.
       const coding = asked?.tool === WORK && isCode((asked.args ?? {}) as Record<string, unknown>);
       let ready: Awaited<ReturnType<typeof works.code>> | undefined;
@@ -434,6 +450,24 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
     dna: shared.mine,
     takeDna: shared.take,
     editBot: shared.update,
+    mayEditBot: shared.mayEdit,
+    grantApp: shared.grant,
+    decideBotChange: shared.decide,
+    saveLocal(owner: string, part: 'life' | 'code', text: string) {
+      const world = desk.world();
+      const actor = world.keptBots.find((b) => b.thread && b.thread === world.current)?.id ?? 'prime';
+      const facts = world.botFacts ?? [];
+      if (actor !== owner || !text.trim() || text.length > 1000 || facts.filter((f) => f.owner === owner).length >= 200) return false;
+      if (!facts.some((f) => f.owner === owner && f.part === part && f.text === text.trim())) {
+        desk.set({ botFacts: [...facts, { id: deps.uuid(), owner, part, about: 'me', text: text.trim() }] });
+      }
+      return true;
+    },
+    forgetLocal(id: string) {
+      const owner = desk.world().keptBots.find((b) => b.thread && b.thread === desk.world().current)?.id ?? 'prime';
+      desk.set({ botFacts: desk.world().botFacts?.filter((f) => f.id !== id || f.owner !== owner) });
+    },
+    dismissDraft: shared.dismissDraft,
     createBot: shared.create,
     forgetKept: shared.forget,
     renameBot: shared.rename,

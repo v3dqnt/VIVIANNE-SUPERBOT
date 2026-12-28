@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://www.ninesi.xyz/superbot"><b>Website</b></a> &nbsp;·&nbsp;
   <a href="#watch-superbot"><b>Watch</b></a> &nbsp;·&nbsp;
-  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.2-beta.1/vivianne-superbot-1.0.2-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.3-beta.1/vivianne-superbot-1.0.3-arm64.apk"><b>Download the APK</b></a> &nbsp;·&nbsp;
   <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
   <a href="#try-it"><b>Try it</b></a> &nbsp;·&nbsp;
   <a href="#what-it-does"><b>Features</b></a> &nbsp;·&nbsp;
@@ -41,9 +41,9 @@ The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) r
 
 ## Install
 
-[Superbot 1.0.2 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.2-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
+[Superbot 1.0.3 beta](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/tag/v1.0.3-beta.1) is a debug-signed test build for 64-bit ARM Android phones. The release includes a SHA-256 checksum.
 
-1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.2-beta.1/vivianne-superbot-1.0.2-arm64.apk).
+1. Open this page on your phone and tap [**Download the APK**](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/releases/download/v1.0.3-beta.1/vivianne-superbot-1.0.3-arm64.apk).
 2. Open the file. Android asks you to allow installs from your browser, and may warn that the app is not from the Play Store.
 3. Sign in.
 4. Open <kbd>Settings</kbd> → <kbd>Sarvam key</kbd> and paste your key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai).
@@ -91,13 +91,13 @@ Pick the model and mode on the work card, then confirm the job. The Work view fo
 
 ### 6. Create, switch and share bots
 
-Tap the chat title to open Inbox. Prime holds your existing direct messages as separate threads. Use + to create or import a bot, then tap its name to chat. The gear beside Call edits instructions for the current bot.
+Tap the chat title to open Inbox. Tap Prime to open one persistent direct message thread. Older conversations stay stored outside Inbox. Use + to create or import a bot, then tap its name to chat. The gear beside Call edits instructions for the current bot and its children. Prime can edit any bot. In chat, ask for a prompt change, review the proposed instructions and save or discard them.
 
 To turn a chat into a bot, open the chat, choose the gear and Create a child bot, then choose Turn this chat into a bot. The model reads the message text available on this phone. Review the draft for private information before saving or sharing. You can also draft instructions from a job description. Export a .bot.json file under Manage bots or import a file or pasted DNA from Inbox.
 
-Every bot has Prime as its father. When another bot creates it, that bot is its mother. Only a parent chat can retire a bot through Manage bots. Names and exported files do not carry deletion rights. Type @ to consult up to four other local bots in order. They receive the request, recent context and earlier opinions without tools. External messages still wait for Send.
+Every bot has Prime as its father. When another bot creates it, that bot is its mother. Only a parent chat can retire a bot through Manage bots. Names and exported files do not carry deletion rights. Type @ to consult up to four other local bots in order. They receive the request and earlier opinions without tools. Each bot has private personal and work facts on this phone. Shared account facts live in Settings → Memory. Open Prime’s gear and select a specialist to grant or revoke connected apps. Calls use Prime unless you requested a specialist callback. External messages still wait for Send.
 
-[Direct creation #49](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) · [Share and import #43](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/43) · [Bot-to-bot messages #42](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/42)
+[Inbox and bot DNA #50](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/50) · [Direct creation #49](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/49) · [Share and import #43](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/43) · [Bot-to-bot messages #42](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/42)
 
 
 ## Sarvam products used

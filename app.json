@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vivianne Superbot",
     "slug": "vivianne-superbot",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -10,7 +10,7 @@
       "supportsTablet": true
     },
     "android": {
-      "versionCode": 3,
+      "versionCode": 4,
       "package": "xyz.ninesi.vivianne",
       "adaptiveIcon": {
         "backgroundColor": "#09090b",

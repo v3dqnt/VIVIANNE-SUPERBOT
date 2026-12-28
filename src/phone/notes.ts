@@ -12,7 +12,7 @@ const CALLS = 'calls-ringing';
 const RING = 'ring.wav';
 const PLANNED = 'reminder-';
 /** What comes back when one is tapped. */
-export type Carried = { thread: string; body: string; call: boolean; /** The reminder it rings for. */ reminder?: string };
+export type Carried = { requested?: boolean; thread: string; body: string; call: boolean; /** The reminder it rings for. */ reminder?: string };
 
 if (!web) {
   Notifications.setNotificationHandler({
@@ -46,7 +46,7 @@ export async function askToNotify(): Promise<boolean> {
 const content = ({ title, body, thread, call }: Note, reminder?: string) => ({
   title: call ? 'Superbot is calling' : title,
   body,
-  data: { thread, body, call: !!call, ...(reminder ? { reminder } : {}) } satisfies Carried,
+  data: { thread, body, call: !!call, ...(call === 'asked' ? { requested: true } : {}), ...(reminder ? { reminder } : {}) } satisfies Carried,
   ...(call ? { priority: Notifications.AndroidNotificationPriority.MAX, sound: RING } : {}),
 });
 
@@ -84,5 +84,5 @@ export async function forgetNotes(): Promise<void> {
 }
 
 export function carried(data: Record<string, unknown> | undefined): Carried | null {
-  return typeof data?.thread === 'string' && typeof data.body === 'string' ? { thread: data.thread, body: data.body, call: data.call === true, ...(typeof data.reminder === 'string' ? { reminder: data.reminder } : {}) } : null;
+  return typeof data?.thread === 'string' && typeof data.body === 'string' ? { thread: data.thread, body: data.body, call: data.call === true, ...(data.requested === true && data.call === true ? { requested: true } : {}), ...(typeof data.reminder === 'string' ? { reminder: data.reminder } : {}) } : null;
 }

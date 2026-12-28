@@ -1,31 +1,85 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import { Back, Button, Field, Screen, T } from '../ui/kit';
 import { useApp, useWorld } from '../ui/state';
 
 export default function BotDna() {
-  const { bot } = useApp();
-  const current = useWorld((w) => w.keptBots.find((b) => b.thread && b.thread === w.current) ?? w.keptBots.find((b) => b.name === w.wearing?.name));
+  const { bot, apps } = useApp();
+  const [connected, setConnected] = useState<{ name: string; slug: string }[]>([]);
+  const [section, setSection] = useState<'life' | 'code'>('life');
+  const [fact, setFact] = useState('');
+  const local = useWorld((w) => w.botFacts);
+  useEffect(() => {
+    let live = true;
+    if (apps) void apps.apps('').then((list) => {
+      if (live) setConnected(list.filter((a) => a.connected && a.own));
+    }, () => { if (live) setProblem('Could not refresh connected apps.'); });
+    return () => { live = false; };
+  }, [apps]);
+  const { target, review } = useLocalSearchParams<{ target?: string; review?: string }>();
+  const team = useWorld((w) => w.keptBots);
+  const thread = useWorld((w) => w.current);
+  const actor = team.find((b) => b.thread && b.thread === thread)?.id ?? 'prime';
+  const current = team.find((b) => b.id === (target ?? actor));
+  const draft = useWorld((w) => w.promptDrafts?.find((d) => review && d.thread === thread && d.actor === actor && d.target === target));
   const prime = useWorld((w) => w.primeInstructions);
   const mother = useWorld((w) => w.keptBots.find((b) => b.id && b.id === current?.mother));
-  const [id] = useState(current?.id ?? 'prime');
-  const [text, setText] = useState(() => current ? bot.keptBot(current.name)?.persona ?? '' : prime ?? '');
+  const [id] = useState(target ?? actor);
+  const original = current ? bot.keptBot(current.name)?.persona ?? '' : prime ?? '';
+  const [text, setText] = useState(draft?.instructions ?? original);
   const [problem, setProblem] = useState('');
+  if (!bot.mayEditBot(id) || (review && !draft)) return <Screen><Back title="Bot DNA" /><T>Open this bot or its parent to edit instructions.</T></Screen>;
   return <Screen>
     <Back title={(current?.name ?? 'Prime') + ' · DNA'} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>
       <T tone="muted">{current ? 'Father · Prime' + (current.mother ? '   Mother · ' + (mother?.name ?? 'Retired') : '') : 'Prime coordinates your bots. Leave blank for the default behavior.'}</T>
-      <T>Instructions</T>
+      {draft && <><T>Current instructions</T><T tone="muted">{original || 'Default'}</T></>}
+      <T>{draft ? 'Proposed instructions' : 'Instructions'}</T>
       <Field accessibilityLabel="Instructions" multiline maxLength={2000} style={{ minHeight: 160, textAlignVertical: 'top' }} value={text} onChangeText={setText} placeholder="What should this bot do, and how should it reply?" />
       <T type="small" tone="muted">{text.length}/2000 · Applies to future replies. Permissions stay the same.</T>
       {!!problem && <T tone="danger">{problem}</T>}
       <Button label="Save DNA" kind="primary" disabled={!!current && !text.trim()} onPress={() => {
         if ((current?.id ?? 'prime') !== id || !bot.editBot(id, text)) return setProblem('Reopen the bot and try again.');
+        if (draft) bot.dismissDraft(draft.thread);
         router.back();
       }} />
-      <Button label="Create a child bot" onPress={() => router.push({ pathname: '/share-bot', params: { create: 'yes' } })} />
-      <Button label="Manage bots" onPress={() => router.push('/share-bot')} />
+      {draft && <Button label="Discard draft" onPress={() => { bot.dismissDraft(draft.thread); router.back(); }} />}
+      {id === actor && <>
+        <T type="heading">Private memory</T>
+        <T type="small" tone="muted">Saved on this phone for this bot. Open Settings → Memory for shared facts.</T>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Button label="Personal" style={{ flex: 1 }} kind={section === 'life' ? 'primary' : 'secondary'} onPress={() => setSection('life')} />
+          <Button label="Work" style={{ flex: 1 }} kind={section === 'code' ? 'primary' : 'secondary'} onPress={() => setSection('code')} />
+        </View>
+        <Field accessibilityLabel="Private fact" placeholder="Add a private fact" value={fact} maxLength={1000} multiline onChangeText={setFact} />
+        <Button label={section === 'life' ? 'Save personal fact' : 'Save work fact'} disabled={!fact.trim()} onPress={() => {
+          if (bot.saveLocal(id, section, fact)) setFact('');
+          else setProblem('Check the active bot and its 200-fact limit.');
+        }} />
+        {(local ?? []).filter((f) => f.owner === id && f.part === section).map((f) =>
+          <View key={f.id} style={{ gap: 8 }}>
+            <T selectable>{f.text}</T>
+            <Button label="Forget fact" onPress={() => bot.forgetLocal(f.id)} />
+          </View>)}
+        {!local?.some((f) => f.owner === id && f.part === section) && <T tone="muted">No facts yet. Ask me to remember something privately.</T>}
+      </>}
+      {actor === 'prime' && current && <>
+        <T type="heading">App access</T>
+        <T type="small" tone="muted">Choose which connected apps this bot can use. Account restrictions and action approvals still apply.</T>
+        {[...new Set([...connected.map((a) => a.slug), ...(current.apps ?? [])])].map((slug) => {
+          const enabled = current.apps?.includes(slug) === true;
+          return <Button key={slug} label={(enabled ? 'Revoke ' : 'Allow ') + (connected.find((a) => a.slug === slug)?.name ?? slug)}
+            onPress={() => { if (!bot.grantApp(id, slug, !enabled)) setProblem('Open Prime to change app access.'); }} />;
+        })}
+        <Button label="Connect apps" onPress={() => router.push('/apps')} />
+      </>}
+      {id === actor && team.filter((b) => b.id !== actor && b.id && bot.mayEditBot(b.id)).map((b) => (
+        <Button key={b.id} label={'Edit ' + b.name} onPress={() => router.push({ pathname: '/bot-dna', params: { target: b.id! } })} />
+      ))}
+      {id === actor && <Button label="Create a child bot"  onPress={() => router.push({ pathname: '/share-bot', params: { create: 'yes' } })} />}
+      <Button label="Shared memory" onPress={() => router.push('/memory')} />
+      <Button label="Manage bots"  onPress={() => router.push('/share-bot')} />
     </ScrollView>
   </Screen>;
 }
