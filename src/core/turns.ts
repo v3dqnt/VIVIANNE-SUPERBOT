@@ -9,7 +9,7 @@ import { type Done, FORGOT, type Hands, type Turn } from './hands';
 import type { Turn as Line } from './sarvam';
 import { translates, written } from './tongue';
 import { spokenEvery } from '../logic/repeat';
-import { APPS, MEMORY, OWES, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
+import { APPS, MEMORY, OWES, PLACES, PLANS, REMIND_OWED, SEARCH, TRANSLATE, WORK } from './tools';
 import { line } from '../logic/owes';
 import { array, asked, EXTRACT, reads, stamp } from './words';
 
@@ -93,7 +93,7 @@ export function keeping(desk: Desk): string {
     ...reminders.filter((r) => r.at > desk.deps.now()).map((r) => `- reminder ${r.id}, ${stamp(r.at)}${r.every ? `, ${spokenEvery(r.every)}` : ''}: ${r.text}`),
     ...watches.map((w) => `- eye on ${w.id}: ${w.why}`),
     ...questions.map((q) => `- waits for their answer: ${q.text}`),
-    ...owes.filter((o) => !o.settled).map((o) => `- owed ${o.id}: ${line(o)}, for ${o.what}`),
+    ...owes.filter((o) => !o.settled).map((o) => `- ${o.check ? 'to check, read in an app,' : 'owed'} ${o.id}: ${line(o)}, for ${o.what}`),
   ];
   const { words } = desk.world();
   const kept = all.length ? `What you keep for them:\n${all.join('\n')}` : '';
@@ -109,7 +109,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
   let line: Promise<unknown> = Promise.resolve();
 
   function tools() {
-    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS, ...OWES];
+    return [...(deps.memory() ? MEMORY : []), ...(deps.computers() ? WORK : []), ...(deps.apps() ? APPS : []), ...(deps.web() ? [SEARCH] : []), TRANSLATE, ...PLACES, ...PLANS, ...OWES, ...(deps.apps() ? [REMIND_OWED] : [])];
   }
 
   /** From the request to the reply. `hidden` is a request the person does not see, such as what came of a yes. */

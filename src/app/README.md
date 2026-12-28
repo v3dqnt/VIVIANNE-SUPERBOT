@@ -8,6 +8,7 @@
 - `computer.tsx`: devices of the account, and connecting a computer. One that is off stays listed, with when it was last seen.
 - `apps.tsx`: other apps, through the account: connected, common, and a search over all.
 - `memory.tsx`: what is known, and taking it back.
+- `owes.tsx`: who owes whom: what is left between each two, what was read in a chat and waits to be confirmed, paid back (and undone), and Remind, which writes a message they see before it goes.
 - `file.tsx`: a file from the chat, drawn by `ui/viewer`.
 - `map.tsx`: the places of one card, on a map that moves.
 - `language.tsx`: the language it writes and speaks, and which have no voice yet.

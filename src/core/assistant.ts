@@ -6,6 +6,7 @@ import { workThread } from './finds';
 import { letterCard } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { acts } from './acts';
+import { nudge } from '../logic/owes';
 import { hands as makeHands } from './hands';
 import { maps as makeMaps } from './maps';
 import { type Said, turns as makeTurns } from './turns';
@@ -238,6 +239,18 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       const { reminders, watches } = desk.world();
       desk.set({ reminders: reminders.filter((r) => r.id !== id), watches: watches.filter((w) => w.id !== id) });
       deps.schedule(desk.world().reminders);
+    },
+    /** Paid back, open again, confirmed or dropped, from the Who owes what screen. `false`: it is not there any more. */
+    owing: hands.owing,
+    /** From the Who owes what screen: a new conversation in which a reminder is written, which they see before it goes. */
+    remindOwed(who: string): string {
+      if (!nudge(desk.world().owes, who)) throw new Error(`${who} owes you nothing that counts.`);
+      if (!deps.apps()) throw new Error('Reminders go through your apps. Connect one under Settings, Apps.');
+      desk.open(null);
+      const id = desk.here();
+      desk.change(id, (t) => ({ ...t, title: `Remind ${who}` }));
+      void turns.goOn(id, `(They pressed Remind for ${JSON.stringify(who)} on the Who owes what screen. Find where they talk to ${who}: recall, then find_app_tools for Slack, Telegram, WhatsApp or mail. Then use remind_owed, so that they see the message before it goes. If you cannot tell where to send it, ask them in one line.)`, 0);
+      return id;
     },
     pause: (paused: boolean) => desk.set({ paused }),
     /** Only the person does this: its limits for today could not be read, and start over. */

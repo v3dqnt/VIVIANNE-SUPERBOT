@@ -3,12 +3,12 @@ import type { Json } from '../bot/rust';
 import { SOONEST_MINUTES } from '../bot/watch';
 import type { FileToSend, Outside } from '../client/types';
 import type { Card } from '../logic/cards/card';
-import { blind, letterCard, replaces, tells } from '../logic/cards/drafts';
+import { BODY, blind, letterCard, replaces, tells } from '../logic/cards/drafts';
 import { toCard } from '../logic/cards/kinds';
 import { lean } from '../logic/cards/lean';
 import { appName } from '../logic/cards/names';
 import { codeOf, nameOf } from '../logic/language';
-import { currencyOf, keep, line, MOST_OPEN, MOST_WHAT, net, party, toMinor } from '../logic/owes';
+import { currencyOf, keep, line, MOST_OPEN, MOST_WHAT, net, nudge, type Owed, party, toMinor } from '../logic/owes';
 import { isEvery, spokenEvery } from '../logic/repeat';
 import type { Maps } from './maps';
 import { grave, isSlug, leads, outward, reads, ruled, spoken, WORK } from './apps';
@@ -165,7 +165,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     return { text: 'Kept. You read what they say with these in mind from now on.', step: `Learned: ${given.join(', ')}` };
   }
 
-  /** A debt they told of. Kept in the smallest unit of its money. */
+  /**
+   * A debt they told of, kept in the smallest unit of its money. Read in an app instead, such as a group chat, it is kept
+   * to check: it counts, and can be reminded of, only once they confirm it themselves.
+   */
   function owed(turn: Turn, args: Record<string, unknown>): Done {
     const step = 'Noted who owes what';
     const [who, to, currency, what] = [party(args.who), party(args.to), currencyOf(args.currency), text(args.what).slice(0, MOST_WHAT)];
@@ -177,27 +180,61 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     const { owes } = desk.world();
     if (owes.filter((o) => !o.settled).length >= MOST_OPEN) return { text: `Error: ${MOST_OPEN} debts are open already. Settle some first.`, step, failed: true };
     const id = deps.uuid().slice(0, 8);
-    const one = { id, at: deps.now(), who, to, amount, currency, what, thread: turn.thread };
+    const check = turn.outside === 2;
+    const one = { id, at: deps.now(), who, to, amount, currency, what, thread: turn.thread, ...(check ? { check: true as const } : {}) };
     desk.set({ owes: keep([...owes, one]) });
+    if (check) {
+      desk.log(`To check: ${line(one)}`, `For ${what}. Read in an app: it counts once you confirm it.`, 'done', turn.thread);
+      return { text: `Kept to check (id ${id}): ${line(one)}, for ${what}. It was read in an app, not told by them, so it counts only once they confirm it on the Who owes what screen. Tell them so.`, step: `To check: ${what}` };
+    }
+    desk.log(`Noted: ${line(one)}`, `For ${what}, from what you said.`, 'done', turn.thread);
     return { text: `Kept (id ${id}): ${line(one)}, for ${what}.`, step: `${step}: ${what}` };
   }
 
-  function settle(id: string): Done {
+  /** Paid back, confirmed, dropped, or not paid back after all. Done by the person on the screen, or by `settle`. */
+  function change(id: string, how: 'settle' | 'unsettle' | 'confirm' | 'drop'): Owed | null {
     const { owes } = desk.world();
-    const found = owes.find((o) => o.id === id && !o.settled);
-    if (!found) return { text: 'Error: no open debt has that id. who_owes shows them.', step: 'Settle', failed: true };
-    desk.set({ owes: keep(owes.map((o) => (o === found ? { ...o, settled: deps.now() } : o))) });
+    const found = owes.find((o) => o.id === id && (how === 'unsettle' ? !!o.settled : !o.settled) && (how === 'confirm' || how === 'drop' ? o.check : how === 'settle' ? !o.check : true));
+    if (!found) return null;
+    const bare = { ...found };
+    delete bare.settled;
+    delete bare.check;
+    const to: Record<typeof how, Owed | null> = { settle: { ...found, settled: deps.now() }, unsettle: bare, confirm: bare, drop: null };
+    const made = to[how];
+    desk.set({ owes: keep(owes.flatMap((o) => (o === found ? (made ? [made] : []) : [o]))) });
+    const title = { settle: 'Paid back', unsettle: 'Open again', confirm: 'Confirmed', drop: 'Dropped' }[how];
+    desk.log(`${title}: ${line(found)}`, `For ${found.what}.`, 'done', found.thread);
+    return found;
+  }
+
+  function settle(id: string): Done {
+    const found = change(id, 'settle');
+    if (!found) return { text: 'Error: no open debt that counts has that id. who_owes shows them.', step: 'Settle', failed: true };
     return { text: `Settled: ${line(found)}, for ${found.what}.`, step: `Settled: ${found.what}` };
   }
 
   /** What is open, and what is left between each two once what they owe each other is taken off. */
   function whoOwes(): Done {
-    const open = desk.world().owes.filter((o) => !o.settled);
+    const all = desk.world().owes.filter((o) => !o.settled);
+    const [open, checks] = [all.filter((o) => !o.check), all.filter((o) => o.check)];
     const step = 'Looked at who owes what';
-    if (!open.length) return { text: 'Nobody owes anybody anything that was kept.', step };
+    if (!all.length) return { text: 'Nobody owes anybody anything that was kept.', step };
     const left = net(open).map((n) => `- ${line(n)}`);
     const each = open.map((o) => `- ${o.id}: ${line(o)}, for ${o.what}`);
-    return { text: `Left between each two, opposite debts taken off:\n${left.join('\n') || '- nothing: it all cancels out'}\n\nEach open debt:\n${each.join('\n')}`, step };
+    const toCheck = checks.length ? `\n\nRead in an app, not counted until they confirm it on the Who owes what screen:\n${checks.map((o) => `- ${o.id}: ${line(o)}, for ${o.what}`).join('\n')}` : '';
+    return { text: `Left between each two, opposite debts taken off:\n${left.join('\n') || '- nothing: it all cancels out'}\n\nEach open debt:\n${each.join('\n') || '- none'}${toCheck}`, step };
+  }
+
+  /** A reminder to somebody of what they owe, written from what is kept, in a message of theirs that waits for their Send. */
+  async function remindOwed(turn: Turn, args: Record<string, unknown>): Promise<Done> {
+    const [who, slug, given] = [party(args.who), args.send_tool, fields(args.send_args)];
+    const step = `A reminder for ${who ?? 'somebody'}`;
+    const words = who ? nudge(desk.world().owes, who) : null;
+    if (!who || !words) return { text: `Error: ${who ?? 'they'} owes the user nothing that counts. who_owes shows who does.`, step, failed: true };
+    if (!isSlug(slug) || !tells(slug) || blind(slug)) return { text: 'Error: send_tool is a tool that sends a message with its words, exactly as find_app_tools gave it: SLACK_SEND_MESSAGE, TELEGRAM_SEND_MESSAGE, GMAIL_SEND_EMAIL.', step, failed: true };
+    const field = BODY.find((name) => name in given) ?? (slug.startsWith('GMAIL') ? 'body' : 'text');
+    const note = text(args.note).slice(0, 300);
+    return await runApp(turn, slug, { ...given, [field]: note ? `${words}\n\n${note}` : words });
   }
 
   function stop(id: string): Done {
@@ -297,14 +334,15 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
           if (turn.outside === 2 && args.forget !== true) return { text: 'Error: not after reading an app or the web. Ask them to say the words themselves.', step: 'Words', failed: true };
           return learn(args);
         case 'note_owed':
-          // What an app or a page says is not the person's word: it may not make anyone owe anything.
-          if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to tell you the debt themselves.', step: 'Who owes what', failed: true };
+          // What an app or a page says is not the person's word: it is kept to check, and counts only once they confirm it.
           return owed(turn, args);
         case 'settle':
           if (turn.outside === 2) return { text: 'Error: not after reading an app or the web. Ask them to say it was paid back themselves.', step: 'Settle', failed: true };
           return settle(text(args.id));
         case 'who_owes':
           return whoOwes();
+        case 'remind_owed':
+          return await remindOwed(turn, args);
         case 'stop_keeping':
           return stop(text(args.id));
         case 'ask_person': {
@@ -322,6 +360,10 @@ export function hands(desk: Desk, works: Works, maps: Maps) {
     }
   }
 
-  return { use, runApp, met };
+  return {
+    use, runApp, met,
+    /** What the person does on the Who owes what screen. `false`: it is not there any more. */
+    owing: (id: string, how: 'settle' | 'unsettle' | 'confirm' | 'drop') => !!change(id, how),
+  };
 }
 export type Hands = ReturnType<typeof hands>;

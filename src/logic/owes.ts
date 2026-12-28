@@ -13,6 +13,8 @@ export type Owed = {
   thread: string;
   /** When it was paid back. */
   settled?: number;
+  /** Read in an app, such as a group chat, not told by the person: it counts only once they confirm it. */
+  check?: true;
 };
 /** What is left between two people in one money, once what each owes the other is taken off. */
 export type Net = { who: string; to: string; amount: number; currency: string };
@@ -61,7 +63,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** What is still open between each two people, in each money. Opposite debts cancel; a debt that cancels out is not listed. */
 export function net(owes: Owed[]): Net[] {
   const pairs = new Map<string, Net>();
-  for (const o of owes.filter((x) => !x.settled)) {
+  for (const o of owes.filter((x) => !x.settled && !x.check)) {
     const [a, b] = [o.who, o.to].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const key = `${a!.toLowerCase()}\u0000${b!.toLowerCase()}\u0000${o.currency}`;
     // Counted as what the first of the two owes the second; below zero, the other way round.
@@ -95,7 +97,26 @@ export function owedList(value: unknown): Owed[] {
   return keep(
     value
       .filter((o): o is Record<string, unknown> => !!o && typeof o === 'object' && ok(o as Record<string, unknown>))
-      .map((o) => ({ id: o.id, at: o.at, who: o.who, to: o.to, amount: o.amount, currency: o.currency, what: String(o.what).slice(0, MOST_WHAT), thread: o.thread, ...(typeof o.settled === 'number' ? { settled: o.settled } : {}) }) as Owed),
+      .map((o) => ({ id: o.id, at: o.at, who: o.who, to: o.to, amount: o.amount, currency: o.currency, what: String(o.what).slice(0, MOST_WHAT), thread: o.thread, ...(typeof o.settled === 'number' ? { settled: o.settled } : {}), ...(o.check === true ? { check: true } : {}) }) as Owed),
   );
 }
 
+
+/** Whether a name is this one, whatever the case. */
+export const isOf = (name: string) => (other: string) => same(name, other);
+
+/**
+ * A reminder to somebody of what they owe the person, from what is kept: what is left once opposite debts are taken off,
+ * in each money, and what it was for. `null`: they owe the person nothing that counts.
+ */
+export function nudge(owes: Owed[], who: string): string | null {
+  const left = net(owes).filter((n) => same(n.who, who) && n.to === ME);
+  if (!left.length || who === ME) return null;
+  const what = [...new Set(owes.filter((o) => !o.settled && !o.check && same(o.who, who) && o.to === ME).map((o) => o.what))];
+  const sums = left.map((n) => money(n.amount, n.currency)).join(' and ');
+  return `Hi ${left[0]!.who}, a small reminder: ${sums} ${left.length > 1 ? 'are' : 'is'} still open between us${what.length ? `, for ${what.join(', ')}` : ''}. No rush, whenever it suits you.`;
+}
+
+/** Rahul owes you INR 500.00, as the person reads it. */
+export const shownLine = (o: { who: string; to: string; amount: number; currency: string }) =>
+  `${o.who === ME ? 'You owe' : `${o.who} owes`} ${o.to === ME ? 'you' : o.to} ${money(o.amount, o.currency)}`;

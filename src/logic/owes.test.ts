@@ -1,4 +1,4 @@
-import { currencyOf, keep, ME, money, MOST_OWED, net, type Owed, owedList, party, toMinor } from './owes';
+import { currencyOf, keep, ME, money, MOST_OWED, net, nudge, type Owed, owedList, party, shownLine, toMinor } from './owes';
 
 const debt = (who: string, to: string, amount: number, currency = 'INR', more: Partial<Owed> = {}): Owed => ({ id: `${who}${to}${amount}`, at: 0, who, to, amount, currency, what: 'x', thread: 't', ...more });
 
@@ -33,4 +33,13 @@ test('what was kept is read back safely, and what was paid back goes first when 
   const kept = keep(many);
   expect(kept).toHaveLength(MOST_OWED);
   expect(kept.some((o) => o.settled)).toBe(false);
+});
+
+test('what waits to be checked is kept but not counted, and a reminder says what is left in each money', () => {
+  const owes = [debt('Rahul', ME, 50000), debt(ME, 'Rahul', 20000), debt('Rahul', ME, 700, 'USD'), debt('Rahul', ME, 9999, 'INR', { check: true }), debt('Asha', ME, 100, 'INR', { settled: 3 })];
+  expect(net(owes)).toEqual([{ who: 'Rahul', to: ME, amount: 30000, currency: 'INR' }, { who: 'Rahul', to: ME, amount: 700, currency: 'USD' }]);
+  expect(nudge(owes, 'rahul')).toBe('Hi Rahul, a small reminder: INR 300.00 and USD 7.00 are still open between us, for x. No rush, whenever it suits you.');
+  expect([nudge(owes, 'Asha'), nudge(owes, ME), nudge([debt(ME, 'Kim', 5)], 'Kim')]).toEqual([null, null, null]);
+  expect(owedList([debt('A', 'B', 1, 'INR', { check: true }), { ...debt('A', 'B', 2), check: 'yes' }])).toEqual([debt('A', 'B', 1, 'INR', { check: true }), debt('A', 'B', 2)]);
+  expect([shownLine(debt('Rahul', ME, 500)), shownLine(debt(ME, 'Asha', 1000, 'USD'))]).toEqual(['Rahul owes you INR 5.00', 'You owe Asha USD 10.00']);
 });
