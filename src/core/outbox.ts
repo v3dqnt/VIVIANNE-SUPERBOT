@@ -4,6 +4,8 @@ import type { Outgoing } from './world';
 /** What the reply says while it waits. */
 export const WAITS = 'Will send when you’re back online.';
 const MOST = 50;
+/** What is kept of one, before it knows which reply and conversation it is in. */
+export type Kept = Omit<Outgoing, 'id' | 'thread'>;
 
 /** No answer came at all: the phone has no connection, or none that reached Sarvam in time. Not a refusal. */
 export const offline = (error: unknown) => error instanceof SarvamError && error.status === 0;

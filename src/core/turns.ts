@@ -3,7 +3,7 @@ import type { FileToSend, Message, VoiceNote } from '../client/types';
 import { type Card, settle } from '../logic/cards/card';
 import { nameOf } from '../logic/language';
 import { hearAll } from './adts';
-import { keep as keepOut, offline, WAITS, without } from './outbox';
+import { type Kept, keep as keepOut, offline, WAITS, without } from './outbox';
 import type { Desk } from './desk';
 import { readFile } from './files';
 import { type Done, FORGOT, type Hands, type Turn } from './hands';
@@ -12,11 +12,14 @@ import { translates, written } from './tongue';
 import { spokenEvery } from '../logic/repeat';
 import { APPS, MEMORY, PLACES, PLANS, SEARCH, TRANSLATE, WORK } from './tools';
 import { array, asked, EXTRACT, reads, stamp } from './words';
+import type { Outgoing } from './world';
 
 const MOST_THINKING = 10;
 const HISTORY = 30;
 const LONGEST = 8000;
 const MOST_UNREAD = 40;
+/** Later than this, a message that waited for a connection is answered as late. */
+const LATE_MS = 2 * 60_000;
 /** Fewer characters than this hold no fact worth a request of their own. */
 const WORTH = 24;
 
@@ -139,7 +142,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       outside: Math.max(hidden?.outside ?? 0, ...said.slice(-HISTORY).map(from)) as Turn['outside'],
       aloud: !!aloud,
     };
-    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), beside?.standing ?? '', beside?.recalled ?? '']);
+    // Times in what waited were meant from when it was said, not from now.
+    const waited = late && at >= 0 && deps.now() - thread.messages[at]!.at > LATE_MS ? `What you answer now was said at ${stamp(thread.messages[at]!.at)}, while the phone had no connection, and reaches you only now. Where a time in it counts from then, say so and count from then.` : '';
+    const system = asked('Superbot', deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), waited, beside?.standing ?? '', beside?.recalled ?? '']);
     const talk: Line[] = [{ role: 'system', content: system }, ...history, ...(hidden ? [{ role: 'user' as const, content: hidden.text }] : [])];
     const steps: NonNullable<Message['steps']> = [];
     const cards: Card[] = [...(hidden?.cards ?? [])];
@@ -184,11 +189,19 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     desk.set({ unread: desk.world().unread.filter((l) => !unread.includes(l)) });
   }
 
+  /** Kept to go later: the reply waits with what it was for, and says so. */
+  async function wait(id: string, reply: string, keep: Kept) {
+    desk.patch(id, reply, { text: WAITS, failed: true, streaming: false, doing: undefined });
+    desk.set({ outbox: keepOut(desk.world().outbox, { ...keep, id: reply, thread: id }) });
+    await desk.save().catch(() => {});
+    return { text: WAITS, failed: true, waits: true };
+  }
+
   /**
-   * `keep`: what the person typed, `{ text, at }`. If it cannot reach the model for want of a connection before anything
-   * was done for it, it waits in the outbox instead of failing, and goes when there is one.
+   * `keep`: what it was for, to go again. If it cannot reach the model for want of a connection before anything was done
+   * for it, it waits in the outbox instead of failing, and goes when there is one.
    */
-  async function run(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden, keep?: { text: string; at: number }, late = false) {
+  async function run(id: string, reply: string, aloud: string | undefined, files: FileToSend[], hidden?: Hidden, keep?: Kept, late = false) {
     let text: string;
     let outside: Turn['outside'] = 0;
     let cards: Card[] | undefined;
@@ -201,12 +214,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
       text = error instanceof Error ? error.message : 'Something went wrong.';
       // Once a tool ran, saying it again could do it twice.
       const untouched = !desk.thread(id)?.messages.find((m) => m.id === reply)?.steps?.length;
-      if (keep && offline(error) && untouched && !stopped.has(reply)) {
-        desk.patch(id, reply, { text: WAITS, failed: true, streaming: false, doing: undefined });
-        desk.set({ outbox: keepOut(desk.world().outbox, { id: reply, thread: id, text: keep.text, at: keep.at }) });
-        await desk.save().catch(() => {});
-        return { text: WAITS, failed: true, waits: true };
-      }
+      if (keep && offline(error) && untouched && !stopped.has(reply)) return wait(id, reply, { ...keep, ...(aloud ? { aloud } : {}) });
     }
     if (desk.world().outbox.some((o) => o.id === reply)) desk.set({ outbox: without(desk.world().outbox, reply) });
     stopped.delete(reply);
@@ -228,34 +236,50 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     return heard;
   }
 
-  /** Hears and reads what came with a message, then answers it. */
-  async function take(id: string, mine: string, reply: string, said: Said) {
+  /** What waits keeps enough to go again: the words, the voice note to be heard, and the files by where the phone keeps them. */
+  function keepable(said: Said, mine: string, at: number): Kept | undefined {
+    if (said.files?.some((f) => !f.path)) return undefined;
+    return { text: said.text, at, mine, ...(said.voice ? { voice: said.voice } : {}), ...(said.files?.length ? { files: said.files.map((f) => ({ name: f.name, size: f.size, path: f.path! })) } : {}), ...(said.aloud ? { spoken: true } : {}) };
+  }
+
+  /**
+   * Hears and reads what came with a message, then answers it. `late`: it waited for a connection, and what was heard or
+   * read before is not done again.
+   */
+  async function take(id: string, mine: string, reply: string, said: Said, late?: Outgoing) {
     // Facts count as told now, so that a wish to forget them that comes next stands.
-    const at = deps.now();
+    const at = late?.at ?? deps.now();
+    const before = desk.thread(id)?.messages.find((m) => m.id === mine);
     let { text } = said;
-    let aloud: string | undefined;
+    let aloud: string | undefined = late?.aloud;
+    const keep = keepable(said, mine, at);
     try {
       const sarvam = deps.sarvam();
       if (!sarvam) throw new Error('Add your Sarvam key in Settings first. It is what I think with.');
-      if (said.voice) {
+      if (said.voice && !(late && before?.text)) {
         desk.patch(id, reply, { doing: 'Listening' });
         ({ text, language: aloud } = await hear(id, mine, said.voice));
-      } else if (said.aloud) aloud = 'en-IN';
-      if (said.files?.length) {
+      } else if (said.voice) text = before!.text;
+      else if (said.aloud) aloud = 'en-IN';
+      if (said.files?.length && !(late && before?.read !== undefined)) {
         desk.patch(id, reply, { doing: 'Reading your files' });
-        const read = await Promise.all(said.files.map((f) => readFile(sarvam, f, text).catch((e: unknown) => `[${f.name} could not be read: ${e instanceof Error ? e.message : 'unknown'}]`)));
+        // A file that cannot be read is said so; with no connection at all, the whole message waits instead.
+        const read = await Promise.all(said.files.map((f) => readFile(sarvam, f, text).catch((e: unknown) => {
+          if (offline(e)) throw e;
+          return `[${f.name} could not be read: ${e instanceof Error ? e.message : 'unknown'}]`;
+        })));
         desk.patch(id, mine, { read: read.join('\n\n') });
       }
     } catch (error) {
+      if (keep && offline(error) && !stopped.has(reply)) return { ...(await wait(id, reply, keep)), language: undefined };
       const why = error instanceof Error ? error.message : 'Something went wrong.';
       desk.patch(id, reply, { text: why, failed: true, streaming: false, doing: undefined });
-      return { text: why, failed: true };
+      return { text: why, failed: true, waits: false };
     }
     desk.patch(id, reply, { doing: undefined });
-    // Voice and files are not kept for later: they are heard and read first, which needs the connection already.
-    const plain = !said.voice && !said.files?.length;
-    const result = await run(id, reply, aloud, said.files ?? [], undefined, plain ? { text, at } : undefined);
-    learnFrom(id, reply, text, result, at);
+    // Heard and read already: if it waits now, only the words and the files for the tools are kept.
+    const result = await run(id, reply, aloud, said.files ?? [], undefined, keep && { ...keep, text, ...(aloud ? { aloud } : {}) }, !!late);
+    if (!result.waits) learnFrom(id, reply, text, result, at);
     return { ...result, language: aloud && (deps.language() || aloud) };
   }
 
@@ -264,6 +288,13 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     const forgot = desk.thread(id)?.messages.find((m) => m.id === reply)?.steps?.some((s) => s.text === FORGOT);
     if (forgot) desk.set({ unread: [] });
     else if (!result.failed) void learn(id, text, result.text, at).catch(() => {});
+  }
+
+  /** One that waited, as it was first meant: a follow-up the person does not see, or what they said, heard and read first. */
+  function again(o: Outgoing) {
+    if (o.hidden) return run(o.thread, o.id, o.aloud, [], o.hidden, o, true);
+    const said: Said = { text: o.text, ...(o.voice ? { voice: o.voice } : {}), ...(o.files?.length ? { files: o.files.map((f) => deps.file(f)) } : {}), ...(o.spoken ? { aloud: true } : {}) };
+    return take(o.thread, o.mine ?? '', o.id, said, o);
   }
 
   /** In the outbox, or on its way. */
@@ -281,9 +312,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
           if (down || !desk.world().outbox.some((x) => x.id === o.id)) return;
           if (!desk.thread(o.thread)?.messages.some((m) => m.id === o.id)) return void desk.set({ outbox: without(desk.world().outbox, o.id) });
           desk.patch(o.thread, o.id, { text: '', failed: false, streaming: true });
-          const result = await run(o.thread, o.id, undefined, [], undefined, { text: o.text, at: o.at }, true);
+          const result = await again(o);
           if (result.waits) down = true;
-          else learnFrom(o.thread, o.id, o.text, result, o.at);
+          else desk.log(o.hidden ? 'What came of your yes' : (o.text || (o.voice ? 'A voice note' : 'Your files')).slice(0, 80), result.failed ? 'Went once there was a connection, and did not work.' : 'Went once there was a connection.', result.failed ? 'failed' : 'done', o.thread);
         } finally {
           sending.delete(o.id);
         }
@@ -314,7 +345,9 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     /** Goes on after something happened that the person agreed to. */
     goOn(id: string, text: string, outside: Turn['outside'], aloud?: string, cards?: Card[]) {
       const reply = desk.say(id, '', { streaming: true });
-      return queue(() => run(id, reply.id, aloud, [], { text, outside, ...(cards ? { cards } : {}) }));
+      const hidden = { text, outside, ...(cards ? { cards } : {}) };
+      // What came of a yes is already done; only telling them of it waits for a connection.
+      return queue(() => run(id, reply.id, aloud, [], hidden, { text, at: deps.now(), hidden }));
     },
     /** Stops a reply. One that waits for a connection is not sent any more. */
     stop(reply: string) {

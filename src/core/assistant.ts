@@ -157,6 +157,8 @@ export async function assistant(given: Deps, /** Start with nothing of what is o
       if (work?.job) await deps.computers()?.stop(work.job);
       else turns.stop(message);
     },
+    /** What waits for a connection goes now, if there is one. */
+    sendWaiting: () => turns.flush(),
     newChat: () => desk.open(null),
     async open(id: string) {
       if (desk.thread(id)) {

@@ -1,7 +1,7 @@
 import type { Needs } from '../bot/needs_you';
 import type { Check } from '../bot/watch';
-import type { KeptFile, Message } from '../client/types';
-import { cards } from '../logic/cards/card';
+import type { KeptFile, Message, Outside, VoiceNote } from '../client/types';
+import { type Card, cards } from '../logic/cards/card';
 import type { Disk } from './disk';
 import type { Every } from '../logic/repeat';
 
@@ -63,8 +63,16 @@ export type Entry = { id: string; at: number; title: string; detail: string; sta
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string } & ({ before: string; after: string } | { trigger: string });
 export type Held = { thread: string; text: string };
-/** Something the person said with no connection, kept until it can be sent. `id` is the reply that waits for it. */
-export type Outgoing = { id: string; thread: string; text: string; at: number };
+/**
+ * Something that could not reach the model for want of a connection, kept until it can. `id` is the reply that waits for
+ * it, `mine` the person's message. A voice note is heard and files are read when it goes, unless that was done already.
+ * `hidden`: not something they said, but what came of something they did, such as a yes on a card, to be told.
+ */
+export type Outgoing = {
+  id: string; thread: string; text: string; at: number; mine?: string; voice?: VoiceNote; files?: KeptFile[];
+  /** They are on a call, or sent their voice. */ spoken?: boolean; /** The language it answers aloud in, once known. */ aloud?: string;
+  hidden?: { text: string; outside: 0 | Outside; cards?: Card[] };
+};
 /** How often it has called them on a day without being asked to. */
 export type Rang = { day: number; times: number };
 
@@ -143,9 +151,10 @@ export async function load(disk: Disk): Promise<World> {
   const world = empty();
   const saved = fields(parse(await disk.read(FILE)));
   if (!saved) return world;
-  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'outbox', 'news'] as const) {
+  for (const key of ['listed', 'works', 'questions', 'reminders', 'watches', 'log', 'held', 'news'] as const) {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
+  if (Array.isArray(saved.outbox)) world.outbox = (saved.outbox as Outgoing[]).filter((o) => fields(o) && typeof o.id === 'string' && typeof o.thread === 'string' && typeof o.text === 'string').map(({ hidden, ...o }) => (fields(hidden) && typeof hidden!.text === 'string' ? { ...o, hidden: { text: hidden!.text, outside: hidden!.outside === 1 || hidden!.outside === 2 ? hidden!.outside : 0, ...(hidden!.cards ? { cards: cards(hidden!.cards) } : {}) } } : o));
   world.unread = texts(saved.unread);
   world.words = texts(saved.words);
   const tools = fields(saved.tools);
