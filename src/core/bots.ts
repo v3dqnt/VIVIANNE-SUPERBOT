@@ -210,7 +210,7 @@ export function bots(desk: Desk, me: () => Bot) {
   }
 
   function update(id: string, instructions: string, style: import('./world').BotStyle = {}) {
-    const profile = { hue: style.hue, place: style.place, behavior: style.behavior };
+    const profile = { hue: style.hue, place: style.place, behavior: style.behavior, voice: style.voice };
     const persona = instructions.trim();
     if (!mayEdit(id) || persona.length > 2000) return false;
     if (id === 'prime') {

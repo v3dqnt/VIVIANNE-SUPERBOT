@@ -190,7 +190,7 @@ export function turns(desk: Desk, hands: Hands, after: (thread: string) => void)
     if (active && !read?.ok) throw new Error('This bot needs a valid DNA file.');
     const identity = read?.ok ? read.dna : desk.world().wearing ?? { name: 'Superbot', persona: desk.world().primeInstructions ?? '' };
     const style = (active ?? desk.world().primeStyle)?.behavior;
-    const preference = style === 'concise' ? 'Answer briefly. Lead with the answer.' : style === 'thorough' ? 'Explain reasoning at a useful level, with examples and concrete next steps.' : '';
+    const preference = style === 'concise' ? 'Answer briefly. Lead with the answer.' : style === 'thorough' ? 'Explain reasoning at a useful level, with examples and concrete next steps.' : style === 'playful' ? 'Reply with a light, playful tone when it fits. Stay useful, clear, and respectful; keep serious topics serious.' : style === 'natural' ? 'Reply conversationally in plain language. Match the person’s tone without sounding scripted.' : '';
     const system = asked(self(identity), deps.now(), [reads(!!aloud, nameOf(deps.language()), translates(deps.language())), keeping(desk), preference, privateFacts?.length ? outside('private facts for this bot only', privateFacts.map((f) => (f.part === 'code' ? 'Work' : 'Personal') + ': ' + f.text).join('\n')) : '', personalBot ? 'Use recall for facts shared by Prime. Never share private facts with other bots. Your connected app grants: ' + (personalBot.apps?.join(', ') || 'none. Ask the user to grant access from Prime’s gear.') : '', waited, whatIf ? told(whatIf) : '', beside?.unreached ? UNREACHED : '', beside?.standing ?? '', beside?.recalled ?? '']);
     const advice: string[] = [];
     if (!hidden && request.includes('@')) {

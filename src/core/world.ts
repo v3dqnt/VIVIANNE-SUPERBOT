@@ -147,7 +147,7 @@ export type Outgoing = {
 };
 /** A shared bot the person took in, as its file, under the name they gave it. */
 export type BotFact = { id: string; owner: string; part: 'life' | 'code'; text: string; about: string };
-export type BotStyle = { hue?: 'work' | 'watch' | 'time' | 'warning' | 'success'; place?: 'pc' | 'cloud' | 'auto'; behavior?: 'concise' | 'thorough' | 'adaptive' };
+export type BotStyle = { hue?: 'work' | 'watch' | 'time' | 'warning' | 'success'; place?: 'pc' | 'cloud' | 'auto'; behavior?: 'concise' | 'thorough' | 'adaptive' | 'playful' | 'natural'; voice?: 'default' | 'male' | 'female' };
 export type KeptBot = BotStyle & { apps?: string[]; id?: string; mother?: string; thread?: string; name: string; at: number; dna: string };
 /** A kept bot it speaks as now: its name and persona, and the model and language it had before, to go back to. */
 export type Wearing = { name: string; persona: string; at: number; before: { model: string; language: string } };

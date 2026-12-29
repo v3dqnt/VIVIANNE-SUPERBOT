@@ -100,6 +100,8 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
       // Only an explicitly requested callback can enter a specialist DM.
       await on.openCall(opening?.thread, opening?.requested === true);
       if (over) return;
+      const world = on.world();
+      const chosenVoice = (world.keptBots.find((b) => b.thread === world.current) ?? world.primeStyle)?.voice;
       start();
       let words = opening?.body ?? HELLO;
       if (opening?.words) {
@@ -107,7 +109,7 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
         const soon = await Promise.race([found.then(() => true), new Promise<false>((done) => setTimeout(() => done(false), PATIENCE_MS))]);
         if (!soon && !over) {
           setDoing('speaking');
-          await say(mind, MOMENT, { wanted }).catch(() => {});
+          await say(mind, MOMENT, { wanted, voice: chosenVoice }).catch(() => {});
           if (!over) setDoing('thinking');
         }
         words = (await found) ?? words;
@@ -116,7 +118,7 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
       setHeard(opening ? words : '');
       setDoing('speaking');
       // Without its voice for a moment, it can still listen.
-      await say(mind, words, { wanted }).catch(() => {});
+      await say(mind, words, { wanted, voice: chosenVoice }).catch(() => {});
       while (!over) {
         const voice = await listen();
         if (!voice) return;
@@ -128,7 +130,7 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
         // What went wrong is read, not said: often it was only a noise.
         if (reply.failed) continue;
         setDoing('speaking');
-        await say(mind, reply.text, { wanted, known: 'language' in reply ? reply.language : undefined }).catch(() => {});
+        await say(mind, reply.text, { wanted, known: 'language' in reply ? reply.language : undefined, voice: chosenVoice }).catch(() => {});
       }
     }
     run().catch((error: unknown) => over || broken(error instanceof Error ? error.message : 'The call broke off.'));

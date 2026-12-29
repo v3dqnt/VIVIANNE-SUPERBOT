@@ -117,11 +117,13 @@ export function Composer() {
   /** Hands it over. The reply, and what goes wrong, show in the conversation. */
   async function send(said: Said) {
     hush();
+    const world = bot.world();
+    const voice = (world.keptBots.find((b) => b.thread === world.current) ?? world.primeStyle)?.voice;
     const done = await bot.send(said);
     if (!done || typeof done !== 'object') return;
     AccessibilityInfo.announceForAccessibility(`Superbot: ${done.text}`);
     // Spoken to, it answers aloud, if they are still here.
-    if (said.voice && !done.failed && sarvam && AppState.currentState === 'active') await say(sarvam, done.text, { wanted: settings.language, known: 'language' in done ? done.language : undefined }).catch(() => {});
+    if (said.voice && !done.failed && sarvam && AppState.currentState === 'active') await say(sarvam, done.text, { wanted: settings.language, known: 'language' in done ? done.language : undefined, voice }).catch(() => {});
   }
   // The recorder below is made once, so what it recorded is sent from here, with what holds now.
   const [spoken, setSpoken] = useState<VoiceNote | null>(null);

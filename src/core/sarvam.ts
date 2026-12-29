@@ -24,6 +24,16 @@ const VOICES: Record<string, string> = {
   'te-IN': 'kavitha_te_narration', 'mr-IN': 'soham_mr_narration', 'od-IN': 'ipsita_or_customer',
 };
 const V3_ONLY = ['bn-IN', 'kn-IN', 'ta-IN', 'pa-IN'];
+export type VoiceChoice = 'default' | 'male' | 'female';
+/** Sarvam's v3 speaker IDs are shared across languages; these are its language-specific recommendations. */
+const CHOSEN_VOICES: Record<string, { male: string; female: string }> = {
+  'en-IN': { male: 'ratan', female: 'ishita' }, 'hi-IN': { male: 'shubh', female: 'priya' },
+  'te-IN': { male: 'shubh', female: 'priya' }, 'kn-IN': { male: 'shubh', female: 'ishita' },
+  'bn-IN': { male: 'rehan', female: 'roopa' }, 'ta-IN': { male: 'ratan', female: 'ishita' },
+  'od-IN': { male: 'shubh', female: 'pooja' }, 'ml-IN': { male: 'shubh', female: 'pooja' },
+  'mr-IN': { male: 'ratan', female: 'priya' }, 'pa-IN': { male: 'mani', female: 'roopa' },
+  'gu-IN': { male: 'ratan', female: 'priya' },
+};
 /** What Mayura takes at once, and what Sarvam-Translate does. */
 const MOST_TRANSLATED = 950;
 const MOST_TRANSLATED_WIDE = 1900;
@@ -147,13 +157,14 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
       return said;
     },
     /** Bulbul: the text as an MP3 in base64, or `null` when there is nothing to say or no voice for the language. */
-    async speak(text: string, language: string): Promise<string | null> {
+    async speak(text: string, language: string, voice: VoiceChoice = 'default'): Promise<string | null> {
       const words = sayable(text);
       if (!words || !speaks(language)) return null;
-      const speaker = VOICES[language];
+      const speaker = voice === 'default' ? VOICES[language] : undefined;
+      const chosen = voice === 'default' ? undefined : CHOSEN_VOICES[language]?.[voice];
       const said = await post('/text-to-speech', {
         text: words, language_code: language, output_audio_codec: 'mp3', speech_sample_rate: 24000,
-        ...(speaker ? { model: 'bulbul:v4-flash', speaker } : { model: 'bulbul:v3', speaker: 'shubh' }),
+        ...(speaker ? { model: 'bulbul:v4-flash', speaker } : { model: 'bulbul:v3', speaker: chosen ?? 'shubh' }),
       });
       const audio = (said.audios as unknown[] | undefined)?.[0];
       return typeof audio === 'string' && audio ? audio : null;

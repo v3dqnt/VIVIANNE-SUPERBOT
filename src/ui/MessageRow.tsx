@@ -160,14 +160,16 @@ function Doing({ message }: { message: Message }) {
 
 /** Bulbul says it. */
 function Listen({ message }: { message: Message }) {
-  const { sarvam, settings } = useApp();
+  const { bot, sarvam, settings } = useApp();
   const palette = usePalette();
   const [state, setState] = useState<'' | 'saying' | 'problem'>('');
   if (!sarvam) return null;
   async function press() {
     if (state === 'saying') return hush();
     setState('saying');
-    const said = await say(sarvam!, message.text, { wanted: settings.language, known: message.aloud }).catch(() => false);
+    const world = bot.world();
+    const voice = (world.keptBots.find((b) => b.thread === world.current) ?? world.primeStyle)?.voice;
+    const said = await say(sarvam!, message.text, { wanted: settings.language, known: message.aloud, voice }).catch(() => false);
     setState(said ? '' : 'problem');
   }
   return (
