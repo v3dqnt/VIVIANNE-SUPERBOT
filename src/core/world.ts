@@ -4,6 +4,7 @@ import type { KeptFile, Message } from '../client/types';
 import type { Spot } from '../logic/jobs';
 import type { Picks } from '../logic/start';
 import { cards } from '../logic/cards/card';
+import type { Mapping } from '../logic/cards/view';
 import type { Disk } from './disk';
 
 export type Thread = {
@@ -77,8 +78,15 @@ export type Watch = Check & {
   checkedAt?: number;
   /** `live` is for a service that pushes; a phone that looks is `polling`. */
   state?: 'live' | 'polling' | 'failing';
-  /** Why the last look failed. */
+  /** Why the last look failed: words of this app's own, never the watched one's. */
   error?: string;
+  /** Looks in a row that failed, and that found nothing new. */
+  fails?: number;
+  quiet?: number;
+  /** The last look came back full. */
+  cut?: boolean;
+  /** What it found lately, oldest first. These are the watched app's words. */
+  found?: { at: number; text: string }[];
   /** How the last look went, with nothing of what was in it. */
   last?: { at: number; ok: boolean; changed: boolean; woke: boolean; delivered: boolean };
 };
@@ -118,6 +126,8 @@ export type World = {
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
   paused: boolean;
+  /** How to show what a tool gives, where its shape did not say: paths into its result, by tool. */
+  views: Record<string, Mapping>;
   /** As `Ledger.save` wrote it. What cannot be read stops everything unasked until the person starts it over. */
   ledger: string | null;
   /** The day of the last morning look. */
@@ -128,7 +138,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], reach: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], reach: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -171,6 +181,7 @@ export async function load(disk: Disk): Promise<World> {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);
+  world.views = (fields(saved.views) ?? {}) as World['views'];
   world.reach = texts(saved.reach);
   if (typeof saved.told === 'string') world.told = saved.told;
   const tools = fields(saved.tools);
