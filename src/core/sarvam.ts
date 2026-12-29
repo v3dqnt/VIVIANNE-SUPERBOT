@@ -183,9 +183,11 @@ export function sarvam({ key, fetch: get = fetch, base = 'https://api.sarvam.ai'
         if (tries >= 40) throw new SarvamError('Sarvam Vision is taking too long. Try again later.', 504);
         await wait(3000);
       }
-      const { url } = await ask(`${at}/download-url`);
+      const { url, headers } = await ask(`${at}/download-url`);
       if (typeof url !== 'string' || !url.startsWith('https://')) throw new SarvamError('Sarvam Vision sent no result.', 502);
-      const reply = await get(url);
+      // The link may need headers of its own to be fetched.
+      const needs = headers && typeof headers === 'object' ? Object.fromEntries(Object.entries(headers as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+      const reply = await get(url, Object.keys(needs).length ? { headers: needs } : undefined);
       if (!reply.ok) throw new SarvamError('The text could not be fetched.', reply.status);
       const files = unzipSync(new Uint8Array(await reply.arrayBuffer()), { filter: (f) => f.name.endsWith('.md') && f.originalSize < 4 * 1024 * 1024 });
       return Object.keys(files).sort().map((name) => strFromU8(files[name]!)).join('\n\n').trim();
