@@ -21,6 +21,7 @@ import {
   whoRuns,
 } from '../logic/jobs';
 import type { FileToSend, JobApproval, Message, Tell } from './types';
+import { bell, listen, type Open } from './wake';
 
 /** Set by the app: what the phone itself has. */
 export type Phone = {
@@ -61,6 +62,7 @@ const passing = (error: unknown) => {
 export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   const known = new Map<string, Known>();
   let machines: Machine[] = [];
+  const news = bell();
 
   let joined: ReturnType<Phone['signer']> | null = null;
   /** Puts this phone among the person's, once. Being signed in to the same account is all that pairs them. */
@@ -171,6 +173,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   async function follow(id: string, tell: Tell): Promise<void> {
     let cloud = { says: '', next: 0 };
     for (let missed = 0; ; ) {
+      const seen = news.count();
       try {
         const it = await read(id);
         missed = 0;
@@ -189,7 +192,9 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         missed += 1;
         tell({ doing: 'Not connected. It goes on without the phone' });
       }
-      await wait(everyMs * Math.min(8, 1 + missed));
+      // Not reached: a signal is no reason to hurry.
+      if (missed) await wait(everyMs * Math.min(8, 1 + missed));
+      else await news.wait(everyMs, seen, everyMs / 2);
     }
   }
 
@@ -199,6 +204,8 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   }
 
   return {
+    /** Hears when a job changes, until the returned function is called. */
+    listen: (open?: Open) => listen(call, news.ring, open),
     machines: look,
     /** Whether the account can have a cloud machine work. */
     cloud: () => call<{ ready: boolean }>('GET', '/v1/cloud').then((c) => c.ready, () => false),
