@@ -3,7 +3,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import type { VoiceNote } from '../client/types';
-import { type Bytes, type Sarvam } from '../core/sarvam';
+import { type Bytes, type Sarvam, type VoiceChoice } from '../core/sarvam';
 import { inLanguage } from '../core/tongue';
 import { fromBase64 } from '../logic/jobs';
 
@@ -51,15 +51,15 @@ export function hush(): void {
 }
 
 /** `wanted` is the language chosen in Settings, or empty. `known` is the one the text was written in, when that is known. */
-export type Tongue = { wanted: string; known?: string };
+export type Tongue = { wanted: string; known?: string; voice?: VoiceChoice };
 
 /** Says it with Bulbul, and ends when it is said or stopped. `false`: there was nothing to say, or no voice for it. */
-export async function say(sarvam: Sarvam, text: string, { wanted, known }: Tongue): Promise<boolean> {
+export async function say(sarvam: Sarvam, text: string, { wanted, known, voice }: Tongue): Promise<boolean> {
   hush();
   const mine = turn;
   const [words, language] = await inLanguage(sarvam, text, wanted, known);
   if (mine !== turn) return true;
-  const audio = await sarvam.speak(words, language);
+  const audio = await sarvam.speak(words, language, voice);
   if (!audio) return false;
   if (mine !== turn) return true;
   let uri = `data:audio/mpeg;base64,${audio}`;

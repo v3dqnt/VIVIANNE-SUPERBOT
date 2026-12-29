@@ -91,6 +91,19 @@ test('each language is translated by a model that covers it, and only a voice th
   }
 });
 
+test('male and female choices select supported speakers for each voice language', async () => {
+  for (const code of ['en-IN', 'hi-IN', 'ta-IN', 'ml-IN']) {
+    const { asked, mind } = api();
+    await mind.speak('Hello', code, 'male');
+    await mind.speak('Hello', code, 'female');
+    const voices = asked.filter((call) => call.path === '/text-to-speech').map((call) => call.body);
+    expect(voices).toHaveLength(2);
+    expect(voices[0]).toMatchObject({ model: 'bulbul:v3', language_code: code });
+    expect(voices[1]).toMatchObject({ model: 'bulbul:v3', language_code: code });
+    expect(voices[0]!.speaker).not.toBe(voices[1]!.speaker);
+  }
+});
+
 test('a language the model does not write is written in English and translated, and a failure says so', async () => {
   for (const fails of [false, true]) {
     const { asked, mind } = api(fails);

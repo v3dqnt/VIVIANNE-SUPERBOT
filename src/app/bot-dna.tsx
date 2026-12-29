@@ -36,6 +36,7 @@ export default function BotDna() {
   const [hue, setHue] = useState<NonNullable<BotStyle['hue']>>(profile?.hue ?? 'work');
   const [place, setPlace] = useState<NonNullable<BotStyle['place']>>(profile?.place ?? 'auto');
   const [behavior, setBehavior] = useState<NonNullable<BotStyle['behavior']>>(profile?.behavior ?? 'adaptive');
+  const [voice, setVoice] = useState<NonNullable<BotStyle['voice']>>(profile?.voice ?? 'default');
   const original = current ? bot.keptBot(current.name)?.persona ?? '' : prime ?? '';
   const [text, setText] = useState(draft?.instructions ?? original);
   const [problem, setProblem] = useState('');
@@ -65,9 +66,12 @@ export default function BotDna() {
       <T type="small" tone="muted">{text.length}/2000 for future replies</T>
       </View>
       {!draft && <>
-        <Row title="Reply style" value={{ adaptive: 'Adaptive', concise: 'Concise', thorough: 'Thorough' }[behavior]} end={panel === 'style' ? 'down' : 'next'} onPress={() => toggle('style')} />
-        {panel === 'style' && (['adaptive', 'concise', 'thorough'] as const).map((key) =>
+        <Row title="Reply style" value={{ adaptive: 'Adaptive', concise: 'Concise', thorough: 'Thorough', playful: 'Playful', natural: 'Natural' }[behavior]} end={panel === 'style' ? 'down' : 'next'} onPress={() => toggle('style')} />
+        {panel === 'style' && (['adaptive', 'concise', 'natural', 'playful', 'thorough'] as const).map((key) =>
           <Row key={key} title={key[0]!.toUpperCase() + key.slice(1)} value={behavior === key ? 'Selected' : undefined} onPress={() => { setBehavior(key); open(''); }} />)}
+        <Row title="Speaking voice" detail="Used for voice notes, read aloud, and calls" value={{ default: 'Automatic', male: 'Male', female: 'Female' }[voice]} end={panel === 'voice' ? 'down' : 'next'} onPress={() => toggle('voice')} />
+        {panel === 'voice' && (['default', 'male', 'female'] as const).map((key) =>
+          <Row key={key} title={{ default: 'Automatic', male: 'Male', female: 'Female' }[key]} value={voice === key ? 'Selected' : undefined} onPress={() => { setVoice(key); open(''); }} />)}
         <Row title="Run delegated jobs" value={{ auto: 'Automatic', pc: 'PC', cloud: 'Cloud' }[place]} end={panel === 'jobs' ? 'down' : 'next'} onPress={() => toggle('jobs')} />
         {panel === 'jobs' && ([
           ['auto', 'Automatic', 'Use an available PC or cloud worker.'],
@@ -79,7 +83,7 @@ export default function BotDna() {
       </Section>
       {!!problem && <T tone="danger">{problem}</T>}
       <Button label={draft ? 'Apply instructions' : 'Save changes'} kind="primary" disabled={!!current && !text.trim()} onPress={() => {
-        if ((current?.id ?? 'prime') !== id || !bot.editBot(id, text, draft ? undefined : { hue, behavior, place })) return setProblem('Reopen the bot and try again.');
+        if ((current?.id ?? 'prime') !== id || !bot.editBot(id, text, draft ? undefined : { hue, behavior, place, voice })) return setProblem('Reopen the bot and try again.');
         if (draft) bot.dismissDraft(draft.thread);
         router.back();
       }} />
