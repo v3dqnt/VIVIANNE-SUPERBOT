@@ -39,9 +39,14 @@ const HELD = 'Allow this phone on';
 export type How = Pick<Order, 'kind' | 'find' | 'worker' | 'project' | 'title' | 'mode' | 'thinking' | 'switch_model' | 'place'>;
 /** A phone that may give the person's computers work. */
 export type Phones = { id: string; name: string; since: number; here: boolean };
-type Known = { job: Job; order: Order; events: JobEvent[] };
+/** `held`: the service kept the last read until there was something new, so the next may follow at once. */
+type Known = { job: Job; order: Order; events: JobEvent[]; held?: boolean };
 
 const EVERY_MS = 2000;
+/** Seconds a read asks to be held: under the call's own time limit. */
+const HOLD_S = 10;
+/** Between held reads, however fast the job talks: the service limits how often one address calls. */
+const AT_LEAST_MS = 750;
 /** A part is up to 1.4 MB as text, over a phone's connection. */
 const PART_TIMEOUT_MS = 90_000;
 /** The service waits for whoever it rents the machine from. */
@@ -95,15 +100,17 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     return jobs.filter((j) => j.status !== 'uploading').sort((a, b) => a.created_at - b.created_at);
   }
 
-  async function read(id: string): Promise<Known> {
+  /** `hold`: a service that can keeps the call until there is news; one that cannot answers at once. */
+  async function read(id: string, hold = false): Promise<Known> {
     const had = known.get(id);
     if (had && isOver(had.job.status)) return had;
     const after = had?.events.at(-1)?.seq ?? 0;
-    const { order, events, ...job } = await call<Job & { order: string; events: JobEvent[] }>('GET', `/v1/jobs/${id}?after=${after}`);
+    const held = hold && had ? `wait=${HOLD_S}&was=${had.job.status}&` : '';
+    const { order, events, waited, ...job } = await call<Job & { order: string; events: JobEvent[]; waited?: boolean }>('GET', `/v1/jobs/${id}?${held}after=${after}`);
     // Two reads can cross; an event counts once.
     const now = known.get(id)?.events ?? [];
     const last = now.at(-1)?.seq ?? 0;
-    const next = { job, order: JSON.parse(order) as Order, events: [...now, ...events.filter((e) => e.seq > last)] };
+    const next = { job, order: JSON.parse(order) as Order, events: [...now, ...events.filter((e) => e.seq > last)], held: waited === true };
     known.set(id, next);
     return next;
   }
@@ -170,9 +177,14 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
   /** Tells what a job says until it is over. */
   async function follow(id: string, tell: Tell): Promise<void> {
     let cloud = { says: '', next: 0 };
+    // A machine being started is asked about step by step, so the read is not held meanwhile.
+    let waking = false;
     for (let missed = 0; ; ) {
+      const asked = Date.now();
+      let held = false;
       try {
-        const it = await read(id);
+        const it = await read(id, !waking);
+        held = !!it.held;
         missed = 0;
         tell(reply(it, cloud.says));
         if (isOver(it.job.status)) return;
@@ -182,6 +194,9 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
           const only = it.order.place === 'cloud';
           const needed = only ? !machines.some((m) => m.cloud && m.live) : whoRuns(machines, it.order).at === 'nobody';
           cloud = needed ? await wake(only) : { says: '', next: 0 };
+          waking = needed && Number.isFinite(cloud.next);
+        } else if (it.job.status !== 'queued') {
+          waking = false;
         }
       } catch (error) {
         if (status(error) === 404) throw new Error('This job is not kept any more.');
@@ -189,7 +204,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
         missed += 1;
         tell({ doing: 'Not connected. It goes on without the phone' });
       }
-      await wait(everyMs * Math.min(8, 1 + missed));
+      await wait(held ? Math.max(0, AT_LEAST_MS - (Date.now() - asked)) : everyMs * Math.min(8, 1 + missed));
     }
   }
 
