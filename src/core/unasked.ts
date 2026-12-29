@@ -1,23 +1,28 @@
 import { type Bot, DEFAULT, paused, perDay, policy, problems } from '../bot/bot';
 import { Curious } from '../bot/curious';
-import { QUIET_TO } from '../bot/pacing';
+import { maySpeak, QUIET_TO } from '../bot/pacing';
 import { outside, system } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import type { Verdict } from '../bot/unattended';
 import { checkKey } from '../bot/watch';
+import { full, isDue, newIn, seenIn, SHOWN } from './looks';
 import { isSlug, leads, OWN_READS, reads, ruled, slugOf, WORK } from './apps';
 import { nameOf } from '../logic/language';
 import { clockOf, type Desk } from './desk';
 import type { Hands } from './hands';
 import type { Turn as Line } from './sarvam';
-import type { News } from './world';
+import type { News, Watch } from './world';
 import { translates, written } from './tongue';
 import { FIND_APPS, MEMORY, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
-import { AHEAD, callsFor, changed, due, finished, isNothing, morning, PERSONA, SUBJECTS, today, withoutCall } from './words';
+import { type How, VERDICT, verdictOf } from './verdict';
+import { AHEAD, changed, due, finished, morning, PERSONA, SUBJECTS, today, UNREACHED } from './words';
 
 const ID = 'superbot';
 const MOST_HELD = 20;
+/** What one watch keeps of what it found. */
+const MOST_FOUND = 10;
+const FOUND = 2000;
 /** It does not break in with a question of its own while they are talking. */
 const SETTLED_MS = 20 * 60_000;
 const NEWS_MS = 36 * 60 * 60_000;
@@ -46,7 +51,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     return {
       ...DEFAULT, id: ID, name: 'Superbot', persona: PERSONA, model: deps.brain(), daily_steps: deps.steps(),
       read_tools: [...OWN_READS, ...tools.read], act_tools: [WORK, ...tools.act],
-      checks: watches.map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
+      checks: watches.filter((w) => tools.read.includes(w.tool)).map(({ tool, args, every_minutes }) => ({ tool, args, every_minutes })),
       language: translates(deps.language()) ? 'English' : nameOf(deps.language()),
     };
   }
@@ -55,20 +60,21 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
    * Whether what it wants to say may go out now. If not now it is kept for later. `asked`: they told it to call about this,
    * so neither the hour nor what it said unasked that day keeps it back.
    */
-  function deliver(thread: string, given: string, asked = false, at = deps.now()): boolean {
-    const text = withoutCall(given);
-    if (isNothing(text)) return false;
+  function deliver(thread: string, text: string, how: How, asked = false, about?: string, at = deps.now()): boolean {
+    if (how === 'quiet' || !text) return false;
     const { day: now } = clockOf(deps.now());
     const { rang } = desk.world();
     const { times, asked: before = 0 } = rang?.day === now ? rang : { times: 0 };
-    const wanted = asked && callsFor(given) && before < MOST_ASKED;
-    const call = wanted || (callsFor(given) && times < MOST_CALLS);
+    const wanted = asked && how === 'call' && before < MOST_ASKED;
+    const call = wanted || (!asked && how === 'call' && times < MOST_CALLS);
     // What it said today already does not keep back something urgent.
-    const say = desk.limits((ledger, day, minute) => ledger.speak(day, wanted ? QUIET_TO : minute, text, wanted ? Infinity : perDay(bot()) + (call ? MOST_CALLS : 0)));
-    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text: given, at }].slice(-MOST_HELD) });
+    // News of a watch is told each time: the same words about a second thing are not a repeat, and it was asked for.
+    const say = desk.limits((ledger, day, minute) => about !== undefined ? maySpeak(asked && how === 'call' ? QUIET_TO : minute, 0, Infinity, false) : ledger.speak(day, asked ? QUIET_TO : minute, text, asked ? Infinity : perDay(bot()) + (call ? MOST_CALLS : 0)));
+    if (say === 'Hold') desk.set({ held: [...desk.world().held, { thread, text, at, how, ...(about === undefined ? {} : { watched: true }) }].slice(-MOST_HELD) });
     if (say !== 'Now') return false;
     const into = desk.thread(thread) ? thread : desk.here();
     desk.say(into, text, { outside: 2 });
+    if (about) desk.set({ told: about });
     if (call) desk.set({ rang: { day: now, times: times + (wanted ? 0 : 1), asked: before + (wanted ? 1 : 0) } });
     if (call || deps.looking() !== into) deps.notify({ title: 'Superbot', body: text, thread: into, ...(call ? { call: wanted ? ('asked' as const) : ('urgent' as const) } : {}) });
     return true;
@@ -85,23 +91,46 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     desk.set({ news: [...desk.world().news.filter((n) => n.key !== news.key), next].slice(-MOST_NEWS) });
   }
 
+  /** Whether the run just made said anything to them. */
+  let delivered = false;
+
   async function think() {
     // First what they asked to be called about: it has steps left when the rest waits for tomorrow.
     for (const news of [...desk.world().news].sort((a, b) => Number(!!b.call) - Number(!!a.call))) {
       const old = deps.now() - news.at > NEWS_MS;
       const trigger = 'trigger' in news ? news.trigger : changed(news.about, news.before, news.after, news.call);
+      delivered = false;
+      const watched = news.key.startsWith('watch:');
+      const woke = !old && (await wake(news.thread, trigger, news.about, news.title, news.call, watched));
+      // What they asked for is said even when there is nothing to think about it with.
+      const bare = !old && !woke && watched && news.call !== undefined && !stopped() && !desk.closed();
+      // Something a filter of theirs let through is theirs to hear, whatever the model made of it.
+      const rang = bare && deliver(news.thread, plainly(news.about), news.call ? 'call' : 'ping', news.call, news.about);
+      if (rang) desk.log(news.title, 'Told you without thinking it over: the model could not be run.', 'done', news.thread);
+      if (watched) noted(news.key.slice(6), { woke, delivered: delivered || rang });
       // Without a connection the others would not fare better: they wait for the next time.
-      if (!old && !(await wake(news.thread, trigger, news.about, news.title, news.call))) return;
+      if (!old && !woke && !bare) return;
       desk.set({ news: desk.world().news.filter((n) => n !== news) });
       await desk.save();
     }
+  }
+
+  const reaching = () => (desk.world().reach.length ? `How they said to reach them, newest last:\n${desk.world().reach.map((r) => `- ${r}`).join('\n')}` : '');
+
+  const plainly = (about: string) => `Something new for "${about}" (${new Date(deps.now()).toTimeString().slice(0, 5)}).`;
+
+  /** Keeps how a watch's last look went, and says it in the phone's log with nothing of what was read. */
+  function noted(id: string, more: Partial<NonNullable<Watch['last']>>) {
+    desk.set({ watches: desk.world().watches.map((w) => (w.id === id && w.last ? { ...w, last: { ...w.last, ...more } } : w)) });
+    const last = desk.world().watches.find((w) => w.id === id)?.last;
+    if (last) console.log(`watch ${id} ok=${last.ok} changed=${last.changed} woke=${last.woke} delivered=${last.delivered}`);
   }
 
   /**
    * Runs the model once on something that happened. What it says is delivered; what it wants to do is asked. `false`: it
    * could not, and this waits.
    */
-  async function wake(thread: string, trigger: string, about: string, title: string, asked?: boolean): Promise<boolean> {
+  async function wake(thread: string, trigger: string, about: string, title: string, asked?: boolean, watched?: boolean): Promise<boolean> {
     const sarvam = deps.sarvam();
     const me = bot();
     if (!sarvam || stopped() || problems(me).length) return false;
@@ -115,7 +144,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     try {
       const beside = await deps.memory()?.beside({ request: about, history: '', thread, begins: true });
       const talk: Line[] = [
-        { role: 'system', content: [system(me), today(deps.now()), keeping(desk), beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
+        { role: 'system', content: [system(me), VERDICT, today(deps.now()), keeping(desk), reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
         { role: 'user', content: trigger },
       ];
       while (run.takeStep()) {
@@ -145,12 +174,19 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     if (desk.closed()) return false;
     if (!done) return false;
     const halt = run.halted();
+    const verdict = verdictOf(text);
     if (halt?.verdict === 'NeedsYou') {
-      desk.needs(halt.tool, halt.args, thread, isNothing(withoutCall(text)) ? 'It thinks this is the next step.' : withoutCall(text));
-      desk.log('Wants to do something', withoutCall(text) || slugOf(halt.tool), 'done', thread);
+      desk.needs(halt.tool, halt.args, thread, verdict.say || 'It thinks this is the next step.');
+      desk.log('Wants to do something', verdict.say || slugOf(halt.tool), 'done', thread);
     } else if (halt?.verdict !== 'Paused') {
-      if (translates(deps.language()) && !isNothing(withoutCall(text))) text = `${callsFor(text) ? 'CALL: ' : ''}${(await written(sarvam, withoutCall(text), deps.language())).text}`;
-      desk.log(title, deliver(thread, text, asked) ? 'Told you.' : isNothing(text) ? 'Nothing worth telling.' : 'Kept for later.', 'done', thread);
+      // What they chose for this holds: the model only judges whether there is anything to say.
+      const how: How = verdict.how === 'quiet' ? 'quiet' : asked === undefined ? verdict.how : asked ? 'call' : 'ping';
+      // With nothing to show, it is still said that something came.
+      let said = how === 'quiet' ? '' : verdict.say || plainly(about);
+      if (translates(deps.language()) && how !== 'quiet' && said) said = (await written(sarvam, said, deps.language())).text;
+      delivered = deliver(thread, said, how, asked, watched ? about : undefined);
+      const done_ = how === 'quiet' ? 'Kept quiet' : !delivered ? 'Kept for later' : how === 'call' ? 'Called you' : 'Pinged you';
+      desk.log(title, verdict.why ? `${done_}: ${verdict.why}` : `${done_}.`, 'done', thread);
     }
     await desk.save();
     return halt?.verdict !== 'Paused';
@@ -219,30 +255,50 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     const waiting = desk.world().held;
     if (!waiting.length || stopped()) return;
     desk.set({ held: [] });
-    for (const h of waiting) deliver(h.thread, deps.now() - (h.at ?? 0) > STALE_MS ? withoutCall(h.text) : h.text, false, h.at);
+    for (const h of waiting) deliver(h.thread, h.text, deps.now() - (h.at ?? 0) > STALE_MS ? 'ping' : (h.how ?? 'ping'), false, h.watched ? '' : undefined, h.at);
   }
 
   async function checks() {
     const apps = deps.apps();
-    const { read } = desk.world().tools;
-    // What turned out to change things is not looked at any more: a bot with such a check must not run at all.
-    const bad = desk.world().watches.filter((w) => !read.includes(w.tool));
-    if (bad.length) desk.set({ watches: desk.world().watches.filter((w) => read.includes(w.tool)) });
-    for (const w of bad) desk.log(`Stopped: ${w.why}`, 'That tool does more than read.', 'failed');
-    if (!apps || stopped() || problems(bot()).length) return;
-    for (const w of desk.world().watches) {
-      if (!desk.limits((ledger) => ledger.due(w, deps.now()))) continue;
-      const slug = slugOf(w.tool);
-      const ran = await apps.run('look', slug, w.args as Record<string, unknown>).catch(() => null);
+    // With limits that cannot be read, nothing is looked at either.
+    if (!apps || stopped() || problems(bot()).length || !desk.limits(() => true)) return;
+    const looked = new Set<string>();
+    for (const first of desk.world().watches) {
+      // One look serves all who watch the same thing the same way.
+      const key = checkKey(first);
+      if (looked.has(key) || !isDue(first, deps.now())) continue;
+      looked.add(key);
+      const all = desk.world().watches.filter((x) => checkKey(x) === key);
+      const slug = slugOf(first.tool);
+      // What turned out to change things is not run. The watch stays, and says why it does nothing.
+      const reads_ = desk.world().tools.read.includes(first.tool);
+      const ran = reads_ ? await apps.run('look', slug, first.args as Record<string, unknown>).catch(() => null) : null;
       if (ran && !ran.ok && ran.refused) hands.met(slug, false);
-      const change = desk.limits((ledger) => ledger.saw(w, ran?.ok ? ran.text : null, deps.now()));
-      // In one write with what the ledger now takes for seen, so it is not lost if thinking about it fails.
+      const ok = !!ran?.ok;
+      const change = ran?.ok ? newIn(ran.text, first.seen) : null;
+      const error = ok ? undefined : !reads_ || (ran && !ran.ok && ran.refused) ? 'That tool does more than read.' : 'The app could not be looked at.';
+      if (error && first.error !== error) desk.log(`Cannot watch: ${first.why}`, error, 'failed', first.thread);
+      // In one write with what is now taken for seen, so it is not lost if thinking about it fails.
+      const looked_ = (x: Watch): Watch => ({
+        ...x, checkedAt: deps.now(), state: ok ? 'polling' : 'failing', error,
+        fails: ok ? 0 : (x.fails ?? 0) + 1, quiet: change ? 0 : (x.quiet ?? 0) + (ok ? 1 : 0),
+        ...(ran?.ok ? { seen: seenIn(ran.text, x.seen), cut: !!full(ran.text, x.args) } : {}),
+        ...(change ? { found: [...(x.found ?? []), { at: deps.now(), text: change.after.slice(0, FOUND) }].slice(-MOST_FOUND) } : {}),
+        last: { at: deps.now(), ok, changed: !!change, woke: false, delivered: false },
+      });
+      desk.set({ watches: desk.world().watches.map((x) => (all.includes(x) ? looked_(x) : x)) });
+      noted(first.id, {});
       if (!change) continue;
-      // The ledger knows a look by its tool and arguments, so what others watch with the same one changed as well.
-      const all = desk.world().watches.filter((x) => checkKey(x) === checkKey(w));
       const why = all.map((x) => x.why).join('; ');
       const call = all.find((x) => x.call);
-      tell({ key: `watch:${w.id}`, at: deps.now(), thread: (call ?? w).thread, about: why, title: why, ...(call ? { call: true } : {}), before: outside(slug, change.before), after: outside(slug, change.after) });
+      const ring = call ? true : all.some((x) => x.call === false) ? false : undefined;
+      const was = desk.world().news.find((n) => n.key === `watch:${first.id}`);
+      // News still waiting keeps what it already had.
+      // Cut from the front, so that the newest stays, and each part keeps its own mark.
+      const now_ = outside(slug, change.after);
+      const after = was && 'after' in was && was.after !== now_ && was.after.length + now_.length < 2 * SHOWN ? `${was.after}\n${now_}` : now_;
+      tell({ key: `watch:${first.id}`, at: deps.now(), thread: (call ?? first).thread, about: why, title: why, ...(ring === undefined ? {} : { call: ring }), before: outside(slug, change.before), after });
+      await desk.save();
       if (stopped()) return;
     }
   }

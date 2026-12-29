@@ -4,6 +4,7 @@ import type { KeptFile, Message } from '../client/types';
 import type { Spot } from '../logic/jobs';
 import type { Picks } from '../logic/start';
 import { cards } from '../logic/cards/card';
+import type { Mapping } from '../logic/cards/view';
 import type { Disk } from './disk';
 
 export type Thread = {
@@ -67,11 +68,33 @@ export type Question = { id: string; thread: string; at: number; text: string } 
 export type Reminder = { id: string; thread: string; at: number; text: string; /** Ring instead of a quiet note. */ call?: boolean; /** Something is to be found out or done then, so there is something to say. */ first?: boolean };
 /** A check, with why it is there and the thread its news goes to. */
 /** `call`: they asked to be called about it. */
-export type Watch = Check & { id: string; why: string; thread: string; call?: boolean };
+export type Watch = Check & {
+  id: string;
+  why: string;
+  thread: string;
+  call?: boolean;
+  seen?: Seen;
+  /** When it was last looked at, whether or not that worked. */
+  checkedAt?: number;
+  /** `live` is for a service that pushes; a phone that looks is `polling`. */
+  state?: 'live' | 'polling' | 'failing';
+  /** Why the last look failed: words of this app's own, never the watched one's. */
+  error?: string;
+  /** Looks in a row that failed, and that found nothing new. */
+  fails?: number;
+  quiet?: number;
+  /** The last look came back full. */
+  cut?: boolean;
+  /** What it found lately, oldest first. These are the watched app's words. */
+  found?: { at: number; text: string }[];
+  /** How the last look went, with nothing of what was in it. */
+  last?: { at: number; ok: boolean; changed: boolean; woke: boolean; delivered: boolean };
+};
+export type Seen = { ids: string[]; hash: string; text: string };
 export type Entry = { id: string; at: number; title: string; detail: string; state: 'done' | 'failed'; thread?: string };
 /** `before` and `after` are what a watched app said; `key` keeps one of a kind. */
 export type News = { key: string; at: number; thread: string; about: string; title: string; call?: boolean } & ({ before: string; after: string } | { trigger: string });
-export type Held = { thread: string; text: string; at?: number };
+export type Held = { thread: string; text: string; at?: number; how?: 'call' | 'ping'; /** News of a watch: not counted among what it says unasked. */ watched?: boolean };
 /** How often it has called them on a day: `times` without being asked to, `asked` about what they told it to watch. */
 export type Rang = { day: number; times: number; asked?: number };
 
@@ -90,6 +113,10 @@ export type World = {
   curious: { open: string | null; known: Record<string, string | null> };
   reminders: Reminder[];
   watches: Watch[];
+  /** What they said should or should not ring them, in their words. */
+  reach: string[];
+  /** What it last told them about, in the words they asked with. */
+  told?: string;
   log: Entry[];
   held: Held[];
   /** What happened that it has not thought about yet: it waits for a connection, or for tomorrow. */
@@ -99,6 +126,8 @@ export type World = {
   /** App tools met so far, sorted by whether they only read. */
   tools: { read: string[]; act: string[] };
   paused: boolean;
+  /** How to show what a tool gives, where its shape did not say: paths into its result, by tool. */
+  views: Record<string, Mapping>;
   /** As `Ledger.save` wrote it. What cannot be read stops everything unasked until the person starts it over. */
   ledger: string | null;
   /** The day of the last morning look. */
@@ -109,7 +138,7 @@ export type World = {
 
 export const empty = (): World => ({
   owner: null, threads: [], listed: [], current: null, works: [], questions: [], waiting: { next: 0, items: [] }, curious: { open: null, known: {} },
-  reminders: [], watches: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, paused: false, ledger: null, morning: 0, since: 0,
+  reminders: [], watches: [], reach: [], log: [], held: [], news: [], unread: [], tools: { read: [], act: [] }, views: {}, paused: false, ledger: null, morning: 0, since: 0,
 });
 
 /** This many conversations are kept on the phone, readable without a connection. */
@@ -152,6 +181,9 @@ export async function load(disk: Disk): Promise<World> {
     if (Array.isArray(saved[key])) (world[key] as unknown[]) = (saved[key] as unknown[]).filter((x) => fields(x));
   }
   world.unread = texts(saved.unread);
+  world.views = (fields(saved.views) ?? {}) as World['views'];
+  world.reach = texts(saved.reach);
+  if (typeof saved.told === 'string') world.told = saved.told;
   const tools = fields(saved.tools);
   world.tools = { read: texts(tools?.read), act: texts(tools?.act) };
   const waiting = fields(saved.waiting);

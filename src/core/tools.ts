@@ -29,12 +29,12 @@ export const MEMORY: Tool[] = [
   tool('forget', 'Delete one memory that is wrong or that the user asks you to forget, by the id recall shows with it.', { id: text('The id shown by recall.') }),
 ];
 
-export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents, research, data, converting, making things. When unsure, or when they name a project or a thread, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
+export const START_WORK = tool('start_work', "Give work to Vivianne on the user's computer. You can do two things yourself and must: quick lookups, app actions, reminders and answers never come here. kind code is anything about a codebase or software project: building, fixing or explaining code, its README, tests, commits or pull requests. It waits on a card where they pick how it runs. kind superbot is other long work or work on files there: documents and PDFs, research, data, converting, making things, even if a project was just talked about. When they name a project or a thread for it, or you cannot tell whether it touches code, it is code. It goes on by itself and the result comes back into this conversation. Files the user attached go with it.", {
   kind: { type: 'string', enum: ['code', 'superbot'] },
   title: text('What it is, in a few words.'),
   task: text('The whole job, for someone who has not seen this conversation: what to make, where, and how to know it is right. Keep their own names for projects and files.'),
   project: text('The project or thread they named, in their words. Leave it out if they named none.'),
-  thread: text('Only to go on in a conversation that exists: its id, as find_work gave it. Leave it out for something new.'),
+  thread: text('Only when they ask to go on in a conversation that exists: its id, as find_work gave it. A new request leaves it out, however alike an old one looks.'),
   model: text('Only when they ask for a model by name. work_status lists them.'),
   thinking: { type: 'string', enum: ['off', 'low', 'medium', 'high'], description: 'Only when they say how hard to think.' },
   place: { type: 'string', enum: ['pc', 'cloud'], description: 'Only when they say where.' },
@@ -57,13 +57,19 @@ export const APPS: Tool[] = [
   FIND_APPS,
   USE_APP,
   tool('connect_app', 'Give the user the page where they connect an app that is not connected yet.', { app: text('Its short name, as find_app_tools gave it: gmail.') }),
-  tool('watch', 'Keep an eye on something in an app: this reading tool is run again and again, and you are woken when what it returns has changed. Try it with use_app first. Leave out inputs that differ every time, such as the time now.', {
-    tool: text('A tool that only reads, exactly as find_app_tools gave it.'),
-    args: { type: 'object', description: 'Its inputs, always the same.' },
-    every_minutes: { type: 'integer', description: 'How often: 5 or more. 15 suits most things, 5 what they want to be called about.' },
-    why: text('What the user cares about in it, no narrower than they said it: a mail from Priya about the lease.'),
-    call: { type: 'boolean', description: 'true when they ask to be called about it.' },
-  }, ['tool', 'args', 'every_minutes', 'why']),
+  tool('watch', 'Run a reading tool again and again and tell the user about new items. Try it with use_app first. No inputs that differ every time.', {
+    tool: text('A tool that only reads, as find_app_tools gave it.'),
+    args: { type: 'object', description: 'Its inputs.' },
+    why: text('What they care about, no narrower than they said.'),
+    call: { type: 'boolean', description: 'true: they asked to be called. false: only to be told quietly. Else leave out.' },
+  }, ['tool', 'args', 'why']),
+  tool('what_watches_found', 'Read what something you keep an eye on found lately.', { id: text('The id shown under what you keep.') }),
+  tool('show_result', 'Show what a reading tool just gave, when you were told nothing of it is shown. Say where things are, as dotted paths; the values are read from the result.', {
+    tool: text('The tool, as you used it.'),
+    list: text('Path to the list of things: data.items. Empty when the result is one thing.'),
+    title: text("Path to each one's name, from the thing."),
+    values: { type: 'array', description: 'Up to six more to show.', items: { type: 'object', properties: { label: text('What it is.'), path: text('Path from the thing.'), type: { type: 'string', enum: ['text', 'number', 'money', 'date', 'person', 'status', 'progress', 'link'] } }, required: ['label', 'path'] } },
+  }, ['tool', 'title']),
 ];
 
 export const SEARCH = tool('web_search', 'Search the web. Use it for whatever may have changed or you are not sure of: weather, news, prices, scores, opening hours, facts. Quick; search again with other words if it did not answer.', {
@@ -91,6 +97,7 @@ export const PLANS: Tool[] = [
     call: { type: 'boolean', description: 'true when they ask to be called: you call them then, at any hour, and say it. To call them right now, use in_minutes 0.1.' },
     find_out: { type: 'boolean', description: 'true when it is not only a reminder, but something to look up or do at that time, such as the weather or new mail.' },
   }, ['text']),
+  tool('how_to_reach', 'They said what should or should not ring them, or that you should have called: keep it in their words.', { rule: text('Their rule, with what it is about.') }, ['rule']),
   tool('stop_keeping', 'Stop a reminder or something you keep an eye on, by its id.', { id: text('The id shown under what you keep.') }),
   tool('ask_person', 'Leave a question for the user that work depends on, to be answered when they have time. For something you can ask in your reply, just ask.', { question: text('One question, clear without this conversation.') }),
 ];

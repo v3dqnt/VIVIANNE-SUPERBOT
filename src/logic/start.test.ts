@@ -1,5 +1,5 @@
 import type { Machine } from './jobs';
-import { fit, isCode, modelsFor, named, optionsOf, saysOf, takers } from './start';
+import { fit, isCode, modelsFor, movedTo, named, optionsOf, saysOf, spotOn, takers } from './start';
 
 const pc: Machine = {
   id: 'pc', name: 'Studio PC', cloud: false, live: true, seen_at: 0, supports: ['kind', 'mode', 'project', 'thinking'],
@@ -61,4 +61,13 @@ test('one name in two places is asked about, and the place settles it', () => {
   const two: Machine = { ...pc, seats: [...pc.seats, { id: 'router', name: 'OpenRouter', kind: 'key', models: [{ id: 'openai/big', name: 'Big' }] }] };
   expect(named([two], 'big')).toEqual({ close: ['Big (OpenAI)', 'Big (OpenRouter)'] });
   expect(named([two], 'big openrouter')).toMatchObject({ choice: { seat: 'router' } });
+});
+
+test('a conversation whose computer is gone offers the ones that are on, and none while it is listed', () => {
+  const off = { ...pc, id: 'off', live: false };
+  expect(movedTo([pc, off, cloud], 'gone')).toEqual([pc]);
+  expect(movedTo([pc, off], 'off')).toEqual([]);
+  expect(movedTo([pc], null)).toEqual([]);
+  expect(spotOn({ ...pc, projects: [{ id: 'p1', name: 'site' }] }, 'site')).toEqual({ project: 'p1', name: 'site', thread: null, title: null });
+  expect(spotOn(pc, 'site')).toBeUndefined();
 });

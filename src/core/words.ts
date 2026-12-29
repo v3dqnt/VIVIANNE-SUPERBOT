@@ -36,23 +36,15 @@ export function asked(name: string, at: number, parts: string[]): string {
 /** The one reply that means there is nothing to tell. */
 export const NOTHING = 'NOTHING';
 export const isNothing = (text: string) => !text.trim() || /^\W*nothing\W*$/i.test(text.trim());
-/** What it says begins with this when the phone should ring for it. */
-const CALL = /^\W*CALL:\s*/;
-export const callsFor = (text: string) => CALL.test(text);
-export const withoutCall = (text: string) => text.replace(CALL, '').trim();
-const RING = 'If they would lose something by hearing it an hour later, or they asked to be called about it, begin with CALL: and say it in one or two sentences, to be read aloud to them.';
-const QUIET = `If none of it is worth hearing now, reply with only ${NOTHING}.`;
 
-const ASKED_RING = 'They asked you to call them about this. If it has happened now, begin with CALL: and say it in one or two sentences, to be read aloud to them.';
-
-export const changed = (why: string, before: string, after: string, call = false) =>
-  `Something you keep an eye on has changed. They care about: ${why}\nBefore:\n${before}\nNow:\n${after}\n${call ? ASKED_RING : RING} ${QUIET}`;
+export const changed = (why: string, before: string, after: string, call?: boolean) =>
+  `Something you keep an eye on has changed. They care about: ${why}${call === undefined ? '' : call ? ' (they asked to be called about it)' : ' (they asked to be told quietly)'}\nBefore:\n${before}\nNow:\n${after}`;
 export const finished = (title: string, result: string) =>
-  `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss? ${RING} ${QUIET}\n${result}`;
+  `The work you gave to the computer has ended: ${title}\nThey see its result already, so do not repeat it. Is there a next step it calls for, or something in it they must not miss?\n${result}`;
 export const due = (what: string, call: boolean) =>
   `(The time has come for what they asked you to ${call ? 'call them' : 'remind them'} about: ${what}\n${call ? 'You are calling them now, and they hear your reply when they pick up. ' : ''}If it is something to find out or do, do that now with your tools and tell them the result, such as the temperature itself. If it is only a reminder, remind them kindly in one sentence. Do not repeat their request, and do not set it again.)`;
 export const morning = (day: string) =>
-  `A new day starts for them. ${day} From what you know and keep below, tell them what matters today and in the next days: birthdays, events, deadlines, promises, work that waits. Look in their apps if that helps. Connect things they may not have seen belong together. At most four short lines. ${QUIET}`;
+  `A new day starts for them. ${day} From what you know and keep below, tell them what matters today and in the next days: birthdays, events, deadlines, promises, work that waits. Look in their apps if that helps. Connect things they may not have seen belong together. At most four short lines.`;
 
 /** What bears on a morning, asked of memory. */
 export const AHEAD = 'What is coming up today and this week: birthdays, anniversaries, events, trips, deadlines, goals and routines?';
@@ -85,3 +77,6 @@ export function array(text: string): unknown[] {
     return [];
   }
 }
+
+/** Said when memory did not answer in time, so that its silence is not taken to mean nothing is known. */
+export const UNREACHED = 'Memory could not be reached this time: what you know of them is missing, not empty.';

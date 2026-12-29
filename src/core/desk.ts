@@ -10,8 +10,8 @@ import type { Disk } from './disk';
 import type { MemoryClient } from './memory';
 import type { Places } from './places';
 import type { Bytes, Sarvam } from './sarvam';
-import { type AccountThreads, unsent } from './threads';
-import { empty, type Entry, load, MOST_MESSAGES, MOST_THREADS, type Reminder, saver, type Thread, type World } from './world';
+import { type AccountThreads, trimHistory, unsent } from './threads';
+import { empty, type Entry, load, MOST_THREADS, type Reminder, saver, type Thread, type World } from './world';
 
 /** `call`: ring them. Asked for, it rings at any hour; for something urgent, only while they are up. */
 export type Note = { title: string; body: string; thread: string; call?: 'asked' | 'urgent' };
@@ -133,7 +133,7 @@ export async function openDesk(given: Deps, fresh = false) {
       ...t,
       at: message.at,
       title: t.title || (message.from === 'you' ? message.text.replace(/\s+/g, ' ').trim().slice(0, 80) : ''),
-      messages: [...t.messages, message].slice(-MOST_MESSAGES),
+      messages: trimHistory([...t.messages, message]),
     }));
     if (!closed && id === world.current) deps.chat.add(message);
     return message;

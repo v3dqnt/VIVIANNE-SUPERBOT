@@ -10,7 +10,7 @@ export type Deed =
   | { do: 'beside'; request: string; history: string; thread: string; begins: boolean }
   | { do: 'note'; thread: string; asked: string; result: string }
   | { do: 'learn'; facts: unknown[]; lines: string[] };
-export type Reply = { text?: string; failed?: boolean; asks?: string; standing?: string; recalled?: string };
+export type Reply = { text?: string; failed?: boolean; asks?: string; standing?: string; recalled?: string; /** It could not be asked. */ unreached?: boolean };
 /** The service keeps what the clock on the wall showed, so that a day is the person's day. */
 const utc = (wall: number) => wall + new Date(wall).getTimezoneOffset() * 60_000;
 
@@ -86,8 +86,11 @@ export async function memoryClient({ owner, call, disk, uuid, now = Date.now }: 
     /** Kept on the phone first, then sent. `null`: it is waiting for a connection. */
     async write(part: Part, deeds: Deed[], /** When it was said, if not now. */ at?: number): Promise<(Reply | null)[] | null> {
       if (closed) return null;
+      if (queue.length >= MOST) {
+        return deeds.map(() => ({ failed: true, text: 'The phone’s memory queue is full. Connect to sync it before adding more.' }));
+      }
       const made = list(part, deeds, at);
-      queue = [...queue, made].slice(-MOST);
+      queue = [...queue, made];
       await save();
       const answer = new Promise<(Reply | null)[] | null>((done) => told.set(made.id, done));
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -109,7 +112,7 @@ export async function memoryClient({ owner, call, disk, uuid, now = Date.now }: 
     },
 
     /** What goes beside a request. Answering without it is better than waiting for it. */
-    beside: (deed: Omit<Extract<Deed, { do: 'beside' }>, 'do'>) => read('life', { do: 'beside', ...deed }, BESIDE_MS).catch(() => null),
+    beside: (deed: Omit<Extract<Deed, { do: 'beside' }>, 'do'>) => read('life', { do: 'beside', ...deed }, BESIDE_MS).catch((): Reply => ({ unreached: true })),
 
     async known(part: Part): Promise<Known> {
       const { facts, fact_count: count } = await call<{ facts: Fact[]; fact_count: number }>('GET', `/v1/memory/${part}`);
