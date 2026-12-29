@@ -59,12 +59,12 @@ test('by day, paused, or with no steps to spend, nothing is got ready', async ()
 
 test('the morning look hears of it, and reading what was prepared marks the turn as outside', async () => {
   const memory = { flush: async () => {}, waiting: () => 0, trouble: () => null, beside: async () => null, write: async () => [] };
-  const { bot, clock, asked } = await start(['No.', 'NOTHING', GUESS, 'A form is due.', 'NOTHING', 'NOTHING', { calls: [['what_was_prepared', {}]] }, 'A form is due.'], { memory: () => memory as never });
+  const { bot, clock, asked } = await start(['No.', GUESS, 'A form is due.', 'NOTHING', 'NOTHING', { calls: [['what_was_prepared', {}]] }, 'A form is due.'], { memory: () => memory as never });
   clock.now = night;
   await bot.tick();
   clock.now = new Date(2026, 11, 26, 9).getTime();
   await bot.tick();
-  expect(JSON.stringify(asked.at(-1)!.talk)).toContain('say in one line what is ready');
+  expect(JSON.stringify(asked.at(-1)!.talk)).toContain('A new day starts for them');
   await bot.send({ text: 'Any mail from the bank?' });
   const thread = bot.world().threads.find((t) => t.id === bot.world().current)!;
   expect(thread.messages.at(-1)!.outside).toBe(2);
@@ -84,7 +84,7 @@ test('the night asks for an answer and not a verdict, and old answers are not of
 test('cards from the night are pinged in the morning even when the model would keep quiet', async () => {
   const memory = { flush: async () => {}, waiting: () => 0, trouble: () => null, beside: async () => null, write: async () => [] };
   const quiet = '{"tell":"quiet","why":"nothing","say":""}';
-  const { bot, notes, clock, asked } = await start(['No.', 'NOTHING', '["Move my gym?"]', act, quiet], { memory: () => memory as never });
+  const { bot, notes, clock, asked } = await start(['No.', '["Move my gym?"]', act, quiet], { memory: () => memory as never });
   clock.now = night;
   await bot.tick();
   notes.length = 0;

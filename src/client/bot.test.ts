@@ -173,6 +173,32 @@ test('a cloud machine is answered yes without the person, once for each thing it
   expect([...said]).not.toContain('Waiting for your answer');
 });
 
+test('overlapping polls cannot reopen a finished job for approval', async () => {
+  let release!: (value: unknown) => void;
+  let started!: () => void;
+  const firstStarted = new Promise<void>((done) => (started = done));
+  const delayed = new Promise<unknown>((done) => (release = done));
+  let polls = 0;
+  const job = { id: 'j', chat: 'c', worker: 'w', error: '', created_at: 1, updated_at: 1 };
+  const order = JSON.stringify({ id: 'j', text: 'work' });
+  const events = [{ seq: 1, kind: 'ask', body: { ask: 'q', title: 'Run', detail: 'Run', always: '' } }];
+  const call = async (_method: string, path: string): Promise<unknown> => {
+    if (path === '/v1/workers') return { workers: [{ id: 'w', name: 'PC', cloud: false, live: true }] };
+    if (path === '/v1/jobs') return { jobs: [{ ...job, status: 'running' }] };
+    if (++polls === 1) {
+      started();
+      return delayed;
+    }
+    return { ...job, status: 'done', order, events };
+  };
+  const bot = botClient(call as never, {} as never, 1);
+  const slow = bot.approvals();
+  await firstStarted;
+  await expect(bot.approvals()).resolves.toEqual([]);
+  release({ ...job, status: 'running', order, events });
+  await expect(slow).resolves.toEqual([]);
+});
+
 test('a signature is the one the computer checks', () => {
   // `work/secrets.rs` in the desktop's repository holds itself to the same one.
   expect(mac('viv-job\n{"id":"a"}')).toBe('p.d02124ae3e2ed7770610bff63d3d37a6a0c60f88c5cda8c6b33e4a41ae23a084e537f1533c67ff7d8a3b4886f71b783503bb50bb3dcee2e7f2c26cc3bf8f2a0b');

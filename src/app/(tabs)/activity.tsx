@@ -128,10 +128,10 @@ function lookOf(d: Did): [IconName, Hue | undefined] {
 
 type Looked = Awaited<ReturnType<ReturnType<typeof useApp>['bot']['lookBack']>>;
 const LOOKED: Record<Looked, { text: string; tone: 'ink' | 'muted' | 'warning' }> = {
-  asked: { text: 'It asked you about one change in the chat. Nothing changes until you answer there.', tone: 'ink' },
+  asked: { text: 'Your summary of yesterday and today is in chat.', tone: 'ink' },
   quiet: { text: 'It found nothing to change today.', tone: 'muted' },
   held: { text: 'It has a question for you. It is quiet at night, so you hear it in the morning.', tone: 'muted' },
-  nothing: { text: 'Nothing to look back on yet today. Ask it something first.', tone: 'muted' },
+  nothing: { text: 'There are no recent records to summarize yet.', tone: 'muted' },
   paused: { text: 'It is paused, so it does not look back. Resume it below first.', tone: 'warning' },
   'no-key': { text: 'It needs your Sarvam key to think. Add it in Settings.', tone: 'warning' },
   failed: { text: 'It could not look back just now. It tries again by itself, or you can try again.', tone: 'warning' },
@@ -155,14 +155,14 @@ function LookBack({ now }: { now: number }) {
   };
   return (
     <Section title="Looking back">
-      <Row icon="clock" title={when} detail={lastly ? `Last, ${nameOf(lastly.at, now).toLowerCase()} at ${clock(lastly.at)}: ${lastly.detail}` : 'It asks about one change to how it works for you, and changes nothing until you answer.'} />
+      <Row icon="clock" title={when} detail={lastly ? `Last, ${nameOf(lastly.at, now).toLowerCase()} at ${clock(lastly.at)}: ${lastly.detail}` : 'The evening review may suggest one change. You can request a summary whenever you want.'} />
       <View style={{ padding: 16, gap: 12 }}>
         {!!came && (
           <T tone={LOOKED[came].tone} accessibilityLiveRegion="polite">
             {LOOKED[came].text}
           </T>
         )}
-        <Button label={busy ? 'Looking back…' : 'Look back at today now'} icon="search" disabled={busy} onPress={() => void look()} />
+        <Button label={busy ? 'Preparing summary…' : 'Summarize yesterday and today'} icon="search" disabled={busy} onPress={() => void look()} />
       </View>
     </Section>
   );

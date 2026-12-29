@@ -64,28 +64,32 @@ export async function say(sarvam: Sarvam, text: string, { wanted, known }: Tongu
   if (mine !== turn) return true;
   let uri = `data:audio/mpeg;base64,${audio}`;
   let file: File | null = null;
-  if (Platform.OS !== 'web') {
-    const folder = new Directory(Paths.cache, 'said');
-    folder.create({ intermediates: true, idempotent: true });
-    file = new File(folder, `${mine}.mp3`);
-    file.create({ overwrite: true });
-    await file.write(fromBase64(audio));
-    uri = file.uri;
+  try {
+    if (Platform.OS !== 'web') {
+      const folder = new Directory(Paths.cache, 'said');
+      folder.create({ intermediates: true, idempotent: true });
+      file = new File(folder, `${mine}.mp3`);
+      file.create({ overwrite: true });
+      await file.write(fromBase64(audio));
+      uri = file.uri;
+    }
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    if (mine !== turn) return true;
+    await new Promise<void>((done) => {
+      const player = createAudioPlayer(uri);
+      const end = () => {
+        if (playing?.player !== player) return;
+        playing = null;
+        silence(player);
+        done();
+      };
+      playing = { player, end };
+      player.addListener('playbackStatusUpdate', (now) => now.didJustFinish && end());
+      player.play();
+    });
+    return true;
+  } finally {
+    // An interrupted or failed playback must not leave spoken text on disk.
+    if (file?.exists) file.delete();
   }
-  await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-  if (mine !== turn) return true;
-  await new Promise<void>((done) => {
-    const player = createAudioPlayer(uri);
-    const end = () => {
-      if (playing?.player !== player) return;
-      playing = null;
-      silence(player);
-      done();
-    };
-    playing = { player, end };
-    player.addListener('playbackStatusUpdate', (now) => now.didJustFinish && end());
-    player.play();
-  });
-  if (file?.exists) file.delete();
-  return true;
 }

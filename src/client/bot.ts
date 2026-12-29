@@ -101,9 +101,12 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     const after = had?.events.at(-1)?.seq ?? 0;
     const { order, events, ...job } = await call<Job & { order: string; events: JobEvent[] }>('GET', `/v1/jobs/${id}?after=${after}`);
     // Two reads can cross; an event counts once.
-    const now = known.get(id)?.events ?? [];
+    const current = known.get(id);
+    const now = current?.events ?? [];
     const last = now.at(-1)?.seq ?? 0;
-    const next = { job, order: JSON.parse(order) as Order, events: [...now, ...events.filter((e) => e.seq > last)] };
+    // A slower poll must not roll a finished or newer job back to an earlier state.
+    const newer = current && (isOver(current.job.status) || current.job.updated_at > job.updated_at);
+    const next = { job: newer ? current.job : job, order: newer ? current.order : JSON.parse(order) as Order, events: [...now, ...events.filter((e) => e.seq > last)] };
     known.set(id, next);
     return next;
   }
@@ -306,8 +309,9 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
 
     async approvals(): Promise<JobApproval[]> {
       const open = (await list()).filter((j) => j.status === 'running');
+      if (open.length) await look();
       const all = await Promise.all(open.map((j) => read(j.id)));
-      return all.filter((k) => !nameOf(k.job.worker)?.cloud).flatMap((k) =>
+      return all.filter((k) => k.job.status === 'running' && nameOf(k.job.worker) && !nameOf(k.job.worker)?.cloud).flatMap((k) =>
         hear(k.events, false).asks.map((ask): JobApproval => ({ kind: 'job', id: `${k.job.id}/${ask.ask}`, ask, for: k.order.text, where: nameOf(k.job.worker)?.name ?? 'your computer' })),
       );
     },

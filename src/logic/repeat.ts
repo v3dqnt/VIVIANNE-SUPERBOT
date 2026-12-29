@@ -9,12 +9,18 @@ const MOST_DAYS = 400;
 /** The next time after `now` that one set for `at` comes again. Same hour and minute, so a clock change keeps the hour. */
 export function nextAt(at: number, every: Every, now: number): number {
   const next = new Date(at);
+  const time = [next.getHours(), next.getMinutes(), next.getSeconds(), next.getMilliseconds()] as const;
   if (now - at > MOST_DAYS * 86_400_000) {
     const today = new Date(now);
     next.setFullYear(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   }
   const weekend = () => every === 'weekday' && (next.getDay() === 0 || next.getDay() === 6);
-  do next.setDate(next.getDate() + 1);
+  // A nonexistent time during a spring clock change can move the Date forward.
+  // Restore the requested wall time on each subsequent day.
+  do {
+    next.setDate(next.getDate() + 1);
+    next.setHours(...time);
+  }
   while (next.getTime() <= now || weekend());
   return next.getTime();
 }

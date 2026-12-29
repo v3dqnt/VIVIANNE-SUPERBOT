@@ -74,7 +74,10 @@ function Talking({ bot, sarvam, language, first, muted, doing, setDoing, onStart
       if (over) return null;
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
-      if (over) return null;
+      if (over) {
+        await recorder.stop().catch(() => {});
+        return null;
+      }
       recorder.record();
       setDoing('listening');
       const from = Date.now();

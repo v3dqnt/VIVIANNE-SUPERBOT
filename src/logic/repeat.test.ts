@@ -21,6 +21,11 @@ test('one set long ago does not loop for ever', () => {
   expect(nextAt(at(2001, 1, 1, 7, 30), 'day', at(2026, 12, 28, 9))).toBe(at(2026, 12, 29, 7, 30));
 });
 
+test('a skipped clock-change day does not shift the following day’s time', () => {
+  // In zones with a spring gap on this date, 02:30 may become 03:30.
+  expect(nextAt(at(2027, 3, 13, 2, 30), 'day', at(2027, 3, 14, 4))).toBe(at(2027, 3, 15, 2, 30));
+});
+
 test('once it came, a plain one goes and one that comes again moves to its next time, in order', () => {
   const list = [
     { id: 'a', at: at(2026, 12, 28), every: 'day' as const },

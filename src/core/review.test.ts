@@ -85,20 +85,18 @@ test('with the switch off in Settings it does not look back in the evening', asy
   expect(bot.world().review).toBe(0);
 });
 
-test('they can ask for the look back now, at any hour, and hear what came of it', async () => {
-  const { bot, asked, clock } = await start([PROPOSAL, 'NOTHING'], { hour: 12, more: { review: () => false } });
+test('an on-demand look back shares yesterday and today in the chat', async () => {
+  const summary = 'Yesterday you asked for a reminder. Today you have a meeting.';
+  const { bot, asked, clock } = await start([summary, summary], { hour: 12, more: { review: () => false } });
   expect(await bot.lookBack()).toBe('asked');
   expect(asked).toHaveLength(1);
-  expect(asked[0]!.talk[1]!.content).toContain('The day is ending for them');
-  expect(bot.world().questions).toMatchObject([{ kind: 'asked', text: PROPOSAL }]);
+  expect(asked[0]!.talk[0]!.content).toContain('Summarize yesterday and today');
+  expect(last(bot).text).toBe(summary);
   expect(bot.world().review).toBe(clockOf(clock.now).day);
-  // Asked for again the same day, it looks again.
-  expect(await bot.lookBack()).toBe('quiet');
-  expect(asked).toHaveLength(2);
-  expect(asked[1]!.talk[1]!.content).not.toContain('Looked back at the day');
+  expect(await bot.lookBack()).toBe('asked');
 });
 
-test('a look back asked for says why it could not, and what it looked back at excludes its own looks', async () => {
+test('look back reports unavailable, paused and failed states', async () => {
   const empty = await start([], { hour: 12, log: false, only: [{ id: 'r', at: at(11), title: 'Looked back at the day', detail: 'Told you.', state: 'done' }] });
   expect(await empty.bot.lookBack()).toBe('nothing');
   const paused = await start([], { hour: 12 });
@@ -108,9 +106,4 @@ test('a look back asked for says why it could not, and what it looked back at ex
   expect(await keyless.bot.lookBack()).toBe('no-key');
   const failing = await start([new Error('offline')], { hour: 12 });
   expect(await failing.bot.lookBack()).toBe('failed');
-  // It waits, and is looked at again by itself.
-  expect(failing.bot.world().news.map((n) => n.key)).toEqual(['review']);
-  const late = await start([PROPOSAL], { hour: 23 });
-  expect(await late.bot.lookBack()).toBe('held');
-  expect(late.asked).toHaveLength(1);
 });
