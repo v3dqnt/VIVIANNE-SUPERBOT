@@ -14,6 +14,8 @@ The desktop app's look, on a phone. Its `DESIGN.md` is the source; this lists wh
   reduced motion.
 - **Colour:** near-black and silver (`src/ui/palette.ts`). Yellow, red and green only for needs you, danger and done.
   Every text colour reads at 4.5:1 or better on every surface, by test.
+  Three muted hues say what a thing is, always as an icon on its faint wash (`Tile`): blue for work being done, violet for
+  what it watches, remembers or reaches, teal for reminders and calls. Talk stays silver. Apps keep their own colours.
 - **Type:** Quicksand, one scale (`TYPE` in `src/ui/kit.tsx`), a family per weight. JetBrains Mono, bundled, only for
   code and what will run: a phone whose letters were changed has no fixed-width one of its own.
 - **Shape:** 24 on cards, 16 on buttons, round for icon buttons. Touch targets are 48 or more.

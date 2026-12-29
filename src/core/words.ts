@@ -77,3 +77,6 @@ export function array(text: string): unknown[] {
     return [];
   }
 }
+
+/** Said when memory did not answer in time, so that its silence is not taken to mean nothing is known. */
+export const UNREACHED = 'Memory could not be reached this time: what you know of them is missing, not empty.';

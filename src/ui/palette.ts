@@ -14,6 +14,10 @@ export type Palette = {
   success: string;
   warning: string;
   danger: string;
+  /** What a thing is, not how it stands: work being done, an eye kept on something, a time it was asked for. */
+  work: string;
+  watch: string;
+  time: string;
   /** A switch that is on: what it runs in, and the knob. */
   track: string;
   knob: string;
@@ -63,6 +67,9 @@ export const dark: Palette = {
   success: '#6fbf8e',
   warning: '#f2c94c',
   danger: '#e5687a',
+  work: '#85acec',
+  watch: '#b7a2ea',
+  time: '#6cc3b9',
   track: '#74777c',
   knob: '#f4f5f6',
 };
@@ -90,6 +97,9 @@ function lightPalette(): Palette {
     success: status('#30d158'),
     warning: status('#ff9f0a'),
     danger: status('#ff453a'),
+    work: status('#2f6fd6'),
+    watch: status('#7a52c7'),
+    time: status('#0f8479'),
     track: '#5b5f66',
     knob: '#ffffff',
   };

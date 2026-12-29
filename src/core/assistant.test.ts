@@ -564,7 +564,7 @@ test('what they asked to be called about rings, whatever it said unasked that da
   for (let i = 0; i < chatter.length; i++) await next(16 * 60_000);
   bot.stopKeeping(bot.world().watches[0]!.id);
   await bot.send({ text: 'Watch our servers and call me' });
-  expect(bot.world().watches).toMatchObject([{ call: true, every_minutes: 5 }]);
+  expect(bot.world().watches).toMatchObject([{ call: true, every_minutes: 1 }]);
   notes.length = 0;
   await next(6 * 60_000);
   expect(notes).toMatchObject([{ body: 'The servers are down.', call: 'asked' }]);
