@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native';
 
 import type { Chain, Reminder } from '../core/world';
 import { resting, waitsFor } from '../logic/chains';
-import { Back, Button, Row, Screen, Section, T } from '../ui/kit';
+import { Back, Button, Field, Row, Screen, Section, T } from '../ui/kit';
 import { useWhileOpen } from '../ui/live';
 import { useApp, useWorld } from '../ui/state';
 
@@ -50,16 +50,49 @@ export default function Chains() {
   const reminders = useWorld((w) => w.reminders);
   const [now, setNow] = useState(Date.now);
   const [problem, setProblem] = useState('');
+  const [trigger, setTrigger] = useState('');
+  const [steps, setSteps] = useState('');
+  const [sending, setSending] = useState(false);
   useWhileOpen(useCallback(async () => setNow(Date.now()), []));
   const open = (thread: string) =>
     void bot.open(thread).then(
       () => router.navigate('/'),
       () => setProblem('That conversation is not on this phone any more. The chain still runs.'),
     );
+  const create = async () => {
+    const when = trigger.trim();
+    const plan = steps.split(/\r?\n/).map((line) => line.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
+    if (!when || !plan.length || plan.length > 5 || plan.some((step) => step.length > 300)) {
+      setProblem('Add a trigger and one to five steps, one per line and up to 300 characters each.');
+      return;
+    }
+    setSending(true);
+    setProblem('');
+    try {
+      const request = 'Set up a chain when ' + when + '. Run these steps in order: ' + plan.map((step, i) => (i + 1) + '. ' + step).join('; ') + '. Ask if the trigger or timing is unclear. Confirm only after the chain is saved.';
+      await bot.send({ text: request });
+      setTrigger('');
+      setSteps('');
+      router.navigate('/');
+    } catch {
+      setProblem('Could not send this chain request. Your draft is still here.');
+    } finally {
+      setSending(false);
+    }
+  };
   return (
     <Screen>
       <Back title="Chains" />
       <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 32, gap: 28 }}>
+        <Section title="Create a chain">
+          <View style={{ padding: 20, gap: 12 }}>
+            <T tone="muted">Choose an event or time, then list what should happen. The bot will set it up in chat and ask about missing details.</T>
+            <Field accessibilityLabel="When this chain starts" placeholder="When should it start?" maxLength={200} value={trigger} onChangeText={setTrigger} />
+            <Field accessibilityLabel="Chain steps" placeholder={'First step\nSecond step'} multiline maxLength={1500} style={{ minHeight: 112, textAlignVertical: 'top' }} value={steps} onChangeText={setSteps} />
+            <T type="small" tone="muted">One step per line, up to five. Actions that change an app still need your approval.</T>
+            <Button label={sending ? 'Sending…' : 'Set up in chat'} kind="primary" disabled={sending || !trigger.trim() || !steps.trim()} onPress={() => void create()} />
+          </View>
+        </Section>
         {!!problem && (
           <T tone="warning" style={{ paddingHorizontal: 8 }} accessibilityLiveRegion="polite">
             {problem}
@@ -72,7 +105,7 @@ export default function Chains() {
           <View style={{ paddingHorizontal: 8, gap: 12 }}>
             <T type="heading">Nothing yet</T>
             <T tone="muted">A chain is a few steps that run one after another once something happens. Each step waits for the one before, and whatever acts on your apps still waits for your yes.</T>
-            <T tone="muted">Try saying: When my salary comes in, remind me to pay rent, then an hour later ask me if it went.</T>
+            <T tone="muted">You can also describe a chain directly in chat.</T>
           </View>
         )}
       </ScrollView>

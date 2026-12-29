@@ -1,7 +1,8 @@
 import { permitted } from './permissions';
 import { type Bot, DEFAULT, paused, perDay, policy, problems } from '../bot/bot';
 import { Curious } from '../bot/curious';
-import { maySpeak, QUIET_TO } from '../bot/pacing';
+import { CURIOSITY, curiosityOf } from './curiosity';
+import { maySpeak, QUIET_FROM, QUIET_TO } from '../bot/pacing';
 import { outside, system } from '../bot/prompt';
 import type { Json } from '../bot/rust';
 import type { Unattended, Verdict } from '../bot/unattended';
@@ -24,7 +25,7 @@ import { proposal } from './proposals';
 import { FIND_APPS, MEMORY, PLANS, PROPOSE, START_WORK, USE_APP } from './tools';
 import { keeping, type Turns } from './turns';
 import { type How, VERDICT, verdictOf } from './verdict';
-import { AHEAD, answerOf, chained, changed, due, finished, isNothing, LOOKING_BACK, morning, remindedThen, review, self, stepBefore, stamp, SUBJECTS, today, UNREACHED } from './words';
+import { AHEAD, answerOf, chained, changed, due, finished, isNothing, LOOKING_BACK, morning, remindedThen, review, self, stepBefore, stamp, SUMMARY, today, UNREACHED } from './words';
 
 const ID = 'superbot';
 const MORNING = 'Looked at the day ahead';
@@ -242,7 +243,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       const me = bot(!!chain);
       const beside = await deps.memory()?.beside({ request: about, history: '', thread, begins: true });
       const talk: Line[] = [
-        { role: 'system', content: [system(me), night ? '' : VERDICT, today(deps.now()), keeping(desk), night ? '' : reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
+        { role: 'system', content: [system(me), night ? '' : VERDICT, about === AHEAD ? 'For this morning brief, return a ping with the actual short brief in say, including relevant scheduled items. If there is no reliable information, say that briefly.' : '', today(deps.now()), keeping(desk), night ? '' : reaching(), beside?.unreached && UNREACHED, beside?.standing, beside?.recalled].filter(Boolean).join('\n\n') },
         { role: 'user', content: trigger },
       ];
       while (run.takeStep()) {
@@ -317,11 +318,11 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     } else if (halt?.verdict !== 'Paused') {
       // What they chose for this holds: the model only judges whether there is anything to say.
       const cards = nightCards(title);
-      const how: How = verdict.how === 'quiet' && !cards ? 'quiet' : cards ? 'ping' : asked === undefined ? verdict.how : asked ? 'call' : 'ping';
+      const how: How = title === MORNING && (clockOf(deps.now()).minute < 12 * 60 || cards > 0) ? 'ping' : verdict.how === 'quiet' && !cards ? 'quiet' : cards ? 'ping' : asked === undefined ? verdict.how : asked ? 'call' : 'ping';
       // With nothing to show, it is still said that something came.
       const waiting = cards === 1 ? '1 suggestion waits for your yes.' : `${cards} suggestions wait for your yes.`;
       // A verdict of quiet has no words for them, so these are the app's own.
-      let said = how === 'quiet' ? '' : cards && verdict.how === 'quiet' ? waiting : verdict.say || plainly(about);
+      let said = how === 'quiet' ? '' : cards && verdict.how === 'quiet' ? waiting : title === MORNING && (!verdict.say || verdict.how === 'quiet') ? morningFallback() : verdict.say || plainly(about);
       if (translates(deps.language()) && how !== 'quiet' && said) said = (await written(sarvam, said, deps.language())).text;
       delivered = deliver(thread, said, how, asked, watched ? about : undefined, undefined, ask);
       const done_ = how === 'quiet' ? 'Kept quiet' : !delivered ? 'Kept for later' : how === 'call' ? 'Called you' : 'Pinged you';
@@ -388,6 +389,10 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       desk.log(r.text, r.call ? 'Called you.' : 'Reminded you.', failed ? 'failed' : 'done', into);
       came(r, failed ? r.text : text);
       return failed ? null : text;
+    }).catch((error: unknown) => {
+      // A rejected run must not permanently prevent this reminder from retrying.
+      arriving.delete(id);
+      throw error;
     });
     arriving.set(id, { at: r.at, going });
     return going;
@@ -522,10 +527,10 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
   function day() {
     const { day: now, minute } = clockOf(deps.now());
     const world = desk.world();
-    if (minute < QUIET_TO || world.morning >= now || stopped() || !deps.sarvam()) return;
+    if (minute < QUIET_TO || minute >= QUIET_FROM || world.morning >= now || stopped() || !deps.sarvam()) return;
     if (!deps.memory() && !world.watches.length && !world.reminders.length && !world.placed.length) return;
     desk.set({ morning: now });
-    tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + nights.told(now), about: AHEAD, title: MORNING });
+    tell({ key: 'morning', at: deps.now(), thread: world.current ?? '', trigger: morning(today(deps.now())) + '\n' + outside('dated records', briefRecords()) + nights.told(now), about: AHEAD, title: MORNING });
   }
 
   /**
@@ -548,22 +553,77 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     return 'started';
   }
 
-  function curious() {
+  function morningFallback() {
+    const { day } = clockOf(deps.now());
+    const dueToday = desk.world().reminders.filter((r) => clockOf(r.at).day === day).slice(0, 4);
+    const recorded = desk.world().log.filter((entry) => clockOf(entry.at).day === day - 1 && entry.state === 'done' && entry.title !== LOOKED_BACK).slice(-3);
+    const yesterday = recorded.length ? 'Yesterday, recorded: ' + recorded.map((entry) => entry.title).join('; ') + '.' : 'Yesterday: no confirmed activity in my records.';
+    const today = dueToday.length ? 'Today’s reminders: ' + dueToday.map((r) => `${stamp(r.at).slice(11)} ${r.text}`).join('; ') + '.' : 'Today: no confirmed plans in my records.';
+    return yesterday + ' ' + today;
+  }
+
+  /** Dated records for a brief. Reminders are plans, never proof of completion. */
+  function briefRecords() {
+    const { day } = clockOf(deps.now());
+    const world = desk.world();
+    const inRange = (at: number) => {
+      const d = clockOf(at).day;
+      return d >= day - 1 && d <= day;
+    };
+    return [
+      ...world.log.filter((e) => inRange(e.at) && e.title !== LOOKED_BACK).slice(0, 40).map((e) => `${stamp(e.at)} Activity (${e.state}): ${e.title}. ${e.detail}`),
+      ...world.threads.flatMap((t) => t.messages).filter((m) => m.from === 'you' && m.text && inRange(m.at)).sort((a, b) => b.at - a.at).slice(0, 20).map((m) => `${stamp(m.at)} You said: ${m.text.slice(0, 500)}`),
+      ...world.reminders.filter((r) => clockOf(r.at).day === day).map((r) => `${stamp(r.at)} Scheduled reminder: ${r.text}`),
+    ].join('\n');
+  }
+
+  let considering = false;
+  let consideredAt = 0;
+  async function curious() {
     const world = desk.world();
     const last = Math.max(0, ...world.threads.map((t) => t.at));
-    if (stopped() || !deps.memory() || !last || deps.now() - last < SETTLED_MS || world.questions.some((q) => q.kind !== 'connect' && q.kind !== 'place')) return;
-    const asking = new Curious(world.curious.open, { ...world.curious.known });
-    const next = SUBJECTS.find(([subject]) => !(subject in asking.known));
-    if (!next) return;
-    const [subject, question] = next;
-    if (!desk.limits((ledger, today_, minute) => asking.ask(subject, question, ledger, today_, minute, perDay(bot())))) return;
-    const thread = desk.here();
-    const { id } = desk.say(thread, question);
-    desk.set({
-      curious: { open: asking.open, known: { ...asking.known } },
-      questions: [...desk.world().questions, { kind: 'curious', subject, id, thread, at: deps.now(), text: question }],
-    });
-    if (deps.looking() !== thread) deps.notify({ title: 'Superbot', body: question, thread });
+    const memory = deps.memory();
+    const sarvam = deps.sarvam();
+    const { minute } = clockOf(deps.now());
+    if (considering || consideredAt === last || stopped() || !memory || !sarvam || !last || deps.now() - last < SETTLED_MS || deps.now() - last > 6 * 60 * 60_000 || minute < QUIET_TO || minute >= QUIET_FROM || world.curious.open || world.questions.some((q) => q.kind !== 'connect' && q.kind !== 'place')) return;
+    const lines = world.threads.flatMap((t) => t.messages).filter((m) => m.text && !m.streaming).sort((a, b) => a.at - b.at).slice(-16).map((m) => `${m.from}: ${m.text.slice(0, 600)}`).join('\n');
+    if (!lines) return;
+    const reserved = desk.limits((ledger, day) => ledger.reserve(day, Math.min(bot().daily_steps, ledger.used(day) + 1)));
+    if (!reserved) return;
+    considering = true;
+    let used = false;
+    try {
+      await desk.save();
+      const context = await memory.beside({ request: 'What is already known about this person that bears on their recent conversations? Identify any relevant facts and previous questions.', history: lines.slice(-6000), thread: desk.here(), begins: false });
+      if (!context || context.unreached || context.failed || stopped() || desk.closed()) return;
+      used = true;
+      const activeOwner = world.keptBots.find((b) => b.thread === world.current)?.id ?? 'prime';
+      const profile = deps.ownerName?.();
+      const saved = (world.botFacts ?? []).filter((f) => f.owner === activeOwner && f.about === 'me').slice(-20).map((f) => f.text);
+      const thought = await sarvam.think(bot().model, [
+        { role: 'system', content: CURIOSITY },
+        { role: 'user', content: outside('recent conversation and memory', [lines, profile && 'Account display name: ' + profile, ...saved, context.standing, context.recalled, JSON.stringify(world.curious.known)].filter(Boolean).join('\n')) },
+      ], []);
+      consideredAt = last;
+      const next = curiosityOf(thought.text);
+      const current = desk.world();
+      if (!next || stopped() || desk.closed() || current.curious.open || current.questions.some((q) => q.kind !== 'connect' && q.kind !== 'place') || Math.max(0, ...current.threads.map((t) => t.at)) !== last) return;
+      const asking = new Curious(current.curious.open, { ...current.curious.known });
+      if (!desk.limits((ledger, day, minute) => asking.ask(next.subject, next.question, ledger, day, minute, perDay(bot())))) return;
+      const thread = desk.here();
+      const { id } = desk.say(thread, next.question);
+      desk.set({
+        curious: { open: asking.open, known: { ...asking.known } },
+        questions: [...desk.world().questions, { kind: 'curious', subject: next.subject, id, thread, at: deps.now(), text: next.question }],
+      });
+      if (deps.looking() !== thread) deps.notify({ title: 'Superbot', body: next.question, thread });
+    } catch {
+      // A failed memory or model request supplies no basis for a question.
+    } finally {
+      if (!used) desk.limits((ledger) => ledger.refund(reserved));
+      considering = false;
+      await desk.save();
+    }
   }
 
   return {
@@ -581,7 +641,7 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
       await think();
       const sarvam = deps.sarvam();
       if (sarvam) await nights.night(sarvam).catch(() => {});
-      curious();
+      await curious();
     },
     /** Work ended: is there something they should do about it? */
     async ended(id: string) {
@@ -625,15 +685,29 @@ export function unasked(desk: Desk, hands: Hands, turns: Turns) {
     used: () => desk.limits((ledger, now) => ledger.used(now)),
     /** They asked for the look back now. What came of it, as Activity shows it. */
     async lookBack(): Promise<'asked' | 'quiet' | 'held' | 'nothing' | 'paused' | 'no-key' | 'failed'> {
-      const started = evening(true);
-      if (started !== 'started') return started === 'not-yet' ? 'nothing' : started;
-      const waits = () => desk.world().news.some((n) => n.key === 'review');
-      await think();
-      // A look already under way had not seen it yet.
-      if (waits()) await think();
-      if (waits()) return 'failed';
-      const said = desk.world().log.find((e) => e.title === LOOKED_BACK)?.detail;
-      return said?.startsWith('Pinged you') ? 'asked' : said?.startsWith('Kept for later') ? 'held' : 'quiet';
+      if (stopped()) return 'paused';
+      const sarvam = deps.sarvam();
+      if (!sarvam) return 'no-key';
+      const records = briefRecords();
+      let context;
+      try {
+        context = await deps.memory()?.beside({ request: 'Summarize what is known about yesterday and today, including events, commitments and unfinished work.', history: records.slice(0, 6000), thread: desk.here(), begins: true });
+        if (!records && !context?.standing && !context?.recalled) return 'nothing';
+        const thought = await sarvam.think(bot().model, [
+          { role: 'system', content: [SUMMARY, today(deps.now()), context?.unreached && UNREACHED].filter(Boolean).join('\n') },
+          { role: 'user', content: outside('dated records and memory', [records, context?.standing, context?.recalled].filter(Boolean).join('\n')) },
+        ], []);
+        if (!thought.text.trim() || thought.calls.length) return 'failed';
+        if (stopped() || desk.closed()) return 'paused';
+        const thread = desk.here();
+        desk.say(thread, thought.text.trim(), { outside: 2 });
+        desk.set({ review: clockOf(deps.now()).day });
+        desk.log(LOOKED_BACK, 'Shared your summary of yesterday and today.', 'done', thread);
+        await desk.save();
+        return 'asked';
+      } catch {
+        return 'failed';
+      }
     },
   };
 }

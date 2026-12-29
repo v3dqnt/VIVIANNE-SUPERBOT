@@ -241,7 +241,7 @@ test('paused, or with limits that cannot be read, it does nothing unasked', asyn
 
 test('it gets to know the person one question at a time, and the answer goes on in the conversation', async () => {
   const memory = fakeMemory();
-  const { bot, clock } = await start(['Hello.', 'NOTHING', 'Nice to meet you, Asha.'], { memory: () => memory.client });
+  const { bot, clock } = await start(['Hello.', 'NOTHING', '{"subject":"name","question":"What should I call you?"}', 'Nice to meet you, Asha.'], { memory: () => memory.client });
   await bot.send({ text: 'Hi' });
   await bot.tick();
   expect(bot.world().questions).toEqual([]); // They are still talking.
@@ -256,7 +256,7 @@ test('it gets to know the person one question at a time, and the answer goes on 
 
 test('a question that was passed over does not keep the next one from being asked, nor is other talk its answer', async () => {
   const memory = fakeMemory();
-  const { bot, clock } = await start(['Hello.', 'NOTHING', 'From the bank.', 'Fine.'], { memory: () => memory.client });
+  const { bot, clock } = await start(['Hello.', 'NOTHING', '{"subject":"name","question":"What should I call you?"}', 'From the bank.', 'Fine.'], { memory: () => memory.client });
   await bot.send({ text: 'Hi' });
   await bot.tick();
   clock.now += 30 * 60_000;
