@@ -1,13 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Switch, View } from 'react-native';
 import { Shards } from '../ui/Shards';
+import { feel } from '../ui/feel';
+import { Icon } from '../ui/Icon';
 import type { BotStyle } from '../core/world';
+import { hush, say } from '../phone/sound';
 import { Back, Button, Field, Screen, Row, Section, T, usePalette } from '../ui/kit';
 import { useApp, useWorld } from '../ui/state';
 
 export default function BotDna() {
-  const { bot, apps } = useApp();
+  const { bot, apps, sarvam, settings } = useApp();
   const [connected, setConnected] = useState<{ name: string; slug: string }[]>([]);
   const [section, setSection] = useState<'life' | 'code'>('life');
   const [panel, open] = useState('');
@@ -37,6 +40,25 @@ export default function BotDna() {
   const [place, setPlace] = useState<NonNullable<BotStyle['place']>>(profile?.place ?? 'auto');
   const [behavior, setBehavior] = useState<NonNullable<BotStyle['behavior']>>(profile?.behavior ?? 'adaptive');
   const [voice, setVoice] = useState<NonNullable<BotStyle['voice']>>(profile?.voice ?? 'default');
+  const [previewing, setPreviewing] = useState<BotStyle['voice'] | null>(null);
+  const previewToken = useRef(0);
+  useEffect(() => () => { previewToken.current += 1; hush(); }, []);
+  async function preview(key: NonNullable<BotStyle['voice']>) {
+    if (previewing === key) {
+      previewToken.current += 1;
+      hush();
+      setPreviewing(null);
+      return;
+    }
+    if (!sarvam) return setProblem('Add your Sarvam key in Settings to preview voices.');
+    const token = ++previewToken.current;
+    setProblem('');
+    setPreviewing(key);
+    const played = await say(sarvam, 'Hi, this is how I sound.', { wanted: settings.language, voice: key }).catch(() => false);
+    if (previewToken.current !== token) return;
+    setPreviewing(null);
+    if (!played) setProblem('Could not play this voice. Check your connection and Sarvam key.');
+  }
   const original = current ? bot.keptBot(current.name)?.persona ?? '' : prime ?? '';
   const [text, setText] = useState(draft?.instructions ?? original);
   const [problem, setProblem] = useState('');
@@ -69,9 +91,37 @@ export default function BotDna() {
         <Row title="Reply style" value={{ adaptive: 'Adaptive', concise: 'Concise', thorough: 'Thorough', playful: 'Playful', natural: 'Natural' }[behavior]} end={panel === 'style' ? 'down' : 'next'} onPress={() => toggle('style')} />
         {panel === 'style' && (['adaptive', 'concise', 'natural', 'playful', 'thorough'] as const).map((key) =>
           <Row key={key} title={key[0]!.toUpperCase() + key.slice(1)} value={behavior === key ? 'Selected' : undefined} onPress={() => { setBehavior(key); open(''); }} />)}
-        <Row title="Speaking voice" detail="Used for voice notes, read aloud, and calls" value={{ default: 'Automatic', male: 'Male', female: 'Female' }[voice]} end={panel === 'voice' ? 'down' : 'next'} onPress={() => toggle('voice')} />
-        {panel === 'voice' && (['default', 'male', 'female'] as const).map((key) =>
-          <Row key={key} title={{ default: 'Automatic', male: 'Male', female: 'Female' }[key]} value={voice === key ? 'Selected' : undefined} onPress={() => { setVoice(key); open(''); }} />)}
+        <View style={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 3 }}>
+          <T type="row">Speaking voice</T>
+          <T type="small" tone="muted">Voice notes, read aloud, and calls</T>
+        </View>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Speaking voice">
+          {([['default', 'Automatic'], ['male', 'Male'], ['female', 'Female']] as const).map(([key, label], index) => {
+            const selected = voice === key;
+            return <View key={key} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingRight: 16,
+              borderTopWidth: index ? 1 : 0, borderTopColor: palette.hairline }}>
+              <Pressable accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: selected }} aria-checked={selected}
+                onPress={() => { if (!selected) { feel('tap'); setVoice(key); } }}
+                style={({ pressed }) => ({ minHeight: 64, flex: 1, paddingLeft: 20, flexDirection: 'row', alignItems: 'center', gap: 14,
+                  backgroundColor: pressed ? palette.surface2 : 'transparent' })}>
+                <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? palette.ink : palette.subtle,
+                  alignItems: 'center', justifyContent: 'center' }}>
+                  {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette.ink }} />}
+                </View>
+                <T>{label}</T>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={(previewing === key ? 'Stop' : 'Preview') + ' ' + label.toLowerCase() + ' voice'}
+                disabled={!sarvam} accessibilityState={{ disabled: !sarvam }} onPress={() => void preview(key)}
+                style={({ pressed }) => ({ minHeight: 48, minWidth: 94, borderRadius: 14, paddingHorizontal: 10, flexDirection: 'row',
+                  alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: palette.surface2,
+                  opacity: !sarvam ? 0.45 : pressed ? 0.8 : 1 })}>
+                <Icon name={previewing === key ? 'stop' : 'play'} size={16} color={palette.ink} />
+                <T type="small">{previewing === key ? 'Stop' : 'Preview'}</T>
+              </Pressable>
+            </View>;
+          })}
+        </View>
+        {!sarvam && <T type="small" tone="muted" style={{ paddingHorizontal: 20, paddingBottom: 12 }}>Add your Sarvam key in Settings to preview voices.</T>}
         <Row title="Run delegated jobs" value={{ auto: 'Automatic', pc: 'PC', cloud: 'Cloud' }[place]} end={panel === 'jobs' ? 'down' : 'next'} onPress={() => toggle('jobs')} />
         {panel === 'jobs' && ([
           ['auto', 'Automatic', 'Use an available PC or cloud worker.'],
