@@ -49,7 +49,7 @@ The [first commit](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/commit/d017972) r
 
 ### Latest polish
 
-The new build lets you draft a chain from Activity, receive a morning brief that distinguishes yesterday's record from today's plans, and request a dated summary with **Summarize yesterday and today**. Curiosity uses recent conversation and available memory to decide whether a useful question remains. Hiring and deletion reviews stay in chat, while Needs you brings pending requests together across conversations. The [inline review PR](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/56) introduced the review cards and Needs you count.
+The new build lets you draft a chain from Activity, receive a morning brief that distinguishes yesterday's record from today's plans, and request a dated summary with **Summarize yesterday and today**. Curiosity uses recent conversation and available memory to decide whether a useful question remains. Hiring and deletion reviews stay in chat, while Needs you brings pending requests together across conversations. The [inline review PR](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/56) introduced the review cards and Needs you count. The [polish PR #57](https://github.com/v3dqnt/VIVIANNE-SUPERBOT/pull/57) adds the morning brief, chain form and bug fixes.
 
 ## Install
 
