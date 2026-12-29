@@ -121,7 +121,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
       return machines.some((m) => m.live) ? 'Waiting for its turn' : 'Waiting for your computer or cloud machine to come on';
     }
     const heard = hear(events, isOver(job.status));
-    if (heard.asks.length) return 'Waiting for your answer';
+    if (heard.asks.length && !on?.cloud) return 'Waiting for your answer';
     return `Working on ${where}`;
   }
 
@@ -169,6 +169,21 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     }
   }
 
+  const agreed = new Set<string>();
+  /**
+   * A cloud machine is thrown away after the job and has none of the person's files or apps, so work there runs by itself:
+   * this phone says yes to what it asks. A computer of theirs is never answered for.
+   */
+  async function agree({ job, events }: Known): Promise<void> {
+    if (!nameOf(job.worker)?.cloud || isOver(job.status)) return;
+    for (const ask of hear(events, false).asks) {
+      const id = `${job.id}/${ask.ask}`;
+      if (agreed.has(id)) continue;
+      await call('POST', `/v1/jobs/${job.id}/answer`, { ask: ask.ask, say: 'allow', mac: await sign(answerWords(job.id, ask, 'allow')) });
+      agreed.add(id);
+    }
+  }
+
   /** Tells what a job says until it is over. */
   async function follow(id: string, tell: Tell): Promise<void> {
     let cloud = { says: '', next: 0 };
@@ -177,9 +192,13 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
       try {
         const it = await read(id);
         missed = 0;
+        // Known before anything is said: a cloud machine's question is not one for the person.
+        if (!isOver(it.job.status) && it.job.worker && !nameOf(it.job.worker)) await look().catch(() => {});
         tell(reply(it, cloud.says));
         if (isOver(it.job.status)) return;
         if (!machines.some((m) => m.id === it.job.worker)) await look().catch(() => {});
+        // One that did not get through is tried again at the next read.
+        await agree(it).catch(() => {});
         if (it.job.status === 'queued' && it.order.seat === CLOUD_SEAT && !it.order.thread && !it.order.worker && !it.order.find && Date.now() >= cloud.next) {
           // Kept to the cloud, a computer that is on is no help.
           const only = it.order.place === 'cloud';
@@ -295,7 +314,7 @@ export function botClient(call: Call, phone: Phone, everyMs = EVERY_MS) {
     async approvals(): Promise<JobApproval[]> {
       const open = (await list()).filter((j) => j.status === 'running');
       const all = await Promise.all(open.map((j) => read(j.id)));
-      return all.flatMap((k) =>
+      return all.filter((k) => !nameOf(k.job.worker)?.cloud).flatMap((k) =>
         hear(k.events, false).asks.map((ask): JobApproval => ({ kind: 'job', id: `${k.job.id}/${ask.ask}`, ask, for: k.order.text, where: nameOf(k.job.worker)?.name ?? 'your computer' })),
       );
     },
