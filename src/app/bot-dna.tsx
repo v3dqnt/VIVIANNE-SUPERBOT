@@ -88,9 +88,35 @@ export default function BotDna() {
       <T type="small" tone="muted">{text.length}/2000 for future replies</T>
       </View>
       {!draft && <>
-        <Row title="Reply style" value={{ adaptive: 'Adaptive', concise: 'Concise', thorough: 'Thorough', playful: 'Playful', natural: 'Natural' }[behavior]} end={panel === 'style' ? 'down' : 'next'} onPress={() => toggle('style')} />
-        {panel === 'style' && (['adaptive', 'concise', 'natural', 'playful', 'thorough'] as const).map((key) =>
-          <Row key={key} title={key[0]!.toUpperCase() + key.slice(1)} value={behavior === key ? 'Selected' : undefined} onPress={() => { setBehavior(key); open(''); }} />)}
+        <View style={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 3 }}>
+          <T type="row">Reply style</T>
+          <T type="small" tone="muted">How this bot answers you</T>
+        </View>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Reply style">
+          {([
+            ['adaptive', 'Adaptive', 'Matches the task and your tone'],
+            ['concise', 'Concise', 'Short and direct'],
+            ['natural', 'Natural', 'Conversational and plain'],
+            ['playful', 'Playful', 'Light when it fits'],
+            ['thorough', 'Thorough', 'More detail and examples'],
+          ] as const).map(([key, label, detail], index) => {
+            const selected = behavior === key;
+            return <Pressable key={key} accessibilityRole="radio" accessibilityLabel={`${label}. ${detail}`}
+              accessibilityState={{ checked: selected }} aria-checked={selected}
+              onPress={() => { if (!selected) { feel('tap'); setBehavior(key); } }}
+              style={({ pressed }) => ({ minHeight: 64, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 14,
+                borderTopWidth: index ? 1 : 0, borderTopColor: palette.hairline, backgroundColor: pressed ? palette.surface2 : 'transparent' })}>
+              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: selected ? palette.ink : palette.subtle,
+                alignItems: 'center', justifyContent: 'center' }}>
+                {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: palette.ink }} />}
+              </View>
+              <View style={{ flex: 1, paddingVertical: 8, gap: 2 }}>
+                <T>{label}</T>
+                <T type="small" tone="muted">{detail}</T>
+              </View>
+            </Pressable>;
+          })}
+        </View>
         <View style={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 3 }}>
           <T type="row">Speaking voice</T>
           <T type="small" tone="muted">Voice notes, read aloud, and calls</T>
