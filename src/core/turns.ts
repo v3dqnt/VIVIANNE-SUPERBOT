@@ -33,6 +33,8 @@ const STOPS_HERE = (why: string) =>
   `(The phone stops this turn here: ${why}. In two or three lines, say what you found so far and what is left. Do not say it is done. The rest is offered to their computer or a cloud machine on a card, and its result comes back here.)`;
 const HISTORY = 30;
 const LONGEST = 8000;
+/** What was read from files a message brought: the latest is given whole, older ones are cut to this. */
+const MOST_READ_BEFORE = 8000;
 const MOST_UNREAD = 40;
 /** Later than this, a message that waited for a connection is answered as late. */
 const LATE_MS = 2 * 60_000;
@@ -87,12 +89,17 @@ function pictured(cards: Card[], names: boolean): string {
 export function lines(messages: Message[]): Line[] {
   const out: { role: 'user' | 'assistant'; content: string }[] = [];
   const latest = messages.findLast((m) => m.cards?.length);
-  for (const m of messages.filter((x) => !x.streaming && (x.text || x.read)).slice(-HISTORY)) {
+  const kept = messages.filter((x) => !x.streaming && (x.text || x.read)).slice(-HISTORY);
+  const lastRead = kept.findLast((m) => m.read);
+  for (const m of kept) {
     const role = m.from === 'you' ? 'user' : 'assistant';
     const shown = m.cards ? pictured(m.cards, m === latest) : '';
     // The words are cut to leave room for the cards, never the other way round.
-    const said = [m.title && `[Work on the computer: ${m.title}]`, m.text, m.read].filter(Boolean).join('\n\n').slice(0, LONGEST - (shown ? shown.length + 2 : 0));
-    const content = [said, shown].filter(Boolean).join('\n\n');
+    const said = [m.title && `[Work on the computer: ${m.title}]`, m.text].filter(Boolean).join('\n\n').slice(0, LONGEST - (shown ? shown.length + 2 : 0));
+    // What was read from files has its own room, or a long message or a card would cut it away unseen. It is already
+    // cut where it was read, and marked as data there.
+    const read = !m.read || m === lastRead || m.read.length <= MOST_READ_BEFORE ? m.read : `${m.read.slice(0, MOST_READ_BEFORE)}\n[The rest of what was read is left out here.]`;
+    const content = [said, read, shown].filter(Boolean).join('\n\n');
     const last = out.at(-1);
     if (last?.role === role) last.content += `\n\n${content}`;
     else out.push({ role, content });
